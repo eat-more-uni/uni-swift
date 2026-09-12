@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+common_git_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+source_hook="$repo_root/.githooks/post-checkout"
+installed_hook="$common_git_dir/hooks/post-checkout"
+
+if [ -e "$installed_hook" ] && ! cmp -s "$source_hook" "$installed_hook"; then
+  echo "error: $installed_hook already exists; keep it and run scripts/worktree-sync-links manually" >&2
+  exit 1
+fi
+
+mkdir -p "$common_git_dir/hooks"
+cp "$source_hook" "$installed_hook"
+chmod +x "$installed_hook"
+
+echo "Installed $installed_hook"

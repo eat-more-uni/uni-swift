@@ -1,0 +1,45 @@
+#!/bin/sh
+set -eu
+
+worktree_root=$(git rev-parse --show-toplevel)
+common_git_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+main_root=$(dirname "$common_git_dir")
+
+if [ "$worktree_root" = "$main_root" ]; then
+  echo "Main checkout stores the local configuration; no links needed."
+  exit 0
+fi
+
+status=0
+
+for relative_path in Uni/Secrets.xcconfig operations/.env; do
+  source_path="$main_root/$relative_path"
+  destination_path="$worktree_root/$relative_path"
+
+  if [ ! -e "$source_path" ]; then
+    echo "Skipped $relative_path: missing from main checkout."
+    continue
+  fi
+
+  if [ -L "$destination_path" ]; then
+    if [ "$(readlink "$destination_path")" = "$source_path" ]; then
+      echo "Linked $relative_path."
+    else
+      echo "error: $relative_path links somewhere else; left unchanged" >&2
+      status=1
+    fi
+    continue
+  fi
+
+  if [ -e "$destination_path" ]; then
+    echo "error: $relative_path already exists; left unchanged" >&2
+    status=1
+    continue
+  fi
+
+  mkdir -p "$(dirname "$destination_path")"
+  ln -s "$source_path" "$destination_path"
+  echo "Linked $relative_path."
+done
+
+exit "$status"

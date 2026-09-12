@@ -1,0 +1,12 @@
+#!/bin/sh
+
+worktree_root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+sync_script="$worktree_root/scripts/worktree-sync-links"
+
+[ -x "$sync_script" ] || exit 0
+
+if ! "$sync_script"; then
+  echo "warning: worktree local configuration was not linked" >&2
+fi
+
+exit 0
