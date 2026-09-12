@@ -32,6 +32,7 @@
 		09E69A0530552DF200BE6700 /* UniTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UniTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		09E69A0F30552DF200BE6700 /* UniUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UniUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		09E69A2530552E2F00BE6700 /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
+		09E69A2730552E2F00BE6700 /* Configuration.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configuration.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -94,6 +95,7 @@
 		09E699EF30552DEF00BE6700 = {
 			isa = PBXGroup;
 			children = (
+				09E69A2730552E2F00BE6700 /* Configuration.xcconfig */,
 				09E69A2530552E2F00BE6700 /* Secrets.xcconfig */,
 				09E699FA30552DEF00BE6700 /* Uni */,
 				09E69A0830552DF200BE6700 /* UniTests */,
@@ -416,7 +418,7 @@
 		};
 		09E69A1A30552DF200BE6700 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 09E69A2530552E2F00BE6700 /* Secrets.xcconfig */;
+			baseConfigurationReference = 09E69A2730552E2F00BE6700 /* Configuration.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -450,7 +452,7 @@
 		};
 		09E69A1B30552DF200BE6700 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 09E69A2530552E2F00BE6700 /* Secrets.xcconfig */;
+			baseConfigurationReference = 09E69A2730552E2F00BE6700 /* Configuration.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
