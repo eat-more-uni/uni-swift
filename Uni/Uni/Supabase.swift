@@ -1,0 +1,26 @@
+import Foundation
+import Supabase
+
+enum Secrets {
+  static let supabaseURL = requiredValue(for: "SUPABASE_URL")
+  static let supabasePublishableKey = requiredValue(
+    for: "SUPABASE_PUBLISHABLE_KEY"
+  )
+
+  private static func requiredValue(for key: String) -> String {
+    guard
+      let value = Bundle.main.object(forInfoDictionaryKey: key) as? String,
+      !value.isEmpty,
+      !value.hasPrefix("$(")
+    else {
+      fatalError("Missing \(key) in the app configuration")
+    }
+
+    return value
+  }
+}
+
+let supabase = SupabaseClient(
+  supabaseURL: URL(string: Secrets.supabaseURL)!,
+  supabaseKey: Secrets.supabasePublishableKey
+)
