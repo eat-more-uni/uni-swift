@@ -26,9 +26,21 @@
 				<string>uni</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.1016292720215-13aqhhb4hbha9f007pl4krgg0hgvlue5</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>GIDClientID</key>
+	<string>1016292720215-13aqhhb4hbha9f007pl4krgg0hgvlue5.apps.googleusercontent.com</string>
+	<key>GIDServerClientID</key>
+	<string>1016292720215-ooboo52ocpv6e8bd9qbdte18i927d8i7.apps.googleusercontent.com</string>
 	<key>SUPABASE_PUBLISHABLE_KEY</key>
 	<string>$(SUPABASE_PUBLISHABLE_KEY)</string>
 	<key>SUPABASE_URL</key>

@@ -1,3 +1,4 @@
+import GoogleSignIn
 import Supabase
 import SwiftUI
 
@@ -12,6 +13,7 @@ struct LibraryView: View {
             .toolbar {
                 Button("Sign out", role: .destructive) {
                     Task {
+                        GIDSignIn.sharedInstance.signOut()
                         try? await supabase.auth.signOut()
                     }
                 }

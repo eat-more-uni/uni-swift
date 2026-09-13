@@ -1,5 +1,8 @@
+import CryptoKit
+import GoogleSignIn
 import Supabase
 import SwiftUI
+import UIKit
 
 struct AuthView: View {
     @State private var email = ""
@@ -25,6 +28,13 @@ struct AuthView: View {
                 }
             }
 
+            Section {
+                Button("Sign in with Google") {
+                    googleSignInButtonTapped()
+                }
+                .disabled(isLoading)
+            }
+
             if let result {
                 Section {
                     switch result {
@@ -38,6 +48,10 @@ struct AuthView: View {
             }
         }
         .onOpenURL { url in
+            if GIDSignIn.sharedInstance.handle(url) {
+                return
+            }
+
             Task {
                 do {
                     try await supabase.auth.session(from: url)
@@ -46,6 +60,48 @@ struct AuthView: View {
                 }
             }
         }
+    }
+
+    private func googleSignInButtonTapped() {
+        Task {
+            isLoading = true
+            defer { isLoading = false }
+
+            do {
+                guard let presentingViewController else {
+                    throw GoogleSignInError.missingPresentingViewController
+                }
+
+                let nonce = UUID().uuidString
+                let signInResult = try await GIDSignIn.sharedInstance.signIn(
+                    withPresenting: presentingViewController,
+                    hint: nil,
+                    additionalScopes: nil,
+                    nonce: googleIDTokenNonce(nonce)
+                )
+                guard let idToken = signInResult.user.idToken?.tokenString else {
+                    throw GoogleSignInError.missingIDToken
+                }
+
+                try await supabase.auth.signInWithIdToken(
+                    credentials: googleCredentials(
+                        idToken: idToken,
+                        accessToken: signInResult.user.accessToken.tokenString,
+                        nonce: nonce
+                    )
+                )
+            } catch {
+                result = .failure(error)
+            }
+        }
+    }
+
+    private var presentingViewController: UIViewController? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .rootViewController
     }
 
     private func signInButtonTapped() {
@@ -64,4 +120,37 @@ struct AuthView: View {
             }
         }
     }
+}
+
+private enum GoogleSignInError: LocalizedError {
+    case missingIDToken
+    case missingPresentingViewController
+
+    var errorDescription: String? {
+        switch self {
+        case .missingIDToken:
+            "Google did not return an ID token."
+        case .missingPresentingViewController:
+            "Google sign-in could not open."
+        }
+    }
+}
+
+func googleCredentials(
+    idToken: String,
+    accessToken: String,
+    nonce: String
+) -> OpenIDConnectCredentials {
+    .init(
+        provider: .google,
+        idToken: idToken,
+        accessToken: accessToken,
+        nonce: nonce
+    )
+}
+
+func googleIDTokenNonce(_ rawNonce: String) -> String {
+    SHA256.hash(data: Data(rawNonce.utf8))
+        .map { String(format: "%02x", $0) }
+        .joined()
 }
