@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+
+worktree_root=$(git rev-parse --show-toplevel)
+common_git_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+main_root=$(dirname "$common_git_dir")
+backend_dir="$worktree_root/operations"
+virtualenv="$main_root/operations/.venv"
+requirements="$backend_dir/requirements.txt"
+requirements_stamp="$virtualenv/.uni-requirements"
+env_file="$backend_dir/.env"
+
+if [ ! -f "$env_file" ]; then
+  env_file="$main_root/operations/.env"
+fi
+
+if [ ! -f "$env_file" ]; then
+  echo "error: missing operations/.env in this worktree and the main checkout" >&2
+  exit 1
+fi
+
+if [ ! -x "$virtualenv/bin/python" ]; then
+  echo "Creating shared backend environment at $virtualenv"
+  python3 -m venv "$virtualenv"
+fi
+
+requirements_hash=$(cksum "$requirements" | awk '{print $1 ":" $2}')
+installed_hash=""
+if [ -f "$requirements_stamp" ]; then
+  installed_hash=$(sed -n '1p' "$requirements_stamp")
+fi
+
+if [ "$requirements_hash" != "$installed_hash" ]; then
+  "$virtualenv/bin/python" -m pip install -r "$requirements"
+  printf '%s\n' "$requirements_hash" > "$requirements_stamp"
+fi
+
+cd "$backend_dir"
+exec "$virtualenv/bin/python" -m uvicorn app.main:app --reload --env-file "$env_file" "$@"
