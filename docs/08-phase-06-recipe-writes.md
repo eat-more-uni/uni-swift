@@ -110,6 +110,7 @@ ENDPOINTS_LIVE=POST /v1/recipes, PUT /v1/recipes/{id}, DELETE /v1/recipes/{id}
 ERROR_CODES=conflict|incomplete|not_found|invalid
 CURL_SUITE=pass/fail
 PYTEST=pass/fail
-TEST_RECIPE_ID=
+API_BASE_URL=
+ACCESS_TOKEN_READY=yes/no
 COMMIT=
 ```
