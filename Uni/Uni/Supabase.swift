@@ -2,6 +2,9 @@ import Foundation
 import Supabase
 
 enum Secrets {
+  static let apiBaseURL = URL(
+    string: requiredValue(for: "API_BASE_URL")
+  )!
   static let supabaseURL = requiredValue(for: "SUPABASE_URL")
   static let supabasePublishableKey = requiredValue(
     for: "SUPABASE_PUBLISHABLE_KEY"

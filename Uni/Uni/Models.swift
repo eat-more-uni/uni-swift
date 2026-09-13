@@ -1,0 +1,143 @@
+import Foundation
+
+nonisolated enum RecipeStatus: String, Codable {
+    case draft
+    case published
+}
+
+nonisolated struct Recipe: Codable, Identifiable {
+    let id: UUID
+    let userID: UUID
+    var title: String
+    var sourceURL: String?
+    var sourceName: String?
+    var notes: String?
+    var coverPath: String?
+    var status: RecipeStatus
+    var version: Int
+    let createdAt: String
+    var updatedAt: String
+    var ingredients: [Ingredient]
+    var instructions: [Instruction]
+    var folderCount: Int
+
+    var displayTitle: String {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedTitle.isEmpty ? "Untitled draft" : trimmedTitle
+    }
+
+    private struct RelationCount: Codable {
+        let count: Int
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case userID = "user_id"
+        case title
+        case sourceURL = "source_url"
+        case sourceName = "source_name"
+        case notes
+        case coverPath = "cover_path"
+        case status
+        case version
+        case createdAt = "created_at"
+        case updatedAt = "updated_at"
+        case ingredients
+        case instructions
+        case recipeFolders = "recipe_folders"
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        userID = try values.decode(UUID.self, forKey: .userID)
+        title = try values.decode(String.self, forKey: .title)
+        sourceURL = try values.decodeIfPresent(String.self, forKey: .sourceURL)
+        sourceName = try values.decodeIfPresent(String.self, forKey: .sourceName)
+        notes = try values.decodeIfPresent(String.self, forKey: .notes)
+        coverPath = try values.decodeIfPresent(String.self, forKey: .coverPath)
+        status = try values.decode(RecipeStatus.self, forKey: .status)
+        version = try values.decode(Int.self, forKey: .version)
+        createdAt = try values.decode(String.self, forKey: .createdAt)
+        updatedAt = try values.decode(String.self, forKey: .updatedAt)
+        ingredients = try values.decodeIfPresent([Ingredient].self, forKey: .ingredients) ?? []
+        instructions = try values.decodeIfPresent([Instruction].self, forKey: .instructions) ?? []
+        folderCount = try values.decodeIfPresent(
+            [RelationCount].self,
+            forKey: .recipeFolders
+        )?.first?.count ?? 0
+        ingredients.sort { $0.position < $1.position }
+        instructions.sort { $0.position < $1.position }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(id, forKey: .id)
+        try values.encode(userID, forKey: .userID)
+        try values.encode(title, forKey: .title)
+        try values.encodeIfPresent(sourceURL, forKey: .sourceURL)
+        try values.encodeIfPresent(sourceName, forKey: .sourceName)
+        try values.encodeIfPresent(notes, forKey: .notes)
+        try values.encodeIfPresent(coverPath, forKey: .coverPath)
+        try values.encode(status, forKey: .status)
+        try values.encode(version, forKey: .version)
+        try values.encode(createdAt, forKey: .createdAt)
+        try values.encode(updatedAt, forKey: .updatedAt)
+        try values.encode(ingredients, forKey: .ingredients)
+        try values.encode(instructions, forKey: .instructions)
+    }
+}
+
+nonisolated struct Ingredient: Codable, Identifiable {
+    let id: UUID
+    let recipeID: UUID
+    let userID: UUID
+    var position: Int
+    var text: String
+    var quantity: String?
+    var unit: String?
+    var imagePath: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case recipeID = "recipe_id"
+        case userID = "user_id"
+        case position
+        case text
+        case quantity
+        case unit
+        case imagePath = "image_path"
+    }
+}
+
+nonisolated struct Instruction: Codable, Identifiable {
+    let id: UUID
+    let recipeID: UUID
+    let userID: UUID
+    var position: Int
+    var text: String
+    var imagePath: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case recipeID = "recipe_id"
+        case userID = "user_id"
+        case position
+        case text
+        case imagePath = "image_path"
+    }
+}
+
+nonisolated struct Folder: Codable, Identifiable {
+    let id: UUID
+    let userID: UUID
+    var name: String
+    let createdAt: String
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case userID = "user_id"
+        case name
+        case createdAt = "created_at"
+    }
+}
