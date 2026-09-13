@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		095F34DF30562DB000360A11 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 095F34DE30562DB000360A11 /* GoogleSignIn */; };
 		09E69A2330552E2F00BE6700 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 09E69A2430552E2F00BE6700 /* Supabase */; };
 /* End PBXBuildFile section */
 
@@ -72,6 +73,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				09E69A2330552E2F00BE6700 /* Supabase in Frameworks */,
+				095F34DF30562DB000360A11 /* GoogleSignIn in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -92,6 +94,13 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		095F34DD30562DAA00360A11 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		09E699EF30552DEF00BE6700 = {
 			isa = PBXGroup;
 			children = (
@@ -100,6 +109,7 @@
 				09E699FA30552DEF00BE6700 /* Uni */,
 				09E69A0830552DF200BE6700 /* UniTests */,
 				09E69A1230552DF200BE6700 /* UniUITests */,
+				095F34DD30562DAA00360A11 /* Frameworks */,
 				09E699F930552DEF00BE6700 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -135,6 +145,7 @@
 			name = Uni;
 			packageProductDependencies = (
 				09E69A2430552E2F00BE6700 /* Supabase */,
+				095F34DE30562DB000360A11 /* GoogleSignIn */,
 			);
 			productName = Uni;
 			productReference = 09E699F830552DEF00BE6700 /* Uni.app */;
@@ -220,6 +231,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				09E69A2230552E2F00BE6700 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+				095F34DC30562D9A00360A11 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 09E699F930552DEF00BE6700 /* Products */;
@@ -610,6 +622,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		095F34DC30562D9A00360A11 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/google/GoogleSignIn-iOS";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 10.0.0;
+			};
+		};
 		09E69A2230552E2F00BE6700 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/supabase/supabase-swift";
@@ -621,6 +641,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		095F34DE30562DB000360A11 /* GoogleSignIn */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 095F34DC30562D9A00360A11 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+			productName = GoogleSignIn;
+		};
 		09E69A2430552E2F00BE6700 /* Supabase */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 09E69A2230552E2F00BE6700 /* XCRemoteSwiftPackageReference "supabase-swift" */;

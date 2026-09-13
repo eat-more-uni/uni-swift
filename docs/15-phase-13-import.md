@@ -1,8 +1,8 @@
-# Phase 12 — URL import
+# Phase 13 — URL import
 
 **Goal:** paste a recipe URL, get a draft, and fail safely on everything else.
 
-**Prerequisites:** carry-forward from phase 11 — API base URL, editor working.
+**Prerequisites:** carry-forward from phase 12 — API base URL, editor working.
 
 Two halves: backend first, verified by `curl`, then the UI.
 

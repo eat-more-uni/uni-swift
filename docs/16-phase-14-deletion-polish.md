@@ -1,8 +1,8 @@
-# Phase 13 — Account deletion and polish
+# Phase 14 — Account deletion and polish
 
 **Goal:** a user can leave completely, and the app is usable by people who don't see or tap like I do.
 
-**Prerequisites:** carry-forward from phase 12 — everything else working.
+**Prerequisites:** carry-forward from phase 13 — everything else working.
 
 ---
 

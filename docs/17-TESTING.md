@@ -20,7 +20,7 @@ The main suite.
 - Two concurrent updates at the same version: exactly one wins.
 - Child replacement yields contiguous `position` after reorder, insert-in-middle, and delete-all.
 
-**Import safety (phase 12):**
+**Import safety (phase 13):**
 - Safe fetch fails closed on loopback, private IPv4 and IPv6, metadata endpoints, redirect-to-private, redirect loops, oversized compressed and uncompressed bodies, and timeout.
 - Extraction runs against committed HTML fixtures with no network and produces identical output every run.
 

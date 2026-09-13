@@ -20,7 +20,7 @@ Tell me to do these, then wait:
 2. Open **Project Settings → API keys** and copy the **Project URL**, the **publishable (anon) key**, and the **service-role key**. Background on the key types: https://supabase.com/docs/guides/getting-started/api-keys
 3. Install the Supabase CLI: https://supabase.com/docs/guides/local-development/cli/getting-started
 4. Confirm Xcode 16 or later is installed.
-5. Check my Apple Developer account status. Paid membership or not — this decides whether Sign in with Apple and physical-device testing are possible at all, and it changes what phase 4 looks like.
+5. Check my Apple Developer account status. Paid membership or not — this decides whether Sign in with Apple and physical-device testing are possible in phase 11.
 
 Ask me to paste back:
 
