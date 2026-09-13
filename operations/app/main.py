@@ -1,11 +1,28 @@
 from typing import Annotated
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from supabase import Client
 
 from .deps import current_user
+from .recipes import RecipeAPIError, error_response, router
 
 app = FastAPI()
+app.include_router(router)
+
+
+@app.exception_handler(RecipeAPIError)
+def handle_recipe_error(_request: Request, error: RecipeAPIError) -> JSONResponse:
+    return error_response(error)
+
+
+@app.exception_handler(RequestValidationError)
+def handle_invalid_request(
+    _request: Request,
+    _error: RequestValidationError,
+) -> JSONResponse:
+    return error_response(RecipeAPIError("invalid", "invalid request", 422))
 
 
 @app.get("/v1/health")
