@@ -1,4 +1,4 @@
-# Known limitations — appendix
+# Known limitations (appendix)
 
 Reference, not a phase. These are accepted trade-offs. Document them; don't pre-solve them.
 

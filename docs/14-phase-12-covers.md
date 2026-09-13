@@ -1,8 +1,8 @@
-# Phase 11 — Cover images
+# Phase 12 — Cover images
 
 **Goal:** one private cover per recipe, replaceable, with no orphaned objects.
 
-**Prerequisites:** carry-forward from phase 10 — folders working. Bucket exists from phase 2.
+**Prerequisites:** carry-forward from phase 11 — Apple sign-in working. Folders work and the bucket exists from phase 2.
 
 ---
 

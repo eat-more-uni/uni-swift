@@ -12,7 +12,7 @@ Short phase.
 
 `Features/Library/Detail/RecipeDetailView.swift`.
 
-Cover image (placeholder for now — covers are phase 11), title, source attribution link, status, numbered ingredients, numbered instructions, folder chips (stub — folders are phase 10).
+Cover image (placeholder for now — covers are phase 12), title, source attribution link, status, numbered ingredients, numbered instructions, folder chips (stub — folders are phase 10).
 
 Toolbar: edit, folders, cover menu, delete.
 

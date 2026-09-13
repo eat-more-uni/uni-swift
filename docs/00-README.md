@@ -1,6 +1,6 @@
 # Uni build docs — how to use this set
 
-This is a recipe app built in 14 phases. Each phase is one document, one working session, one thing you can see with your own eyes at the end.
+This is a recipe app built in 15 phases. Each phase is one document, one working session, one thing you can see with your own eyes at the end.
 
 ## The rule
 
@@ -22,19 +22,20 @@ If you lose one, the next phase doc lists what it needs under **Prerequisites**,
 | `03-phase-01-xcode.md` | Xcode project and client | Two rows in the simulator |
 | `04-phase-02-schema.md` | Schema, RLS, storage | Five tables, two-user isolation |
 | `05-phase-03-auth-magic-link.md` | Magic link sign-in | A full sign-in loop |
-| `06-phase-04-auth-apple-google.md` | Apple and Google | Both providers on device |
+| `06-phase-04-auth-google.md` | Google sign-in | Google authentication in the app |
 | `07-phase-05-fastapi.md` | FastAPI skeleton | `200` with your user ID |
 | `08-phase-06-recipe-writes.md` | Write endpoints | Six `curl` calls, correct versions |
 | `09-phase-07-library-list.md` | Models, store, list | Your recipe in the app |
 | `10-phase-08-editor.md` | Editor, publish, conflict | Typed text survives a conflict |
 | `11-phase-09-detail-delete.md` | Detail and delete | Cascade confirmed |
 | `12-phase-10-folders.md` | Folders | Delete a folder, keep recipes |
-| `13-phase-11-covers.md` | Cover images | One object, not two |
-| `14-phase-12-import.md` | URL import | Blocked addresses, real import |
-| `15-phase-13-deletion-polish.md` | Account deletion, polish | Everything gone |
+| `13-phase-11-auth-apple.md` | Apple sign-in | Both providers on device |
+| `14-phase-12-covers.md` | Cover images | One object, not two |
+| `15-phase-13-import.md` | URL import | Blocked addresses, real import |
+| `16-phase-14-deletion-polish.md` | Account deletion, polish | Everything gone |
 
-`16-TESTING.md` and `17-LIMITATIONS.md` are appendices. Read them; don't paste them as phases.
+`17-TESTING.md` and `18-LIMITATIONS.md` are appendices. Read them; don't paste them as phases.
 
 ## If a checkpoint fails
 
-Say so and stop. Don't move to the next doc. The checkpoints are ordered so a failure is cheap to fix now and expensive to fix later — a broken RLS policy found in phase 2 is a five-minute fix, and the same policy found in phase 11 means re-testing every screen.
+Say so and stop. Don't move to the next doc. The checkpoints are ordered so a failure is cheap to fix now and expensive to fix later — a broken RLS policy found in phase 2 is a five-minute fix, and the same policy found in phase 12 means re-testing every screen.

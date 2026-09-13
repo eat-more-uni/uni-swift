@@ -1,6 +1,6 @@
 # Phase 3 — Auth, magic link first
 
-**Goal:** a complete sign-in loop with the fewest moving parts. Apple and Google come next phase.
+**Goal:** a complete sign-in loop with the fewest moving parts. Google comes next; Apple follows folders.
 
 **Prerequisites:** carry-forward from phase 2 — schema applied, bundle ID.
 

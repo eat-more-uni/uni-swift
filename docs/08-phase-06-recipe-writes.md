@@ -67,7 +67,7 @@ There is no cross-request transaction over PostgREST, so sequence the write so t
 2. **Replace children** — delete all `recipe_ingredients` for the recipe, then insert the new set with contiguous `position` values `0..n-1`. Same for `recipe_instructions`. Each is one batched call.
 3. Re-read the recipe with children embedded, return it.
 
-Worst case — the process dies between 1 and 2 — leaves a recipe whose version advanced but whose ingredients are stale. I re-save and it's correct. That's an accepted trade; see `17-LIMITATIONS.md`. Don't pre-build the fix.
+Worst case — the process dies between 1 and 2 — leaves a recipe whose version advanced but whose ingredients are stale. I re-save and it's correct. That's an accepted trade; see `18-LIMITATIONS.md`. Don't pre-build the fix.
 
 ### Tests
 
