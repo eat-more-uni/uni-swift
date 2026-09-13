@@ -32,7 +32,7 @@ def current_user(authorization: str = Header(...)) -> tuple[Client, str]:
 
 Let Supabase verify the JWT. Do not hand-parse or hand-verify tokens. Reference: https://github.com/supabase/supabase-py
 
-The service-role key is loaded from the environment but used in exactly one place in the whole project — account deletion, phase 14. Nothing else touches it.
+The secret key is loaded from the environment but used in exactly one place in the whole project: account deletion, phase 14. Nothing else touches it.
 
 On the Swift side, add a note (don't build it yet) that `APIClient` will read `supabase.auth.session.accessToken` and send it as a bearer token.
 
@@ -42,7 +42,7 @@ On the Swift side, add a note (don't build it yet) that `APIClient` will read `s
 
 Tell me to:
 
-1. Create `operations/.env` with `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. I'll paste the service-role key myself — don't ask for it in chat.
+1. Create `operations/.env` with `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`. I'll paste the secret key myself. Don't ask for it in chat.
 2. Confirm `.env` is in `.gitignore`.
 3. `pip install -r requirements.txt`
 4. `uvicorn app.main:app --reload`

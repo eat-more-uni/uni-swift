@@ -24,3 +24,5 @@ let supabase = SupabaseClient(
   supabaseURL: URL(string: Secrets.supabaseURL)!,
   supabaseKey: Secrets.supabasePublishableKey
 )
+
+// APIClient will send supabase.auth.session.accessToken as a bearer token.
