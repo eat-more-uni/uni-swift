@@ -34,7 +34,8 @@ If you lose one, the next phase doc lists what it needs under **Prerequisites**,
 | `15-phase-13-import.md` | URL import | Blocked addresses, real import |
 | `16-phase-14-deletion-polish.md` | Account deletion, polish | Everything gone |
 
-`17-TESTING.md` and `18-LIMITATIONS.md` are appendices. Read them; don't paste them as phases.
+`17-TESTING.md`, `18-LIMITATIONS.md`, and `19-RENDER.md` are appendices. Read
+them; don't paste them as phases.
 
 ## If a checkpoint fails
 
