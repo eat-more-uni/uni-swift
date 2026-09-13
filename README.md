@@ -32,4 +32,18 @@ main checkout when they exist:
 - `operations/.env`
 
 The hook never replaces an existing file. Run `./scripts/worktree-sync-links`
-inside a worktree to create or repair the links manually.
+from any checkout to create or repair the links in every worktree.
+
+## Local backend
+
+Start the FastAPI service from any checkout or worktree:
+
+```sh
+./scripts/run-backend
+```
+
+The script keeps one virtual environment in the main checkout and reuses it
+across worktrees. It installs packages on the first run and whenever
+`operations/requirements.txt` changes. The server runs the `operations/` code
+from the worktree where you invoked the script. It uses that worktree's
+`operations/.env`, or the main checkout's copy when the worktree has no link.
