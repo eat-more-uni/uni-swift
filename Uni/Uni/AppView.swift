@@ -7,7 +7,7 @@ struct AppView: View {
     var body: some View {
         Group {
             if isAuthenticated {
-                LibraryView()
+                MainTabView()
             } else {
                 AuthView()
             }

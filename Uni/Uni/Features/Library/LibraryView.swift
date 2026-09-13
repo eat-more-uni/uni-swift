@@ -1,28 +1,13 @@
-import GoogleSignIn
-import Supabase
 import SwiftUI
 
 struct LibraryView: View {
     @State private var store = RecipeStore()
-    @State private var stub: LibraryStub?
+    let onNewRecipe: () -> Void
 
     var body: some View {
         NavigationStack {
             content
                 .navigationTitle("Library")
-                .toolbar { toolbar }
-                .sheet(item: $stub) { stub in
-                    NavigationStack {
-                        ContentUnavailableView(
-                            stub.title,
-                            systemImage: stub.systemImage,
-                            description: Text(stub.description)
-                        )
-                        .toolbar {
-                            Button("Done") { self.stub = nil }
-                        }
-                    }
-                }
         }
         .task { await store.load() }
     }
@@ -39,7 +24,7 @@ struct LibraryView: View {
             } description: {
                 Text("Create a recipe to start your library.")
             } actions: {
-                Button("New recipe") { stub = .newRecipe }
+                Button("New recipe", action: onNewRecipe)
                     .buttonStyle(.borderedProminent)
             }
         case .loaded:
@@ -79,29 +64,6 @@ struct LibraryView: View {
         }
     }
 
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            Button("New recipe", systemImage: "square.and.pencil") {
-                stub = .newRecipe
-            }
-            Button("Import", systemImage: "square.and.arrow.down") {
-                stub = .importRecipe
-            }
-            Button("Folders", systemImage: "folder") {
-                stub = .folders
-            }
-            Menu("Profile", systemImage: "person.crop.circle") {
-                Button("Profile") { stub = .profile }
-                Button("Sign out", role: .destructive) {
-                    Task {
-                        GIDSignIn.sharedInstance.signOut()
-                        try? await supabase.auth.signOut()
-                    }
-                }
-            }
-        }
-    }
 }
 
 private struct RecipeRow: View {
@@ -145,42 +107,6 @@ private struct RecipeRow: View {
         case 0: "No folders"
         case 1: "1 folder"
         default: "\(recipe.folderCount) folders"
-        }
-    }
-}
-
-private enum LibraryStub: String, Identifiable {
-    case newRecipe
-    case importRecipe
-    case folders
-    case profile
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .newRecipe: "New recipe"
-        case .importRecipe: "Import"
-        case .folders: "Folders"
-        case .profile: "Profile"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .newRecipe: "square.and.pencil"
-        case .importRecipe: "square.and.arrow.down"
-        case .folders: "folder"
-        case .profile: "person.crop.circle"
-        }
-    }
-
-    var description: String {
-        switch self {
-        case .newRecipe: "Recipe editing is coming next."
-        case .importRecipe: "Recipe imports are coming later."
-        case .folders: "Folder management is coming later."
-        case .profile: "Profile settings are coming later."
         }
     }
 }
