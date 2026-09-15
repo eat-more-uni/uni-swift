@@ -95,6 +95,11 @@ final class RecipeStore {
         return saved
     }
 
+    func delete(_ recipe: Recipe) async throws {
+        try await apiClient.delete(id: recipe.id, expectedVersion: recipe.version)
+        recipes.removeAll { $0.id == recipe.id }
+    }
+
     private func merge(_ recipe: Recipe) {
         var saved = recipe
         saved.folderCount = recipes.first(where: { $0.id == saved.id })?.folderCount ?? 0

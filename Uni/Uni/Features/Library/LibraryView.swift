@@ -30,7 +30,7 @@ struct LibraryView: View {
         case .loaded:
             List(store.recipes) { recipe in
                 NavigationLink {
-                    RecipeEditorView(store: store, recipe: recipe)
+                    RecipeDetailView(store: store, recipe: recipe)
                 } label: {
                     RecipeRow(recipe: recipe)
                 }

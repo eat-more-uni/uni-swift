@@ -107,6 +107,14 @@ struct APIClient {
         )
     }
 
+    func delete(id: UUID, expectedVersion: Int) async throws {
+        let _: RecipeDeleteResponse = try await send(
+            method: "DELETE",
+            path: "v1/recipes/\(id.uuidString)",
+            body: RecipeDeleteRequest(expectedVersion: expectedVersion)
+        )
+    }
+
     private func send<Response: Decodable, Body: Encodable>(
         method: String,
         path: String,
@@ -234,4 +242,13 @@ nonisolated private struct RecipeUpdate: Encodable {
         instructions = values.instructions
         self.expectedVersion = expectedVersion
     }
+}
+
+nonisolated struct RecipeDeleteRequest: Encodable {
+    let expectedVersion: Int
+}
+
+nonisolated private struct RecipeDeleteResponse: Decodable {
+    let id: UUID
+    let deleted: Bool
 }

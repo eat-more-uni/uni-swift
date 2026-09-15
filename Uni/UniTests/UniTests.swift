@@ -69,6 +69,49 @@ struct RecipeStoreTests {
         }
     }
 
+    @Test func delete_conflict_preserves_recipe() async {
+        let recipe = sampleRecipe()
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ConflictURLProtocol.self),
+            recipes: [recipe]
+        )
+
+        do {
+            try await store.delete(recipe)
+            Issue.record("Expected a conflict")
+        } catch RecipeError.conflict {
+            #expect(store.recipes.map(\.id) == [recipe.id])
+        } catch {
+            Issue.record("Expected a conflict, got \(error)")
+        }
+    }
+
+    @Test func confirmed_delete_removes_recipe() async {
+        let recipe = sampleRecipe()
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            recipes: [recipe]
+        )
+
+        do {
+            try await store.delete(recipe)
+        } catch {
+            Issue.record("Expected a confirmed delete, got \(error)")
+            return
+        }
+
+        #expect(store.recipes.isEmpty)
+    }
+
+    @Test func delete_encodes_expected_version() throws {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+
+        let data = try encoder.encode(RecipeDeleteRequest(expectedVersion: 7))
+
+        #expect(String(decoding: data, as: UTF8.self) == #"{"expected_version":7}"#)
+    }
+
     @Test func editor_preserves_typed_text_after_conflict() async {
         let store = RecipeStore(
             apiClient: apiClient(protocolClass: ConflictURLProtocol.self),
@@ -144,6 +187,28 @@ private final class IncompleteURLProtocol: URLProtocol, @unchecked Sendable {
         )!
         let body = Data(
             #"{"code":"incomplete","message":"recipe is incomplete","missing":["instructions"]}"#.utf8
+        )
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+private final class DeleteSuccessURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        let body = Data(
+            #"{"id":"00000000-0000-0000-0000-000000000001","deleted":true}"#.utf8
         )
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)
