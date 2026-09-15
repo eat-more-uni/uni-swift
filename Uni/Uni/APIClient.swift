@@ -80,10 +80,30 @@ struct APIClient {
     }
 
     func update(_ recipe: Recipe) async throws -> Recipe {
+        try await update(
+            id: recipe.id,
+            expectedVersion: recipe.version,
+            values: RecipeWrite(recipe: recipe)
+        )
+    }
+
+    func create(_ values: RecipeWrite) async throws -> Recipe {
+        try await send(
+            method: "POST",
+            path: "v1/recipes",
+            body: values
+        )
+    }
+
+    func update(
+        id: UUID,
+        expectedVersion: Int,
+        values: RecipeWrite
+    ) async throws -> Recipe {
         try await send(
             method: "PUT",
-            path: "v1/recipes/\(recipe.id.uuidString)",
-            body: RecipeUpdate(recipe: recipe)
+            path: "v1/recipes/\(id.uuidString)",
+            body: RecipeUpdate(values: values, expectedVersion: expectedVersion)
         )
     }
 
@@ -126,15 +146,32 @@ nonisolated private struct ServerError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-nonisolated private struct RecipeUpdate: Encodable {
+nonisolated struct RecipeWrite: Encodable {
     let title: String
     let sourceURL: String?
     let sourceName: String?
     let notes: String?
     let status: RecipeStatus
-    let ingredients: [IngredientUpdate]
-    let instructions: [InstructionUpdate]
-    let expectedVersion: Int
+    let ingredients: [IngredientWrite]
+    let instructions: [InstructionWrite]
+
+    init(
+        title: String,
+        sourceURL: String?,
+        sourceName: String?,
+        notes: String?,
+        status: RecipeStatus,
+        ingredients: [IngredientWrite],
+        instructions: [InstructionWrite]
+    ) {
+        self.title = title
+        self.sourceURL = sourceURL
+        self.sourceName = sourceName
+        self.notes = notes
+        self.status = status
+        self.ingredients = ingredients
+        self.instructions = instructions
+    }
 
     init(recipe: Recipe) {
         title = recipe.title
@@ -142,16 +179,21 @@ nonisolated private struct RecipeUpdate: Encodable {
         sourceName = recipe.sourceName
         notes = recipe.notes
         status = recipe.status
-        ingredients = recipe.ingredients.map(IngredientUpdate.init)
-        instructions = recipe.instructions.map(InstructionUpdate.init)
-        expectedVersion = recipe.version
+        ingredients = recipe.ingredients.map(IngredientWrite.init)
+        instructions = recipe.instructions.map(InstructionWrite.init)
     }
 }
 
-nonisolated private struct IngredientUpdate: Encodable {
+nonisolated struct IngredientWrite: Encodable {
     let text: String
     let quantity: String?
     let unit: String?
+
+    init(text: String, quantity: String?, unit: String?) {
+        self.text = text
+        self.quantity = quantity
+        self.unit = unit
+    }
 
     init(_ ingredient: Ingredient) {
         text = ingredient.text
@@ -160,10 +202,36 @@ nonisolated private struct IngredientUpdate: Encodable {
     }
 }
 
-nonisolated private struct InstructionUpdate: Encodable {
+nonisolated struct InstructionWrite: Encodable {
     let text: String
+
+    init(text: String) {
+        self.text = text
+    }
 
     init(_ instruction: Instruction) {
         text = instruction.text
+    }
+}
+
+nonisolated private struct RecipeUpdate: Encodable {
+    let title: String
+    let sourceURL: String?
+    let sourceName: String?
+    let notes: String?
+    let status: RecipeStatus
+    let ingredients: [IngredientWrite]
+    let instructions: [InstructionWrite]
+    let expectedVersion: Int
+
+    init(values: RecipeWrite, expectedVersion: Int) {
+        title = values.title
+        sourceURL = values.sourceURL
+        sourceName = values.sourceName
+        notes = values.notes
+        status = values.status
+        ingredients = values.ingredients
+        instructions = values.instructions
+        self.expectedVersion = expectedVersion
     }
 }

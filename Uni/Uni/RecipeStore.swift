@@ -50,11 +50,56 @@ final class RecipeStore {
     }
 
     func update(_ recipe: Recipe) async throws {
-        var saved = try await apiClient.update(recipe)
-        saved.folderCount = recipe.folderCount
-        if let index = recipes.firstIndex(where: { $0.id == saved.id }) {
-            recipes[index] = saved
-            recipes.sort { $0.updatedAt > $1.updatedAt }
+        let saved = try await apiClient.update(recipe)
+        merge(saved)
+    }
+
+    func recipe(id: UUID) async throws -> Recipe {
+        do {
+            let loaded: [Recipe] = try await supabase
+                .from("recipes")
+                .select(
+                    "*, ingredients:recipe_ingredients(*), "
+                        + "instructions:recipe_instructions(*), "
+                        + "recipe_folders(count)"
+                )
+                .eq("id", value: id.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            guard let recipe = loaded.first else {
+                throw URLError(.fileDoesNotExist)
+            }
+            return recipe
+        } catch {
+            throw RecipeError.wrapping(error)
         }
+    }
+
+    func save(
+        id: UUID?,
+        expectedVersion: Int?,
+        values: RecipeWrite
+    ) async throws -> Recipe {
+        let saved: Recipe
+        if let id, let expectedVersion {
+            saved = try await apiClient.update(
+                id: id,
+                expectedVersion: expectedVersion,
+                values: values
+            )
+        } else {
+            saved = try await apiClient.create(values)
+        }
+        merge(saved)
+        return saved
+    }
+
+    private func merge(_ recipe: Recipe) {
+        var saved = recipe
+        saved.folderCount = recipes.first(where: { $0.id == saved.id })?.folderCount ?? 0
+        recipes.removeAll { $0.id == saved.id }
+        recipes.append(saved)
+        recipes.sort { $0.updatedAt > $1.updatedAt }
     }
 }
