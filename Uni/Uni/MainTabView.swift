@@ -4,10 +4,12 @@ import SwiftUI
 
 struct MainTabView: View {
     @State private var selectedTab = AppTab.library
+    @State private var store = RecipeStore()
+    @State private var newEditorID = UUID()
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            LibraryView {
+            LibraryView(store: store) {
                 selectedTab = .newRecipe
             }
             .tabItem {
@@ -15,11 +17,13 @@ struct MainTabView: View {
             }
             .tag(AppTab.library)
 
-            PlaceholderView(
-                title: "New recipe",
-                systemImage: "plus",
-                description: "Recipe editing is coming next."
-            )
+            NavigationStack {
+                RecipeEditorView(store: store) {
+                    newEditorID = UUID()
+                    selectedTab = .library
+                }
+                .id(newEditorID)
+            }
             .tabItem {
                 Label("New", systemImage: "plus")
             }
