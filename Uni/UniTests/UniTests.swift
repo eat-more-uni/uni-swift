@@ -52,15 +52,11 @@ struct RecipeStoreTests {
     }
 
     @Test func preserves_recipe_after_conflict() async {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [ConflictURLProtocol.self]
-        let client = APIClient(
-            baseURL: URL(string: "https://example.com")!,
-            session: URLSession(configuration: configuration),
-            accessToken: { "access-token" }
-        )
         let recipe = sampleRecipe()
-        let store = RecipeStore(apiClient: client, recipes: [recipe])
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ConflictURLProtocol.self),
+            recipes: [recipe]
+        )
 
         do {
             try await store.update(recipe)
@@ -72,16 +68,55 @@ struct RecipeStoreTests {
             Issue.record("Expected a conflict, got \(error)")
         }
     }
+
+    @Test func editor_preserves_typed_text_after_conflict() async {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ConflictURLProtocol.self),
+            recipes: [sampleRecipe()]
+        )
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe())
+        editor.title = "Locally edited toast"
+
+        let saved = await editor.save(using: store, status: .draft)
+
+        #expect(saved == false)
+        #expect(editor.title == "Locally edited toast")
+        #expect(editor.hasConflict)
+    }
+
+    @Test func editor_rejects_dashboard_change_without_version_bump() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe())
+        editor.title = "Locally edited toast"
+        var dashboardRecipe = sampleRecipe()
+        dashboardRecipe.title = "Dashboard toast"
+
+        let current = editor.acceptsCurrentRecipe(dashboardRecipe)
+
+        #expect(current == false)
+        #expect(editor.title == "Locally edited toast")
+        #expect(editor.hasConflict)
+    }
+
+    @Test func editor_marks_server_reported_missing_fields() async {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: IncompleteURLProtocol.self),
+            recipes: [sampleRecipe()]
+        )
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe())
+
+        let saved = await editor.save(using: store, status: .published)
+
+        #expect(saved == false)
+        #expect(editor.missingFields == ["instructions"])
+        #expect(editor.hasConflict == false)
+    }
 }
 
-private final class ConflictURLProtocol: URLProtocol {
+private final class ConflictURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        let data = Data(
-            #"{"code":"conflict","message":"recipe changed","correlation_id":"test"}"#.utf8
-        )
         let response = HTTPURLResponse(
             url: request.url!,
             statusCode: 409,
@@ -89,11 +124,47 @@ private final class ConflictURLProtocol: URLProtocol {
             headerFields: ["Content-Type": "application/json"]
         )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocol(self, didLoad: conflictBody)
         client?.urlProtocolDidFinishLoading(self)
     }
 
     override func stopLoading() {}
+}
+
+private final class IncompleteURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 422,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        let body = Data(
+            #"{"code":"incomplete","message":"recipe is incomplete","missing":["instructions"]}"#.utf8
+        )
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+private let conflictBody = Data(
+    #"{"code":"conflict","message":"recipe changed","correlation_id":"test"}"#.utf8
+)
+
+private func apiClient(protocolClass: AnyClass) -> APIClient {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [protocolClass]
+    return APIClient(
+        baseURL: URL(string: "https://example.com")!,
+        session: URLSession(configuration: configuration),
+        accessToken: { "access-token" }
+    )
 }
 
 private func sampleRecipe() -> Recipe {

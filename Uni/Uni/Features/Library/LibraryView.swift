@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct LibraryView: View {
-    @State private var store = RecipeStore()
+    let store: RecipeStore
     let onNewRecipe: () -> Void
 
     var body: some View {
@@ -29,7 +29,11 @@ struct LibraryView: View {
             }
         case .loaded:
             List(store.recipes) { recipe in
-                RecipeRow(recipe: recipe)
+                NavigationLink {
+                    RecipeEditorView(store: store, recipe: recipe)
+                } label: {
+                    RecipeRow(recipe: recipe)
+                }
             }
             .refreshable { await store.load() }
         case .offline:
@@ -84,14 +88,12 @@ private struct RecipeRow: View {
                     .font(.headline)
 
                 HStack(spacing: 8) {
-                    if recipe.status == .draft {
-                        Text("Draft")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(.orange.opacity(0.15), in: Capsule())
-                            .foregroundStyle(.orange)
-                    }
+                    Text(recipe.status == .draft ? "Draft" : "Published")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(statusColor.opacity(0.15), in: Capsule())
+                        .foregroundStyle(statusColor)
 
                     Label(folderText, systemImage: "folder")
                         .font(.caption)
@@ -100,6 +102,10 @@ private struct RecipeRow: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private var statusColor: Color {
+        recipe.status == .draft ? .orange : .green
     }
 
     private var folderText: String {
