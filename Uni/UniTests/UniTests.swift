@@ -35,6 +35,74 @@ struct UniTests {
 
 @MainActor
 struct RecipeStoreTests {
+    @Test func unfiled_filter_includes_only_recipes_without_folders() {
+        let folderID = UUID()
+        var filed = sampleRecipe()
+        filed.folderIDs = [folderID]
+        let unfiled = sampleRecipe()
+
+        #expect(LibraryRecipeFilter.unfiled.includes(unfiled))
+        #expect(!LibraryRecipeFilter.unfiled.includes(filed))
+    }
+
+    @Test func folder_filter_includes_every_matching_membership() {
+        let firstFolderID = UUID()
+        let secondFolderID = UUID()
+        var recipe = sampleRecipe()
+        recipe.folderIDs = [firstFolderID, secondFolderID]
+
+        #expect(LibraryRecipeFilter.folder(firstFolderID).includes(recipe))
+        #expect(LibraryRecipeFilter.folder(secondFolderID).includes(recipe))
+    }
+
+    @Test func all_filter_includes_unfiled_recipe() {
+        #expect(LibraryRecipeFilter.all.includes(sampleRecipe()))
+    }
+
+    @Test func duplicate_folder_name_has_readable_error() {
+        let error = PostgrestError(code: "23505", message: "duplicate key")
+
+        let wrapped = FolderError.wrapping(error)
+
+        #expect(wrapped.localizedDescription == "You already have a folder with that name.")
+    }
+
+    @Test func decodes_embedded_folder_memberships() {
+        let folderID = UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
+
+        let recipe = sampleRecipe(folderIDs: [folderID])
+
+        #expect(recipe.folderIDs == [folderID])
+    }
+
+    @Test func encodes_membership_database_columns() throws {
+        let recipeID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let folderID = UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
+        let userID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+
+        let data = try JSONEncoder().encode(
+            RecipeFolderWrite(recipeID: recipeID, folderID: folderID, userID: userID)
+        )
+        let object = try #require(
+            JSONSerialization.jsonObject(with: data) as? [String: String]
+        )
+
+        #expect(object["recipe_id"] == recipeID.uuidString)
+        #expect(object["folder_id"] == folderID.uuidString)
+        #expect(object["user_id"] == userID.uuidString)
+    }
+
+    @Test func encodes_folder_owner_column() throws {
+        let userID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+
+        let data = try JSONEncoder().encode(FolderWrite(userID: userID, name: "Weeknight"))
+        let object = try #require(
+            JSONSerialization.jsonObject(with: data) as? [String: String]
+        )
+
+        #expect(object["user_id"] == userID.uuidString)
+    }
+
     @Test func decodes_incomplete_fields() {
         let data = Data(
             #"{"code":"incomplete","message":"recipe is incomplete","missing":["title","instructions"]}"#.utf8
@@ -232,11 +300,14 @@ private func apiClient(protocolClass: AnyClass) -> APIClient {
     )
 }
 
-private func sampleRecipe() -> Recipe {
-    try! JSONDecoder().decode(
+private func sampleRecipe(folderIDs: [UUID] = []) -> Recipe {
+    let memberships = folderIDs
+        .map { #"{"folder_id":"\#($0.uuidString)"}"# }
+        .joined(separator: ",")
+    return try! JSONDecoder().decode(
         Recipe.self,
         from: Data(
-            #"{"id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","title":"Toast","source_url":null,"source_name":null,"notes":null,"cover_path":null,"status":"draft","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z","ingredients":[],"instructions":[]}"#.utf8
+            #"{"id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","title":"Toast","source_url":null,"source_name":null,"notes":null,"cover_path":null,"status":"draft","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z","ingredients":[],"instructions":[],"recipe_folders":[\#(memberships)]}"#.utf8
         )
     )
 }

@@ -19,15 +19,21 @@ nonisolated struct Recipe: Codable, Identifiable {
     var updatedAt: String
     var ingredients: [Ingredient]
     var instructions: [Instruction]
-    var folderCount: Int
+    var folderIDs: [UUID]
+
+    var folderCount: Int { folderIDs.count }
 
     var displayTitle: String {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmedTitle.isEmpty ? "Untitled draft" : trimmedTitle
     }
 
-    private struct RelationCount: Codable {
-        let count: Int
+    private struct RecipeFolder: Codable {
+        let folderID: UUID
+
+        private enum CodingKeys: String, CodingKey {
+            case folderID = "folder_id"
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -62,10 +68,10 @@ nonisolated struct Recipe: Codable, Identifiable {
         updatedAt = try values.decode(String.self, forKey: .updatedAt)
         ingredients = try values.decodeIfPresent([Ingredient].self, forKey: .ingredients) ?? []
         instructions = try values.decodeIfPresent([Instruction].self, forKey: .instructions) ?? []
-        folderCount = try values.decodeIfPresent(
-            [RelationCount].self,
+        folderIDs = try values.decodeIfPresent(
+            [RecipeFolder].self,
             forKey: .recipeFolders
-        )?.first?.count ?? 0
+        )?.map(\.folderID) ?? []
         ingredients.sort { $0.position < $1.position }
         instructions.sort { $0.position < $1.position }
     }
@@ -85,6 +91,10 @@ nonisolated struct Recipe: Codable, Identifiable {
         try values.encode(updatedAt, forKey: .updatedAt)
         try values.encode(ingredients, forKey: .ingredients)
         try values.encode(instructions, forKey: .instructions)
+        try values.encode(
+            folderIDs.map { RecipeFolder(folderID: $0) },
+            forKey: .recipeFolders
+        )
     }
 }
 
