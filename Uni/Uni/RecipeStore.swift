@@ -16,6 +16,7 @@ final class RecipeStore {
     private(set) var recipes: [Recipe] = []
     private(set) var folders: [Folder] = []
     private(set) var loadState = LoadState.idle
+    private(set) var coverRefreshIDs: [UUID: UUID] = [:]
     private let apiClient: APIClient
 
     init() {
@@ -107,6 +108,40 @@ final class RecipeStore {
     func delete(_ recipe: Recipe) async throws {
         try await apiClient.delete(id: recipe.id, expectedVersion: recipe.version)
         recipes.removeAll { $0.id == recipe.id }
+    }
+
+    func coverRefreshID(for recipeID: UUID) -> UUID {
+        coverRefreshIDs[recipeID] ?? recipeID
+    }
+
+    func uploadCover(_ data: Data, for recipe: Recipe) async throws -> String {
+        let path = CoverUpload.path(userID: try await userID(), recipeID: recipe.id)
+        try await supabase.storage
+            .from("recipe-covers")
+            .upload(
+                path,
+                data: data,
+                options: .init(contentType: "image/jpeg", upsert: true)
+            )
+
+        if recipe.coverPath == nil {
+            do {
+                try await updateCoverPath(path, recipeID: recipe.id)
+            } catch {
+                try? await supabase.storage.from("recipe-covers").remove(paths: [path])
+                throw error
+            }
+        }
+
+        setCoverPath(path, recipeID: recipe.id)
+        return path
+    }
+
+    func removeCover(from recipe: Recipe) async throws {
+        guard let path = recipe.coverPath else { return }
+        try await supabase.storage.from("recipe-covers").remove(paths: [path])
+        try await updateCoverPath(nil, recipeID: recipe.id)
+        setCoverPath(nil, recipeID: recipe.id)
     }
 
     func loadFolders() async throws {
@@ -220,6 +255,21 @@ final class RecipeStore {
         folders.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    private func updateCoverPath(_ path: String?, recipeID: UUID) async throws {
+        try await supabase
+            .from("recipes")
+            .update(CoverPathWrite(coverPath: path))
+            .eq("id", value: recipeID.uuidString)
+            .execute()
+    }
+
+    private func setCoverPath(_ path: String?, recipeID: UUID) {
+        if let index = recipes.firstIndex(where: { $0.id == recipeID }) {
+            recipes[index].coverPath = path
+        }
+        coverRefreshIDs[recipeID] = UUID()
+    }
+
     private func userID() async throws -> UUID {
         try await supabase.auth.session.user.id
     }
@@ -274,6 +324,19 @@ nonisolated struct RecipeFolderWrite: Encodable {
         case recipeID = "recipe_id"
         case folderID = "folder_id"
         case userID = "user_id"
+    }
+}
+
+nonisolated private struct CoverPathWrite: Encodable {
+    let coverPath: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case coverPath = "cover_path"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(coverPath, forKey: .coverPath)
     }
 }
 
