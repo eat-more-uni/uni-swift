@@ -1,6 +1,6 @@
 # Uni build docs — how to use this set
 
-This is a recipe app built in 15 phases. Each phase is one document, one working session, one thing you can see with your own eyes at the end.
+This is a recipe app built in 16 phases. Each phase is one document, one working session, one thing you can see with your own eyes at the end.
 
 ## The rule
 
@@ -33,8 +33,9 @@ If you lose one, the next phase doc lists what it needs under **Prerequisites**,
 | `14-phase-12-covers.md` | Cover images | One object, not two |
 | `15-phase-13-import.md` | URL import | Blocked addresses, real import |
 | `16-phase-14-deletion-polish.md` | Account deletion, polish | Everything gone |
+| `17-phase-15-auth-linking.md` | Linking a second sign-in method | One user, two providers |
 
-`17-TESTING.md`, `18-LIMITATIONS.md`, and `19-RENDER.md` are appendices. Read
+`18-TESTING.md`, `19-LIMITATIONS.md`, and `20-RENDER.md` are appendices. Read
 them; don't paste them as phases.
 
 ## If a checkpoint fails
