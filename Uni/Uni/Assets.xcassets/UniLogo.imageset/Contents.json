@@ -3,6 +3,16 @@
     {
       "filename" : "uni-logo.svg",
       "idiom" : "universal"
+    },
+    {
+      "appearances" : [
+        {
+          "appearance" : "luminosity",
+          "value" : "dark"
+        }
+      ],
+      "filename" : "uni-logo-light.svg",
+      "idiom" : "universal"
     }
   ],
   "info" : {

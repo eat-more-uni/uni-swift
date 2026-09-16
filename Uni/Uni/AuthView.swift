@@ -6,6 +6,7 @@ import SwiftUI
 import UIKit
 
 struct AuthView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isLoading = false
     @State private var authError: Error?
     @State private var appleNonce: String?
@@ -35,7 +36,8 @@ struct AuthView: View {
                     } onCompletion: { authorization in
                         appleSignInCompleted(authorization)
                     }
-                    .signInWithAppleButtonStyle(.black)
+                    .id(colorScheme)
+                    .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
                     .frame(width: 312, height: 48)
                     .disabled(isLoading)
                     .accessibilityLabel("Sign in with Apple")
@@ -152,41 +154,31 @@ struct AuthView: View {
     }
 }
 
-private struct GoogleSignInButton: UIViewRepresentable {
+private struct GoogleSignInButton: View {
+    @Environment(\.colorScheme) private var colorScheme
     let isEnabled: Bool
     let action: () -> Void
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(action: action)
-    }
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image("GoogleLogo")
+                    .resizable()
+                    .frame(width: 18, height: 18)
 
-    func makeUIView(context: Context) -> GIDSignInButton {
-        let button = GIDSignInButton()
-        button.style = .wide
-        button.colorScheme = .light
-        button.accessibilityLabel = "Sign in with Google"
-        button.addTarget(
-            context.coordinator,
-            action: #selector(Coordinator.signIn),
-            for: .touchUpInside
-        )
-        return button
-    }
-
-    func updateUIView(_ button: GIDSignInButton, context: Context) {
-        button.isEnabled = isEnabled
-    }
-
-    final class Coordinator: NSObject {
-        private let action: () -> Void
-
-        init(action: @escaping () -> Void) {
-            self.action = action
+                Text("Sign in with Google")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(colorScheme == .dark ? .black : .white)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(
+                colorScheme == .dark ? Color.white : Color.black,
+                in: RoundedRectangle(cornerRadius: 6)
+            )
         }
-
-        @objc func signIn() {
-            action()
-        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.5)
     }
 }
 
