@@ -39,7 +39,11 @@ struct LibraryView: View {
                         NavigationLink {
                             RecipeDetailView(store: store, recipe: recipe)
                         } label: {
-                            RecipeRow(recipe: recipe, folders: folders(for: recipe))
+                            RecipeRow(
+                                recipe: recipe,
+                                folders: folders(for: recipe),
+                                coverRefreshID: store.coverRefreshID(for: recipe.id)
+                            )
                         }
                     }
                     .refreshable { await store.load() }
@@ -135,16 +139,13 @@ struct LibraryView: View {
 private struct RecipeRow: View {
     let recipe: Recipe
     let folders: [Folder]
+    let coverRefreshID: UUID
 
     var body: some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(.quaternary)
+            RecipeCoverImage(path: recipe.coverPath, refreshID: coverRefreshID)
                 .frame(width: 64, height: 64)
-                .overlay {
-                    Image(systemName: "fork.knife")
-                        .foregroundStyle(.secondary)
-                }
+                .clipShape(RoundedRectangle(cornerRadius: 10))
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(recipe.displayTitle)

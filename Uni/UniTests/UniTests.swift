@@ -6,8 +6,11 @@
 //
 
 import Foundation
+import ImageIO
 import Supabase
 import Testing
+import UIKit
+import UniformTypeIdentifiers
 @testable import Uni
 
 struct UniTests {
@@ -62,6 +65,60 @@ struct UniTests {
 
 @MainActor
 struct RecipeStoreTests {
+    @Test func cover_path_uses_owner_and_recipe_ids() {
+        let userID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        let recipeID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+
+        #expect(
+            CoverUpload.path(userID: userID, recipeID: recipeID)
+                == "00000000-0000-0000-0000-000000000002/"
+                    + "00000000-0000-0000-0000-000000000001/cover.jpg"
+        )
+    }
+
+    @Test func cover_accepts_ten_megabyte_image() throws {
+        try CoverUpload.validate(
+            byteCount: 10 * 1_024 * 1_024,
+            contentTypes: [.jpeg]
+        )
+    }
+
+    @Test func cover_rejects_image_over_ten_megabytes() {
+        #expect(throws: CoverError.fileTooLarge) {
+            try CoverUpload.validate(
+                byteCount: 10 * 1_024 * 1_024 + 1,
+                contentTypes: [.jpeg]
+            )
+        }
+    }
+
+    @Test func cover_rejects_non_image() {
+        #expect(throws: CoverError.notImage) {
+            try CoverUpload.validate(byteCount: 100, contentTypes: [.plainText])
+        }
+    }
+
+    @Test func cover_rejects_malformed_image_data() {
+        #expect(throws: CoverError.notImage) {
+            try CoverUpload.prepare(data: Data("not an image".utf8), contentTypes: [.jpeg])
+        }
+    }
+
+    @Test func cover_downscales_long_edge_to_2048_pixels() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 3_000, height: 1_500)).image {
+            UIColor.red.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 3_000, height: 1_500))
+        }
+        let source = try #require(image.jpegData(compressionQuality: 1))
+
+        let prepared = try CoverUpload.prepare(data: source, contentTypes: [.jpeg])
+        let imageSource = try #require(CGImageSourceCreateWithData(prepared as CFData, nil))
+        let result = try #require(CGImageSourceCreateImageAtIndex(imageSource, 0, nil))
+
+        #expect(result.width == 2_048)
+        #expect(result.height == 1_024)
+    }
+
     @Test func unfiled_filter_includes_only_recipes_without_folders() {
         let folderID = UUID()
         var filed = sampleRecipe()
