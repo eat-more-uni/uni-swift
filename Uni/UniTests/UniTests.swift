@@ -76,6 +76,17 @@ struct RecipeStoreTests {
         )
     }
 
+    @Test func cover_path_matches_postgres_lowercase_uuid_text() {
+        let userID = UUID(uuidString: "ABCDEF00-0000-0000-0000-00000000000A")!
+        let recipeID = UUID(uuidString: "FEDCBA00-0000-0000-0000-00000000000B")!
+
+        #expect(
+            CoverUpload.path(userID: userID, recipeID: recipeID)
+                == "abcdef00-0000-0000-0000-00000000000a/"
+                    + "fedcba00-0000-0000-0000-00000000000b/cover.jpg"
+        )
+    }
+
     @Test func cover_accepts_ten_megabyte_image() throws {
         try CoverUpload.validate(
             byteCount: 10 * 1_024 * 1_024,
