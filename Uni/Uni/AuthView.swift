@@ -6,73 +6,64 @@ import SwiftUI
 import UIKit
 
 struct AuthView: View {
-    @State private var email = ""
     @State private var isLoading = false
-    @State private var result: Result<Void, Error>?
+    @State private var authError: Error?
     @State private var appleNonce: String?
 
     var body: some View {
-        Form {
-            Section {
-                TextField("Email", text: $email)
-                    .textContentType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            }
+        ZStack {
+            Color(.systemGroupedBackground)
+                .ignoresSafeArea()
 
-            Section {
-                Button("Sign in") {
-                    signInButtonTapped()
+            VStack(spacing: 24) {
+                Spacer()
+
+                Image("UniLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 240)
+                    .accessibilityLabel("Uni")
+
+                Spacer()
+
+                VStack(spacing: 16) {
+                    SignInWithAppleButton(.signIn) { request in
+                        let nonce = UUID().uuidString
+                        appleNonce = nonce
+                        request.requestedScopes = [.fullName, .email]
+                        request.nonce = appleIDTokenNonce(nonce)
+                    } onCompletion: { authorization in
+                        appleSignInCompleted(authorization)
+                    }
+                    .signInWithAppleButtonStyle(.black)
+                    .frame(width: 312, height: 48)
+                    .disabled(isLoading)
+                    .accessibilityLabel("Sign in with Apple")
+                    .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+
+                    GoogleSignInButton(
+                        isEnabled: !isLoading,
+                        action: googleSignInButtonTapped
+                    )
+                    .frame(width: 312, height: 48)
+                    .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
                 }
 
                 if isLoading {
                     ProgressView()
+                } else if let authError {
+                    Text(authError.localizedDescription)
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
                 }
-            }
 
-            Section {
-                SignInWithAppleButton(.signIn) { request in
-                    let nonce = UUID().uuidString
-                    appleNonce = nonce
-                    request.requestedScopes = [.fullName, .email]
-                    request.nonce = appleIDTokenNonce(nonce)
-                } onCompletion: { authorization in
-                    appleSignInCompleted(authorization)
-                }
-                .signInWithAppleButtonStyle(.black)
-                .frame(height: 44)
-                .disabled(isLoading)
-
-                Button("Sign in with Google") {
-                    googleSignInButtonTapped()
-                }
-                .disabled(isLoading)
+                Spacer()
+                    .frame(height: 24)
             }
-
-            if let result {
-                Section {
-                    switch result {
-                    case .success:
-                        Text("Check your inbox.")
-                    case .failure(let error):
-                        Text(error.localizedDescription)
-                            .foregroundStyle(.red)
-                    }
-                }
-            }
+            .padding()
         }
         .onOpenURL { url in
-            if GIDSignIn.sharedInstance.handle(url) {
-                return
-            }
-
-            Task {
-                do {
-                    try await supabase.auth.session(from: url)
-                } catch {
-                    result = .failure(error)
-                }
-            }
+            _ = GIDSignIn.sharedInstance.handle(url)
         }
     }
 
@@ -82,6 +73,7 @@ struct AuthView: View {
             defer { isLoading = false }
 
             do {
+                authError = nil
                 guard let presentingViewController else {
                     throw GoogleSignInError.missingPresentingViewController
                 }
@@ -105,7 +97,7 @@ struct AuthView: View {
                     )
                 )
             } catch {
-                result = .failure(error)
+                authError = error
             }
         }
     }
@@ -121,6 +113,7 @@ struct AuthView: View {
             defer { isLoading = false }
 
             do {
+                authError = nil
                 let authorization = try authorizationResult.get()
                 guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
                     throw AppleSignInError.invalidCredential
@@ -145,7 +138,7 @@ struct AuthView: View {
                     )
                 }
             } catch {
-                result = .failure(error)
+                authError = error
             }
         }
     }
@@ -157,21 +150,42 @@ struct AuthView: View {
             .first(where: \.isKeyWindow)?
             .rootViewController
     }
+}
 
-    private func signInButtonTapped() {
-        Task {
-            isLoading = true
-            defer { isLoading = false }
+private struct GoogleSignInButton: UIViewRepresentable {
+    let isEnabled: Bool
+    let action: () -> Void
 
-            do {
-                try await supabase.auth.signInWithOTP(
-                    email: email,
-                    redirectTo: URL(string: "uni://login-callback")
-                )
-                result = .success(())
-            } catch {
-                result = .failure(error)
-            }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(action: action)
+    }
+
+    func makeUIView(context: Context) -> GIDSignInButton {
+        let button = GIDSignInButton()
+        button.style = .wide
+        button.colorScheme = .light
+        button.accessibilityLabel = "Sign in with Google"
+        button.addTarget(
+            context.coordinator,
+            action: #selector(Coordinator.signIn),
+            for: .touchUpInside
+        )
+        return button
+    }
+
+    func updateUIView(_ button: GIDSignInButton, context: Context) {
+        button.isEnabled = isEnabled
+    }
+
+    final class Coordinator: NSObject {
+        private let action: () -> Void
+
+        init(action: @escaping () -> Void) {
+            self.action = action
+        }
+
+        @objc func signIn() {
+            action()
         }
     }
 }
