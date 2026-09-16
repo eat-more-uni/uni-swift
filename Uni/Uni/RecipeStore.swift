@@ -14,6 +14,7 @@ final class RecipeStore {
     }
 
     private(set) var recipes: [Recipe] = []
+    private(set) var folders: [Folder] = []
     private(set) var loadState = LoadState.idle
     private let apiClient: APIClient
 
@@ -21,9 +22,10 @@ final class RecipeStore {
         apiClient = APIClient(baseURL: Secrets.apiBaseURL)
     }
 
-    init(apiClient: APIClient, recipes: [Recipe] = []) {
+    init(apiClient: APIClient, recipes: [Recipe] = [], folders: [Folder] = []) {
         self.apiClient = apiClient
         self.recipes = recipes
+        self.folders = folders
     }
 
     func load() async {
@@ -31,13 +33,20 @@ final class RecipeStore {
         loadState = .loading
 
         do {
-            let loaded: [Recipe] = try await supabase
+            async let loadedRecipes: [Recipe] = supabase
                 .from("recipes")
-                .select("*, recipe_folders(count)")
+                .select("*, recipe_folders(folder_id)")
                 .order("updated_at", ascending: false)
                 .execute()
                 .value
-            recipes = loaded
+            async let loadedFolders: [Folder] = supabase
+                .from("folders")
+                .select()
+                .order("name")
+                .execute()
+                .value
+            recipes = try await loadedRecipes
+            folders = try await loadedFolders
             loadState = .loaded
         } catch {
             let recipeError = RecipeError.wrapping(error)
@@ -61,7 +70,7 @@ final class RecipeStore {
                 .select(
                     "*, ingredients:recipe_ingredients(*), "
                         + "instructions:recipe_instructions(*), "
-                        + "recipe_folders(count)"
+                        + "recipe_folders(folder_id)"
                 )
                 .eq("id", value: id.uuidString)
                 .limit(1)
@@ -100,11 +109,174 @@ final class RecipeStore {
         recipes.removeAll { $0.id == recipe.id }
     }
 
+    func loadFolders() async throws {
+        do {
+            let loaded: [Folder] = try await supabase
+                .from("folders")
+                .select()
+                .order("name")
+                .execute()
+                .value
+            folders = loaded
+        } catch {
+            throw FolderError.wrapping(error)
+        }
+    }
+
+    func createFolder(named name: String) async throws {
+        do {
+            let folder: Folder = try await supabase
+                .from("folders")
+                .insert(FolderWrite(userID: try userID(), name: name.trimmed))
+                .select()
+                .single()
+                .execute()
+                .value
+            folders.append(folder)
+            sortFolders()
+        } catch {
+            throw FolderError.wrapping(error)
+        }
+    }
+
+    func renameFolder(_ folder: Folder, to name: String) async throws {
+        do {
+            let renamed: Folder = try await supabase
+                .from("folders")
+                .update(FolderRename(name: name.trimmed))
+                .eq("id", value: folder.id.uuidString)
+                .select()
+                .single()
+                .execute()
+                .value
+            folders.removeAll { $0.id == folder.id }
+            folders.append(renamed)
+            sortFolders()
+        } catch {
+            throw FolderError.wrapping(error)
+        }
+    }
+
+    func deleteFolder(_ folder: Folder) async throws {
+        do {
+            try await supabase
+                .from("folders")
+                .delete()
+                .eq("id", value: folder.id.uuidString)
+                .execute()
+            folders.removeAll { $0.id == folder.id }
+            for index in recipes.indices {
+                recipes[index].folderIDs.removeAll { $0 == folder.id }
+            }
+        } catch {
+            throw FolderError.wrapping(error)
+        }
+    }
+
+    func setFolder(_ folderID: UUID, for recipeID: UUID, assigned: Bool) async throws {
+        do {
+            if assigned {
+                try await supabase
+                    .from("recipe_folders")
+                    .insert(
+                        RecipeFolderWrite(
+                            recipeID: recipeID,
+                            folderID: folderID,
+                            userID: try userID()
+                        )
+                    )
+                    .execute()
+            } else {
+                try await supabase
+                    .from("recipe_folders")
+                    .delete()
+                    .eq("recipe_id", value: recipeID.uuidString)
+                    .eq("folder_id", value: folderID.uuidString)
+                    .execute()
+            }
+
+            guard let index = recipes.firstIndex(where: { $0.id == recipeID }) else { return }
+            if assigned {
+                if !recipes[index].folderIDs.contains(folderID) {
+                    recipes[index].folderIDs.append(folderID)
+                }
+            } else {
+                recipes[index].folderIDs.removeAll { $0 == folderID }
+            }
+        } catch {
+            throw FolderError.wrapping(error)
+        }
+    }
+
     private func merge(_ recipe: Recipe) {
         var saved = recipe
-        saved.folderCount = recipes.first(where: { $0.id == saved.id })?.folderCount ?? 0
+        saved.folderIDs = recipes.first(where: { $0.id == saved.id })?.folderIDs ?? []
         recipes.removeAll { $0.id == saved.id }
         recipes.append(saved)
         recipes.sort { $0.updatedAt > $1.updatedAt }
     }
+
+    private func sortFolders() {
+        folders.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private func userID() async throws -> UUID {
+        try await supabase.auth.session.user.id
+    }
+}
+
+nonisolated enum FolderError: Error {
+    case duplicateName
+    case unknown(Error)
+
+    static func wrapping(_ error: Error) -> FolderError {
+        if let folderError = error as? FolderError {
+            return folderError
+        }
+        if (error as? PostgrestError)?.code == "23505" {
+            return .duplicateName
+        }
+        return .unknown(error)
+    }
+}
+
+extension FolderError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .duplicateName:
+            "You already have a folder with that name."
+        case .unknown(let error):
+            error.localizedDescription
+        }
+    }
+}
+
+nonisolated struct FolderWrite: Encodable {
+    let userID: UUID
+    let name: String
+
+    private enum CodingKeys: String, CodingKey {
+        case userID = "user_id"
+        case name
+    }
+}
+
+nonisolated private struct FolderRename: Encodable {
+    let name: String
+}
+
+nonisolated struct RecipeFolderWrite: Encodable {
+    let recipeID: UUID
+    let folderID: UUID
+    let userID: UUID
+
+    private enum CodingKeys: String, CodingKey {
+        case recipeID = "recipe_id"
+        case folderID = "folder_id"
+        case userID = "user_id"
+    }
+}
+
+private extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }

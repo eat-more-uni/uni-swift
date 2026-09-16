@@ -39,11 +39,7 @@ struct MainTabView: View {
             }
             .tag(AppTab.importRecipe)
 
-            PlaceholderView(
-                title: "Folders",
-                systemImage: "folder",
-                description: "Folder management is coming later."
-            )
+            FolderListView(store: store)
             .tabItem {
                 Label("Folders", systemImage: "folder")
             }

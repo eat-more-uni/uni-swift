@@ -6,6 +6,7 @@ struct RecipeDetailView: View {
     @State private var isLoading = true
     @State private var isDeleting = false
     @State private var showsDeleteConfirmation = false
+    @State private var showsFolders = false
     @State private var errorMessage: String?
 
     let store: RecipeStore
@@ -49,6 +50,13 @@ struct RecipeDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This also deletes its ingredients and instructions. This cannot be undone.")
+        }
+        .sheet(isPresented: $showsFolders) {
+            FolderAssignmentView(
+                store: store,
+                recipeID: recipe.id,
+                selectedFolderIDs: recipe.folderIDs
+            ) { recipe.folderIDs = Array($0) }
         }
         .alert("Couldn’t Delete Recipe", isPresented: showsError) {
             Button("Reload") { Task { await load() } }
@@ -94,11 +102,17 @@ struct RecipeDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Folders")
                 .font(.headline)
-            Text(folderText)
-                .font(.subheadline)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(.quaternary, in: Capsule())
+            if selectedFolders.isEmpty {
+                folderChip("Unfiled")
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(selectedFolders) { folder in
+                            folderChip(folder.name)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -155,10 +169,9 @@ struct RecipeDetailView: View {
                 Label("Edit recipe", systemImage: "pencil")
             }
 
-            Button {} label: {
+            Button { showsFolders = true } label: {
                 Label("Choose folders", systemImage: "folder")
             }
-            .disabled(true)
 
             Menu {
                 Button("Add Cover Image") {}
@@ -180,12 +193,16 @@ struct RecipeDetailView: View {
         recipe.status == .draft ? .orange : .green
     }
 
-    private var folderText: String {
-        switch recipe.folderCount {
-        case 0: "No folders"
-        case 1: "1 folder"
-        default: "\(recipe.folderCount) folders"
-        }
+    private var selectedFolders: [Folder] {
+        store.folders.filter { recipe.folderIDs.contains($0.id) }
+    }
+
+    private func folderChip(_ name: String) -> some View {
+        Label(name, systemImage: "folder")
+            .font(.subheadline)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.quaternary, in: Capsule())
     }
 
     private var showsError: Binding<Bool> {
