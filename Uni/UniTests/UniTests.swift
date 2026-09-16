@@ -12,6 +12,33 @@ import Testing
 
 struct UniTests {
 
+    @Test func includes_apple_nonce_in_supabase_credentials() {
+        let nonce = "apple-nonce"
+
+        let credentials = appleCredentials(idToken: "id-token", nonce: nonce)
+
+        #expect(credentials.nonce == nonce)
+    }
+
+    @Test func hashes_apple_nonce_for_id_token() {
+        #expect(
+            appleIDTokenNonce("apple-nonce")
+                == "18720d3fd6296cd04d1ee76981969261a6ca5f34af0ca82a912cd0b38d5d2e8a"
+        )
+    }
+
+    @Test func formats_apple_name_for_metadata() {
+        var components = PersonNameComponents()
+        components.givenName = "Ada"
+        components.familyName = "Lovelace"
+
+        #expect(appleFullName(components) == "Ada Lovelace")
+    }
+
+    @Test func omits_missing_apple_name() {
+        #expect(appleFullName(nil) == nil)
+    }
+
     @Test func includes_google_nonce_in_supabase_credentials() {
         let nonce = "google-nonce"
 
