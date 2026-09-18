@@ -105,6 +105,10 @@ final class RecipeStore {
         return saved
     }
 
+    func importRecipe(from url: String) async throws -> ImportedRecipe {
+        try await apiClient.importRecipe(from: url)
+    }
+
     func delete(_ recipe: Recipe) async throws {
         try await apiClient.delete(id: recipe.id, expectedVersion: recipe.version)
         recipes.removeAll { $0.id == recipe.id }

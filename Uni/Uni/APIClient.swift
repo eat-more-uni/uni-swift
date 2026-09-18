@@ -4,6 +4,7 @@ import Supabase
 nonisolated enum RecipeError: Error {
     case conflict
     case incomplete([String])
+    case importFailed(ImportFailure)
     case offline
     case unauthorized
     case unknown(Error)
@@ -19,6 +20,13 @@ nonisolated enum RecipeError: Error {
             return .conflict
         case "incomplete":
             return .incomplete(envelope?.missing ?? [])
+        case let code? where ImportFailure.codes.contains(code):
+            return .importFailed(
+                ImportFailure(
+                    code: code,
+                    message: envelope?.message ?? "The recipe could not be imported."
+                )
+            )
         default:
             let message = envelope?.message ?? "The server returned an error."
             return .unknown(ServerError(message: message))
@@ -52,6 +60,8 @@ extension RecipeError: LocalizedError {
             "This recipe changed. Reload it and try again."
         case .incomplete:
             "This recipe is not ready to publish."
+        case .importFailed(let failure):
+            failure.message
         case .offline:
             "You appear to be offline. Check your connection and try again."
         case .unauthorized:
@@ -92,6 +102,14 @@ struct APIClient {
             method: "POST",
             path: "v1/recipes",
             body: values
+        )
+    }
+
+    func importRecipe(from url: String) async throws -> ImportedRecipe {
+        try await send(
+            method: "POST",
+            path: "v1/import",
+            body: ImportRequest(url: url)
         )
     }
 
@@ -137,10 +155,37 @@ struct APIClient {
                 throw RecipeError.response(statusCode: response.statusCode, data: data)
             }
             return try JSONDecoder().decode(Response.self, from: data)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
         } catch {
             throw RecipeError.wrapping(error)
         }
     }
+}
+
+nonisolated struct ImportFailure: Error, Equatable {
+    static let codes: Set<String> = [
+        "invalid_url",
+        "blocked_address",
+        "fetch_failed",
+        "too_large",
+        "timeout",
+        "no_recipe_found",
+        "upstream_error",
+    ]
+
+    let code: String
+    let message: String
+
+    var isRetryable: Bool {
+        ["fetch_failed", "timeout", "upstream_error"].contains(code)
+    }
+}
+
+nonisolated private struct ImportRequest: Encodable {
+    let url: String
 }
 
 nonisolated private struct ErrorEnvelope: Decodable {

@@ -305,6 +305,101 @@ struct RecipeStoreTests {
         #expect(editor.missingFields == ["instructions"])
         #expect(editor.hasConflict == false)
     }
+
+    @Test func import_returns_review_without_saving() async throws {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ImportSuccessURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://example.com/toast"
+
+        await importer.start(using: store)
+
+        let result = try #require(importer.result)
+        #expect(result.title == "Toast")
+        #expect(result.ingredients == ["Bread", "Butter"])
+        #expect(store.recipes.isEmpty)
+    }
+
+    @Test func imported_draft_preserves_extracted_text() {
+        let result = ImportedRecipe(
+            sourceURL: "https://example.com/toast",
+            sourceName: "Example Kitchen",
+            title: "Toast",
+            ingredients: ["Bread", "Butter"],
+            instructions: ["Toast the bread."],
+            imageURL: nil,
+            warnings: []
+        )
+
+        let draft = result.draft
+
+        #expect(draft.title == "Toast")
+        #expect(draft.sourceURL == "https://example.com/toast")
+        #expect(draft.sourceName == "Example Kitchen")
+        #expect(draft.status == .draft)
+        #expect(draft.ingredients.map(\.text) == ["Bread", "Butter"])
+        #expect(draft.instructions.map(\.text) == ["Toast the bread."])
+    }
+
+    @Test func import_decodes_missing_fields_as_empty() throws {
+        let data = Data(
+            #"{"source_url":"https://example.com/recipe","warnings":["missing_title","missing_ingredients","missing_instructions"]}"#.utf8
+        )
+
+        let result = try JSONDecoder().decode(ImportedRecipe.self, from: data)
+
+        #expect(result.title == nil)
+        #expect(result.ingredients.isEmpty)
+        #expect(result.instructions.isEmpty)
+    }
+
+    @Test func cancel_import_leaves_no_draft() async {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: SlowImportURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://example.com/toast"
+        let task = Task { await importer.start(using: store) }
+        await Task.yield()
+
+        task.cancel()
+        importer.cancel()
+        await task.value
+
+        #expect(importer.result == nil)
+        #expect(!importer.isImporting)
+        #expect(store.recipes.isEmpty)
+    }
+
+    @Test func retries_only_transient_import_failures() {
+        #expect(ImportFailure(code: "fetch_failed", message: "failed").isRetryable)
+        #expect(ImportFailure(code: "timeout", message: "timed out").isRetryable)
+        #expect(ImportFailure(code: "upstream_error", message: "failed").isRetryable)
+        #expect(!ImportFailure(code: "invalid_url", message: "invalid").isRetryable)
+        #expect(!ImportFailure(code: "no_recipe_found", message: "missing").isRetryable)
+    }
+
+    @Test func save_posts_import_as_draft() async throws {
+        ImportAndSaveURLProtocol.recipeRequestBody = nil
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ImportAndSaveURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://example.com/toast"
+        await importer.start(using: store)
+
+        let saved = await importer.save(using: store)
+
+        #expect(saved)
+        #expect(store.recipes.count == 1)
+        let data = try #require(ImportAndSaveURLProtocol.recipeRequestBody)
+        let body = try #require(
+            JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        #expect(body["status"] as? String == "draft")
+        #expect(body["title"] as? String == "Toast")
+    }
 }
 
 private final class ConflictURLProtocol: URLProtocol, @unchecked Sendable {
@@ -370,8 +465,79 @@ private final class DeleteSuccessURLProtocol: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 }
 
+private class ImportSuccessURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        respond(with: importBody)
+    }
+
+    func respond(with body: Data) {
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+private final class ImportAndSaveURLProtocol: ImportSuccessURLProtocol, @unchecked Sendable {
+    static var recipeRequestBody: Data?
+
+    override func startLoading() {
+        if request.url?.path == "/v1/recipes" {
+            Self.recipeRequestBody = bodyData(from: request)
+            respond(with: savedRecipeBody)
+        } else {
+            respond(with: importBody)
+        }
+    }
+}
+
+private final class SlowImportURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {}
+    override func stopLoading() {}
+}
+
+private func bodyData(from request: URLRequest) -> Data? {
+    if let body = request.httpBody {
+        return body
+    }
+    guard let stream = request.httpBodyStream else { return nil }
+
+    stream.open()
+    defer { stream.close() }
+    var data = Data()
+    let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 1_024)
+    defer { buffer.deallocate() }
+    while stream.hasBytesAvailable {
+        let count = stream.read(buffer, maxLength: 1_024)
+        guard count >= 0 else { return nil }
+        if count == 0 { break }
+        data.append(buffer, count: count)
+    }
+    return data
+}
+
 private let conflictBody = Data(
     #"{"code":"conflict","message":"recipe changed","correlation_id":"test"}"#.utf8
+)
+
+private let importBody = Data(
+    #"{"source_url":"https://example.com/toast","source_name":"Example Kitchen","title":"Toast","ingredients":["Bread","Butter"],"instructions":["Toast the bread."],"warnings":[]}"#.utf8
+)
+
+private let savedRecipeBody = Data(
+    #"{"id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","title":"Toast","source_url":"https://example.com/toast","source_name":"Example Kitchen","notes":null,"cover_path":null,"status":"draft","version":1,"created_at":"2026-09-18T00:00:00Z","updated_at":"2026-09-18T00:00:00Z","ingredients":[],"instructions":[]}"#.utf8
 )
 
 private func apiClient(protocolClass: AnyClass) -> APIClient {

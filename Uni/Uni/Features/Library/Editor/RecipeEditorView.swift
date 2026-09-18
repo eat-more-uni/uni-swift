@@ -17,6 +17,12 @@ final class RecipeEditorViewModel {
             quantity = ingredient.quantity ?? ""
             unit = ingredient.unit ?? ""
         }
+
+        init(_ ingredient: IngredientWrite) {
+            text = ingredient.text
+            quantity = ingredient.quantity ?? ""
+            unit = ingredient.unit ?? ""
+        }
     }
 
     struct EditableInstruction: Identifiable {
@@ -26,6 +32,10 @@ final class RecipeEditorViewModel {
         init() {}
 
         init(_ instruction: Instruction) {
+            text = instruction.text
+        }
+
+        init(_ instruction: InstructionWrite) {
             text = instruction.text
         }
     }
@@ -55,6 +65,18 @@ final class RecipeEditorViewModel {
             apply(recipe)
             needsInitialLoad = true
         }
+    }
+
+    init(draft: RecipeWrite) {
+        recipeID = nil
+        expectedVersion = nil
+        title = draft.title
+        sourceURL = draft.sourceURL ?? ""
+        sourceName = draft.sourceName
+        notes = draft.notes ?? ""
+        ingredients = draft.ingredients.map(EditableIngredient.init)
+        instructions = draft.instructions.map(EditableInstruction.init)
+        needsInitialLoad = false
     }
 
     func load(using store: RecipeStore) async {
@@ -171,11 +193,18 @@ struct RecipeEditorView: View {
     init(
         store: RecipeStore,
         recipe: Recipe? = nil,
+        draft: RecipeWrite? = nil,
         onSaved: @escaping () -> Void = {}
     ) {
         self.store = store
         self.onSaved = onSaved
-        _editor = State(initialValue: RecipeEditorViewModel(recipe: recipe))
+        if let recipe {
+            _editor = State(initialValue: RecipeEditorViewModel(recipe: recipe))
+        } else if let draft {
+            _editor = State(initialValue: RecipeEditorViewModel(draft: draft))
+        } else {
+            _editor = State(initialValue: RecipeEditorViewModel())
+        }
     }
 
     var body: some View {
