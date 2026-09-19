@@ -10,7 +10,6 @@ load_dotenv(Path(__file__).parent.parent / ".env")
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_PUBLISHABLE_KEY = os.environ["SUPABASE_PUBLISHABLE_KEY"]
-SUPABASE_SECRET_KEY = os.environ["SUPABASE_SECRET_KEY"]
 
 
 def current_user(

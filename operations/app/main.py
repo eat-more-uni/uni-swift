@@ -5,11 +5,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from supabase import Client
 
+from .account import router as account_router
 from .deps import current_user
 from .recipes import RecipeAPIError, error_response, router
 
 app = FastAPI()
 app.include_router(router)
+app.include_router(account_router)
 
 
 @app.exception_handler(RecipeAPIError)
