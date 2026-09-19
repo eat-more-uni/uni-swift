@@ -2,6 +2,8 @@ import SwiftUI
 
 struct LibraryView: View {
     @State private var filter = LibraryRecipeFilter.all
+    // Bridge until Stage 2 puts folders at the top of Kitchen.
+    @State private var showsFolders = false
 
     let store: RecipeStore
     let onNewRecipe: () -> Void
@@ -9,7 +11,15 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle("Library")
+                .navigationTitle("Kitchen")
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Folders") { showsFolders = true }
+                    }
+                }
+        }
+        .sheet(isPresented: $showsFolders) {
+            FolderListView(store: store)
         }
         .task { await store.load() }
     }
