@@ -159,6 +159,28 @@ final class RecipeImportViewModel {
     }
 }
 
+@MainActor
+@Observable
+final class ImportEditorSession {
+    var isPresented = false
+    private var completed = false
+
+    func present() {
+        completed = false
+        isPresented = true
+    }
+
+    func saved() {
+        completed = true
+        isPresented = false
+    }
+
+    func finishDismissal() -> Bool {
+        defer { completed = false }
+        return completed
+    }
+}
+
 struct RecipeImportView: View {
     @State private var importer = RecipeImportViewModel()
     @State private var importTask: Task<Void, Never>?
@@ -166,12 +188,14 @@ struct RecipeImportView: View {
     @State private var editorWarnings: [String] = []
     @State private var editorCoverData: Data?
     @State private var editorShowsImportSummary = false
-    @State private var showingEditor = false
+    @State private var editorSession = ImportEditorSession()
 
     let store: RecipeStore
     let onSaved: () -> Void
 
     var body: some View {
+        @Bindable var editorSession = editorSession
+
         NavigationStack {
             content
                 .navigationTitle("Import")
@@ -181,7 +205,10 @@ struct RecipeImportView: View {
                     }
                 }
         }
-        .sheet(isPresented: $showingEditor) {
+        .sheet(
+            isPresented: $editorSession.isPresented,
+            onDismiss: editorDismissed
+        ) {
             NavigationStack {
                 RecipeEditorView(
                     store: store,
@@ -190,20 +217,14 @@ struct RecipeImportView: View {
                     showsImportSummary: editorShowsImportSummary,
                     importWarnings: editorWarnings
                 ) {
-                    importer.reset()
-                    onSaved()
+                    editorSession.saved()
                 }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { showingEditor = false }
+                        Button("Cancel") { editorSession.isPresented = false }
                     }
                 }
             }
-        }
-        .onChange(of: showingEditor) { _, isPresented in
-            guard !isPresented else { return }
-            editorCoverData = nil
-            importer.reset()
         }
         .onDisappear {
             importTask?.cancel()
@@ -318,6 +339,14 @@ struct RecipeImportView: View {
         editorCoverData = coverData
         editorWarnings = warnings
         editorShowsImportSummary = showsImportSummary
-        showingEditor = true
+        editorSession.present()
+    }
+
+    private func editorDismissed() {
+        editorCoverData = nil
+        importer.reset()
+        if editorSession.finishDismissal() {
+            onSaved()
+        }
     }
 }
