@@ -12,6 +12,7 @@ from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_REDIRECTS = 3
 TOTAL_TIMEOUT_SECONDS = 10
 USER_AGENT = "UniRecipeImporter/1.0"
@@ -43,6 +44,10 @@ class TooLarge(FetchError):
     code = "too_large"
     status_code = 413
     message = "the page is larger than 2 MB"
+
+
+class ImageTooLarge(TooLarge):
+    message = "the cover image is larger than 10 MB"
 
 
 class FetchTimeout(FetchError):
@@ -171,7 +176,12 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(self.sock, server_hostname=self.host)
 
 
-def request_once(url: str, address: str, timeout: float) -> FetchResponse:
+def _request_once(
+    url: str,
+    address: str,
+    timeout: float,
+    accept: str,
+) -> FetchResponse:
     parsed, port = _parsed_url(url)
     connection_type = (
         _PinnedHTTPSConnection if parsed.scheme == "https" else _PinnedHTTPConnection
@@ -183,7 +193,7 @@ def request_once(url: str, address: str, timeout: float) -> FetchResponse:
             "GET",
             path,
             headers={
-                "Accept": "text/html",
+                "Accept": accept,
                 "Accept-Encoding": "gzip, deflate",
                 "User-Agent": USER_AGENT,
             },
@@ -213,7 +223,19 @@ def request_once(url: str, address: str, timeout: float) -> FetchResponse:
     return FetchResponse(response.status, headers, chunks(), connection.close)
 
 
-def _decoded_body(response: FetchResponse) -> bytes:
+def request_once(url: str, address: str, timeout: float) -> FetchResponse:
+    return _request_once(url, address, timeout, "text/html")
+
+
+def request_image_once(url: str, address: str, timeout: float) -> FetchResponse:
+    return _request_once(url, address, timeout, "image/*")
+
+
+def _decoded_body(
+    response: FetchResponse,
+    max_bytes: int = MAX_BODY_BYTES,
+    too_large: type[TooLarge] = TooLarge,
+) -> bytes:
     encoding = response.headers.get("content-encoding", "").lower()
     if encoding in {"", "identity"}:
         decompressor = None
@@ -229,29 +251,29 @@ def _decoded_body(response: FetchResponse) -> bytes:
     try:
         for chunk in response.chunks:
             compressed_size += len(chunk)
-            if compressed_size > MAX_BODY_BYTES:
-                raise TooLarge
+            if compressed_size > max_bytes:
+                raise too_large
             if decompressor is None:
                 body.extend(chunk)
             else:
                 pending = chunk
                 while pending:
-                    remaining = MAX_BODY_BYTES - len(body)
+                    remaining = max_bytes - len(body)
                     body.extend(decompressor.decompress(pending, remaining + 1))
-                    if len(body) > MAX_BODY_BYTES:
-                        raise TooLarge
+                    if len(body) > max_bytes:
+                        raise too_large
                     pending = decompressor.unconsumed_tail
-            if len(body) > MAX_BODY_BYTES:
-                raise TooLarge
+            if len(body) > max_bytes:
+                raise too_large
         if decompressor:
-            body.extend(decompressor.flush(MAX_BODY_BYTES - len(body) + 1))
+            body.extend(decompressor.flush(max_bytes - len(body) + 1))
             if not decompressor.eof or decompressor.unused_data:
                 raise FetchFailed
     except zlib.error as error:
         raise FetchFailed from error
 
-    if len(body) > MAX_BODY_BYTES:
-        raise TooLarge
+    if len(body) > max_bytes:
+        raise too_large
     return bytes(body)
 
 
@@ -272,13 +294,16 @@ def _close_response(response: FetchResponse) -> None:
         response.close()
 
 
-def fetch_html(
+def _fetch(
     url: str,
     *,
-    resolver: Resolver = resolve_addresses,
-    requester: Requester = request_once,
-    clock: Callable[[], float] = time.monotonic,
-) -> str:
+    resolver: Resolver,
+    requester: Requester,
+    clock: Callable[[], float],
+    accepted_content_types: set[str],
+    max_bytes: int,
+    too_large: type[TooLarge],
+) -> tuple[bytes, str]:
     deadline = clock() + TOTAL_TIMEOUT_SECONDS
     current_url = url
     seen: set[str] = set()
@@ -317,12 +342,13 @@ def fetch_html(
             raise UpstreamError
 
         content_type = response.headers.get("content-type", "")
-        if content_type.split(";", 1)[0].strip().lower() != "text/html":
+        media_type = content_type.split(";", 1)[0].strip().lower()
+        if media_type not in accepted_content_types:
             _close_response(response)
             raise FetchFailed
         try:
             try:
-                body = _decoded_body(response)
+                body = _decoded_body(response, max_bytes, too_large)
             except (socket.timeout, TimeoutError) as error:
                 raise FetchTimeout from error
             except (OSError, http.client.HTTPException) as error:
@@ -331,6 +357,50 @@ def fetch_html(
             _close_response(response)
         if clock() > deadline:
             raise FetchTimeout
-        return _decode_html(body, content_type)
+        return body, content_type
 
     raise FetchFailed
+
+
+def fetch_html(
+    url: str,
+    *,
+    resolver: Resolver = resolve_addresses,
+    requester: Requester = request_once,
+    clock: Callable[[], float] = time.monotonic,
+) -> str:
+    body, content_type = _fetch(
+        url,
+        resolver=resolver,
+        requester=requester,
+        clock=clock,
+        accepted_content_types={"text/html"},
+        max_bytes=MAX_BODY_BYTES,
+        too_large=TooLarge,
+    )
+    return _decode_html(body, content_type)
+
+
+def fetch_image(
+    url: str,
+    *,
+    resolver: Resolver = resolve_addresses,
+    requester: Requester = request_image_once,
+    clock: Callable[[], float] = time.monotonic,
+) -> tuple[bytes, str]:
+    body, content_type = _fetch(
+        url,
+        resolver=resolver,
+        requester=requester,
+        clock=clock,
+        accepted_content_types={
+            "image/heic",
+            "image/heif",
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+        },
+        max_bytes=MAX_IMAGE_BYTES,
+        too_large=ImageTooLarge,
+    )
+    return body, content_type.split(";", 1)[0].strip().lower()

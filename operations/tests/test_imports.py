@@ -3,7 +3,7 @@ import asyncio
 from httpx import ASGITransport, AsyncClient, Response
 
 from app.deps import current_user
-from app.imports import imported_html
+from app.imports import imported_html, imported_image
 from app.main import app
 
 
@@ -48,3 +48,25 @@ def test_import_rejects_missing_url() -> None:
 
     assert response.status_code == 422
     assert response.json()["code"] == "invalid"
+
+
+def test_import_image_returns_bytes_without_writing() -> None:
+    app.dependency_overrides[current_user] = lambda: (object(), "user-id")
+    app.dependency_overrides[imported_image] = lambda: (b"jpeg", "image/jpeg")
+
+    async def request() -> Response:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            return await client.post(
+                "/v1/import/image",
+                json={"url": "https://example.com/cover.jpg"},
+            )
+
+    try:
+        response = asyncio.run(request())
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.content == b"jpeg"

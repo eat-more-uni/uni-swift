@@ -1,6 +1,7 @@
 import json
 from html.parser import HTMLParser
 from typing import Any
+from urllib.parse import urljoin
 
 
 class NoRecipeFound(Exception):
@@ -136,6 +137,8 @@ def extract_recipe(html: str, source_url: str) -> dict[str, Any]:
     ingredients = _string_list(recipe.get("recipeIngredient", []))
     instructions = _instructions(recipe.get("recipeInstructions", []))
     image_url = _image_url(recipe.get("image"))
+    if image_url:
+        image_url = urljoin(source_url, image_url)
 
     result: dict[str, Any] = {"source_url": source_url}
     warnings: list[str] = []

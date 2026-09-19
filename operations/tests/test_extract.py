@@ -42,6 +42,18 @@ def test_extracts_bare_recipe_without_inventing_fields() -> None:
     }
 
 
+def test_resolves_relative_image_url_against_source_page() -> None:
+    html = (
+        '<script type="application/ld+json">'
+        '{"@type":"Recipe","name":"Toast","image":"/images/toast.jpg"}'
+        "</script>"
+    )
+
+    result = extract_recipe(html, "https://example.com/recipes/toast")
+
+    assert result["image_url"] == "https://example.com/images/toast.jpg"
+
+
 def test_rejects_page_without_recipe_node() -> None:
     with pytest.raises(NoRecipeFound):
         extract_recipe(

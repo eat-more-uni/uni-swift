@@ -4,6 +4,7 @@ import socket
 import pytest
 
 from app.fetch import (
+    MAX_IMAGE_BYTES,
     MAX_BODY_BYTES,
     BlockedAddress,
     FetchFailed,
@@ -13,6 +14,7 @@ from app.fetch import (
     RateLimiter,
     TooLarge,
     fetch_html,
+    fetch_image,
 )
 
 
@@ -104,6 +106,61 @@ def test_rejects_oversized_compressed_body_after_decompression() -> None:
         fetch_html(
             "https://example.com/recipe",
             resolver=resolver_for("93.184.216.34"),
+            requester=lambda *_: response,
+        )
+
+
+def test_fetch_image_returns_supported_raster() -> None:
+    response = FetchResponse(200, {"content-type": "image/jpeg"}, [b"jpeg"])
+
+    body, content_type = fetch_image(
+        "https://example.com/cover.jpg",
+        resolver=resolver_for("93.184.216.34"),
+        requester=lambda *_: response,
+    )
+
+    assert body == b"jpeg"
+    assert content_type == "image/jpeg"
+
+
+def test_fetch_image_rejects_non_image() -> None:
+    with pytest.raises(FetchFailed):
+        fetch_image(
+            "https://example.com/not-an-image",
+            resolver=resolver_for("93.184.216.34"),
+            requester=lambda *_: html_response(),
+        )
+
+
+def test_fetch_image_rejects_oversized_body() -> None:
+    response = FetchResponse(
+        200,
+        {"content-type": "image/png"},
+        [b"x" * (MAX_IMAGE_BYTES + 1)],
+    )
+
+    with pytest.raises(TooLarge):
+        fetch_image(
+            "https://example.com/cover.png",
+            resolver=resolver_for("93.184.216.34"),
+            requester=lambda *_: response,
+        )
+
+
+def test_fetch_image_blocks_redirect_to_private_address() -> None:
+    response = FetchResponse(
+        302,
+        {"location": "http://internal.example/cover.jpg"},
+        [],
+    )
+
+    def resolve(host: str, _port: int) -> list[str]:
+        return ["93.184.216.34"] if host == "example.com" else ["10.0.0.1"]
+
+    with pytest.raises(BlockedAddress):
+        fetch_image(
+            "https://example.com/cover.jpg",
+            resolver=resolve,
             requester=lambda *_: response,
         )
 
