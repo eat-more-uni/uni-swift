@@ -263,28 +263,24 @@ struct RecipeEditorView: View {
 
             ingredientsSection
             instructionsSection
-
-            Section {
-                HStack {
-                    Button("Save") {
-                        submit(as: .draft)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("recipe-save")
-
-                    Spacer()
-
-                    Button("Publish") {
-                        submit(as: .published)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("recipe-publish")
-                }
-            }
-            .disabled(editor.isSaving || editor.isLoading)
         }
+        .environment(\.editMode, .constant(.active))
         .navigationTitle(editor.recipeID == nil ? "New Recipe" : "Edit Recipe")
-        .toolbar { EditButton() }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("Save") {
+                    submit(as: .draft)
+                }
+                .disabled(editor.isSaving || editor.isLoading)
+                .accessibilityIdentifier("recipe-save")
+
+                Button("Publish") {
+                    submit(as: .published)
+                }
+                .disabled(editor.isSaving || editor.isLoading)
+                .accessibilityIdentifier("recipe-publish")
+            }
+        }
         .overlay {
             if editor.isLoading {
                 ProgressView("Loading recipe")
