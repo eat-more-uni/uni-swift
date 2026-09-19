@@ -1,5 +1,6 @@
 import Observation
 import SwiftUI
+import UIKit
 
 @MainActor
 @Observable
@@ -17,6 +18,12 @@ final class RecipeEditorViewModel {
             quantity = ingredient.quantity ?? ""
             unit = ingredient.unit ?? ""
         }
+
+        init(_ ingredient: IngredientWrite) {
+            text = ingredient.text
+            quantity = ingredient.quantity ?? ""
+            unit = ingredient.unit ?? ""
+        }
     }
 
     struct EditableInstruction: Identifiable {
@@ -28,12 +35,17 @@ final class RecipeEditorViewModel {
         init(_ instruction: Instruction) {
             text = instruction.text
         }
+
+        init(_ instruction: InstructionWrite) {
+            text = instruction.text
+        }
     }
 
     private(set) var recipeID: UUID?
     private(set) var expectedVersion: Int?
     var title = ""
     var sourceURL = ""
+    private(set) var sourceName: String?
     var notes = ""
     var ingredients: [EditableIngredient] = []
     var instructions: [EditableInstruction] = []
@@ -42,8 +54,8 @@ final class RecipeEditorViewModel {
     private(set) var isLoading = false
     private(set) var isSaving = false
     private(set) var errorMessage: String?
+    private(set) var pendingCoverData: Data?
 
-    private var sourceName: String?
     private var needsInitialLoad: Bool
     private var loadedSnapshot: RecipeSnapshot?
 
@@ -55,6 +67,19 @@ final class RecipeEditorViewModel {
             apply(recipe)
             needsInitialLoad = true
         }
+    }
+
+    init(draft: RecipeWrite, pendingCoverData: Data? = nil) {
+        recipeID = nil
+        expectedVersion = nil
+        title = draft.title
+        sourceURL = draft.sourceURL ?? ""
+        sourceName = draft.sourceName
+        notes = draft.notes ?? ""
+        ingredients = draft.ingredients.map(EditableIngredient.init)
+        instructions = draft.instructions.map(EditableInstruction.init)
+        self.pendingCoverData = pendingCoverData
+        needsInitialLoad = false
     }
 
     func load(using store: RecipeStore) async {
@@ -84,6 +109,16 @@ final class RecipeEditorViewModel {
                 values: writeValues(status: status)
             )
             apply(saved)
+            if let pendingCoverData {
+                do {
+                    _ = try await store.uploadCover(pendingCoverData, for: saved)
+                    self.pendingCoverData = nil
+                } catch {
+                    errorMessage = "The recipe was saved, but the cover upload failed. "
+                        + "Tap Save or Publish to retry."
+                    return false
+                }
+            }
             return true
         } catch RecipeError.conflict {
             hasConflict = true
@@ -127,6 +162,10 @@ final class RecipeEditorViewModel {
         }
     }
 
+    func removePendingCover() {
+        pendingCoverData = nil
+    }
+
     private func apply(_ recipe: Recipe) {
         recipeID = recipe.id
         expectedVersion = recipe.version
@@ -166,22 +205,43 @@ struct RecipeEditorView: View {
     @State private var editor: RecipeEditorViewModel
 
     let store: RecipeStore
+    let showsImportSummary: Bool
+    let importWarnings: [String]
     let onSaved: () -> Void
 
     init(
         store: RecipeStore,
         recipe: Recipe? = nil,
+        draft: RecipeWrite? = nil,
+        pendingCoverData: Data? = nil,
+        showsImportSummary: Bool = false,
+        importWarnings: [String] = [],
         onSaved: @escaping () -> Void = {}
     ) {
         self.store = store
+        self.showsImportSummary = showsImportSummary
+        self.importWarnings = importWarnings
         self.onSaved = onSaved
-        _editor = State(initialValue: RecipeEditorViewModel(recipe: recipe))
+        if let recipe {
+            _editor = State(initialValue: RecipeEditorViewModel(recipe: recipe))
+        } else if let draft {
+            _editor = State(
+                initialValue: RecipeEditorViewModel(
+                    draft: draft,
+                    pendingCoverData: pendingCoverData
+                )
+            )
+        } else {
+            _editor = State(initialValue: RecipeEditorViewModel())
+        }
     }
 
     var body: some View {
         @Bindable var editor = editor
 
         Form {
+            importSummary
+            pendingCover
             feedback
 
             Section {
@@ -209,28 +269,24 @@ struct RecipeEditorView: View {
 
             ingredientsSection
             instructionsSection
-
-            Section {
-                HStack {
-                    Button("Save") {
-                        submit(as: .draft)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("recipe-save")
-
-                    Spacer()
-
-                    Button("Publish") {
-                        submit(as: .published)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("recipe-publish")
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle(editor.recipeID == nil ? "New Recipe" : "Edit Recipe")
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("Save") {
+                    submit(as: .draft)
                 }
                 .disabled(editor.isSaving || editor.isLoading)
+                .accessibilityIdentifier("recipe-save")
+
+                Button("Publish") {
+                    submit(as: .published)
+                }
+                .disabled(editor.isSaving || editor.isLoading)
+                .accessibilityIdentifier("recipe-publish")
             }
         }
-        .navigationTitle(editor.recipeID == nil ? "New Recipe" : "Edit Recipe")
-        .toolbar { EditButton() }
         .overlay {
             if editor.isLoading {
                 ProgressView("Loading recipe")
@@ -239,6 +295,59 @@ struct RecipeEditorView: View {
             }
         }
         .task { await editor.load(using: store) }
+    }
+
+    @ViewBuilder
+    private var pendingCover: some View {
+        if let data = editor.pendingCoverData, let image = UIImage(data: data) {
+            Section {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .accessibilityLabel("Imported cover image")
+
+                Button("Remove cover", role: .destructive) {
+                    editor.removePendingCover()
+                }
+                .accessibilityIdentifier("recipe-remove-cover")
+            } header: {
+                Text("Cover")
+            } footer: {
+                Text("The cover will be uploaded when you save or publish.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var importSummary: some View {
+        if showsImportSummary {
+            Section {
+                if let url = URL(string: editor.sourceURL) {
+                    Link(destination: url) {
+                        Label(
+                            editor.sourceName ?? editor.sourceURL,
+                            systemImage: "link"
+                        )
+                    }
+                }
+
+                if !importWarnings.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(
+                            "Some details were not found",
+                            systemImage: "exclamationmark.triangle"
+                        )
+                        .font(.headline)
+                        Text(importWarnings.joined(separator: ", "))
+                            .font(.subheadline)
+                    }
+                    .foregroundStyle(.orange)
+                }
+            } header: {
+                Text("Imported recipe")
+            }
+        }
     }
 
     @ViewBuilder

@@ -72,6 +72,7 @@ struct MainTabView: View {
 
 private struct NewSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var showsImport = false
     @State private var showsFolderPrompt = false
     @State private var folderName = ""
     @State private var folderError: String?
@@ -87,12 +88,8 @@ private struct NewSheet: View {
                     Label("Recipe from scratch", systemImage: "square.and.pencil")
                 }
 
-                NavigationLink {
-                    ComingSoonView(
-                        title: "Import",
-                        systemImage: "link",
-                        goal: "Paste a link and the recipe comes across, ready for you to check."
-                    )
+                Button {
+                    showsImport = true
                 } label: {
                     Label("Import from a link", systemImage: "link")
                 }
@@ -109,6 +106,12 @@ private struct NewSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showsImport) {
+                RecipeImportView(store: store) {
+                    showsImport = false
+                    dismiss()
                 }
             }
             .alert("New folder", isPresented: $showsFolderPrompt) {

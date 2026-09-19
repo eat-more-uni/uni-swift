@@ -6,10 +6,12 @@ from fastapi.responses import JSONResponse
 from supabase import Client
 
 from .deps import current_user
+from .imports import router as import_router
 from .recipes import RecipeAPIError, error_response, router
 
 app = FastAPI()
 app.include_router(router)
+app.include_router(import_router)
 
 
 @app.exception_handler(RecipeAPIError)
