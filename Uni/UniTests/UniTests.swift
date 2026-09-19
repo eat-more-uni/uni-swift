@@ -13,7 +13,23 @@ import UIKit
 import UniformTypeIdentifiers
 @testable import Uni
 
+private enum TestFailure: Error {
+    case expected
+}
+
 struct UniTests {
+
+    @Test func accepts_unexpired_stored_session() {
+        #expect(isUsableSession(present: true, expired: false))
+    }
+
+    @Test func rejects_expired_stored_session() {
+        #expect(!isUsableSession(present: true, expired: true))
+    }
+
+    @Test func rejects_missing_stored_session() {
+        #expect(!isUsableSession(present: false, expired: false))
+    }
 
     @Test func includes_apple_nonce_in_supabase_credentials() {
         let nonce = "apple-nonce"
@@ -65,6 +81,53 @@ struct UniTests {
 
 @MainActor
 struct RecipeStoreTests {
+    @Test func retries_timed_out_network_operation() async throws {
+        var attempts = 0
+
+        let result: String = try await NetworkRetry.run(delayNanoseconds: 0) {
+            attempts += 1
+            if attempts == 1 {
+                throw URLError(.timedOut)
+            }
+            return "uploaded"
+        }
+
+        #expect(result == "uploaded")
+        #expect(attempts == 2)
+    }
+
+    @Test func does_not_retry_non_network_failure() async {
+        var attempts = 0
+
+        do {
+            let _: String = try await NetworkRetry.run(delayNanoseconds: 0) {
+                attempts += 1
+                throw TestFailure.expected
+            }
+            Issue.record("Expected operation to fail")
+        } catch {
+            #expect(error as? TestFailure == .expected)
+        }
+
+        #expect(attempts == 1)
+    }
+
+    @Test func stops_after_three_network_timeouts() async {
+        var attempts = 0
+
+        do {
+            let _: String = try await NetworkRetry.run(delayNanoseconds: 0) {
+                attempts += 1
+                throw URLError(.timedOut)
+            }
+            Issue.record("Expected operation to fail")
+        } catch {
+            #expect((error as? URLError)?.code == .timedOut)
+        }
+
+        #expect(attempts == 3)
+    }
+
     @Test func cancelled_refresh_preserves_loaded_library() async {
         var loadCount = 0
         var refreshContinuation: CheckedContinuation<([Recipe], [Folder]), Error>?
@@ -151,13 +214,13 @@ struct RecipeStoreTests {
     }
 
     @Test func cover_path_uses_owner_and_recipe_ids() {
-        let userID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
-        let recipeID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let userID = UUID(uuidString: "ABCDEF00-0000-0000-0000-000000000002")!
+        let recipeID = UUID(uuidString: "FEDCBA00-0000-0000-0000-000000000001")!
 
         #expect(
             CoverUpload.path(userID: userID, recipeID: recipeID)
-                == "00000000-0000-0000-0000-000000000002/"
-                    + "00000000-0000-0000-0000-000000000001/cover.jpg"
+                == "abcdef00-0000-0000-0000-000000000002/"
+                    + "fedcba00-0000-0000-0000-000000000001/cover.jpg"
         )
     }
 
@@ -401,6 +464,158 @@ struct RecipeStoreTests {
         #expect(editor.missingFields == ["instructions"])
         #expect(editor.hasConflict == false)
     }
+
+    @Test func import_prefills_editor_without_saving() async throws {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ImportSuccessURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://example.com/toast"
+
+        await importer.start(using: store)
+
+        let result = try #require(importer.result)
+        let editor = RecipeEditorViewModel(draft: result.draft)
+        #expect(editor.title == "Toast")
+        #expect(editor.ingredients.map(\.text) == ["Bread", "Butter"])
+        #expect(editor.ingredients.map(\.quantity) == ["2", "1"])
+        #expect(editor.ingredients.map(\.unit) == ["slice", "tbsp"])
+        #expect(store.recipes.isEmpty)
+    }
+
+    @Test func import_prepares_cover_without_saving() async throws {
+        ImportedCoverURLProtocol.imageData = try #require(
+            UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image {
+                UIColor.red.setFill()
+                $0.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+            }.jpegData(compressionQuality: 1)
+        )
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ImportedCoverURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://example.com/toast"
+
+        await importer.start(using: store)
+
+        #expect(importer.result?.title == "Toast")
+        #expect(importer.coverData?.isEmpty == false)
+        #expect(importer.coverWarning == nil)
+        #expect(store.recipes.isEmpty)
+    }
+
+    @Test func cover_failure_keeps_imported_recipe() async {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: FailedCoverURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://example.com/toast"
+
+        await importer.start(using: store)
+
+        #expect(importer.result?.title == "Toast")
+        #expect(importer.coverData == nil)
+        #expect(importer.coverWarning == "Cover image")
+    }
+
+    @Test func imported_save_navigates_only_after_editor_closes() {
+        let session = ImportEditorSession()
+        session.present()
+
+        session.saved()
+
+        #expect(!session.isPresented)
+        #expect(session.finishDismissal())
+        #expect(!session.finishDismissal())
+    }
+
+    @Test func imported_draft_preserves_extracted_text() {
+        let result = ImportedRecipe(
+            sourceURL: "https://example.com/toast",
+            sourceName: "Example Kitchen",
+            title: "Toast",
+            ingredients: [
+                ImportedIngredient(text: "Bread", quantity: "2", unit: "slice"),
+                ImportedIngredient(text: "Butter", quantity: "1", unit: "tbsp"),
+            ],
+            instructions: ["Toast the bread."],
+            imageURL: nil,
+            warnings: []
+        )
+
+        let draft = result.draft
+
+        #expect(draft.title == "Toast")
+        #expect(draft.sourceURL == "https://example.com/toast")
+        #expect(draft.sourceName == "Example Kitchen")
+        #expect(draft.status == .draft)
+        #expect(draft.ingredients.map(\.text) == ["Bread", "Butter"])
+        #expect(draft.ingredients.map(\.quantity) == ["2", "1"])
+        #expect(draft.ingredients.map(\.unit) == ["slice", "tbsp"])
+        #expect(draft.instructions.map(\.text) == ["Toast the bread."])
+    }
+
+    @Test func import_decodes_missing_fields_as_empty() throws {
+        let data = Data(
+            #"{"source_url":"https://example.com/recipe","warnings":["missing_title","missing_ingredients","missing_instructions"]}"#.utf8
+        )
+
+        let result = try JSONDecoder().decode(ImportedRecipe.self, from: data)
+
+        #expect(result.title == nil)
+        #expect(result.ingredients.isEmpty)
+        #expect(result.instructions.isEmpty)
+    }
+
+    @Test func cancel_import_leaves_no_draft() async {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: SlowImportURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://example.com/toast"
+        let task = Task { await importer.start(using: store) }
+        await Task.yield()
+
+        task.cancel()
+        importer.cancel()
+        await task.value
+
+        #expect(importer.result == nil)
+        #expect(!importer.isImporting)
+        #expect(store.recipes.isEmpty)
+    }
+
+    @Test func retries_only_transient_import_failures() {
+        #expect(ImportFailure(code: "fetch_failed", message: "failed").isRetryable)
+        #expect(ImportFailure(code: "timeout", message: "timed out").isRetryable)
+        #expect(ImportFailure(code: "upstream_error", message: "failed").isRetryable)
+        #expect(!ImportFailure(code: "invalid_url", message: "invalid").isRetryable)
+        #expect(!ImportFailure(code: "no_recipe_found", message: "missing").isRetryable)
+    }
+
+    @Test func imported_editor_save_posts_draft() async throws {
+        ImportAndSaveURLProtocol.recipeRequestBody = nil
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ImportAndSaveURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://example.com/toast"
+        await importer.start(using: store)
+        let result = try #require(importer.result)
+        let editor = RecipeEditorViewModel(draft: result.draft)
+        editor.title = "Edited Toast"
+
+        let saved = await editor.save(using: store, status: .draft)
+
+        #expect(saved)
+        #expect(store.recipes.count == 1)
+        let data = try #require(ImportAndSaveURLProtocol.recipeRequestBody)
+        let body = try #require(
+            JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        #expect(body["status"] as? String == "draft")
+        #expect(body["title"] as? String == "Edited Toast")
+    }
 }
 
 private final class ConflictURLProtocol: URLProtocol, @unchecked Sendable {
@@ -466,8 +681,124 @@ private final class DeleteSuccessURLProtocol: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 }
 
+private class ImportSuccessURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        respond(with: importBody)
+    }
+
+    func respond(with body: Data) {
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+private final class ImportAndSaveURLProtocol: ImportSuccessURLProtocol, @unchecked Sendable {
+    static var recipeRequestBody: Data?
+
+    override func startLoading() {
+        if request.url?.path == "/v1/recipes" {
+            Self.recipeRequestBody = bodyData(from: request)
+            respond(with: savedRecipeBody)
+        } else {
+            respond(with: importBody)
+        }
+    }
+}
+
+private final class ImportedCoverURLProtocol: ImportSuccessURLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var imageData = Data()
+
+    override func startLoading() {
+        if request.url?.path == "/v1/import/image" {
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "image/jpeg"]
+            )!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Self.imageData)
+            client?.urlProtocolDidFinishLoading(self)
+        } else {
+            respond(with: importedCoverBody)
+        }
+    }
+}
+
+private final class FailedCoverURLProtocol: ImportSuccessURLProtocol, @unchecked Sendable {
+    override func startLoading() {
+        if request.url?.path == "/v1/import/image" {
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 502,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(
+                self,
+                didLoad: Data(#"{"code":"fetch_failed","message":"could not fetch cover"}"#.utf8)
+            )
+            client?.urlProtocolDidFinishLoading(self)
+        } else {
+            respond(with: importedCoverBody)
+        }
+    }
+}
+
+private final class SlowImportURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {}
+    override func stopLoading() {}
+}
+
+private func bodyData(from request: URLRequest) -> Data? {
+    if let body = request.httpBody {
+        return body
+    }
+    guard let stream = request.httpBodyStream else { return nil }
+
+    stream.open()
+    defer { stream.close() }
+    var data = Data()
+    let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 1_024)
+    defer { buffer.deallocate() }
+    while stream.hasBytesAvailable {
+        let count = stream.read(buffer, maxLength: 1_024)
+        guard count >= 0 else { return nil }
+        if count == 0 { break }
+        data.append(buffer, count: count)
+    }
+    return data
+}
+
 private let conflictBody = Data(
     #"{"code":"conflict","message":"recipe changed","correlation_id":"test"}"#.utf8
+)
+
+private let importBody = Data(
+    #"{"source_url":"https://example.com/toast","source_name":"Example Kitchen","title":"Toast","ingredients":[{"text":"Bread","quantity":"2","unit":"slice"},{"text":"Butter","quantity":"1","unit":"tbsp"}],"instructions":["Toast the bread."],"warnings":[]}"#.utf8
+)
+
+private let importedCoverBody = Data(
+    #"{"source_url":"https://example.com/toast","source_name":"Example Kitchen","title":"Toast","ingredients":[{"text":"Bread","quantity":"2","unit":"slice"},{"text":"Butter","quantity":"1","unit":"tbsp"}],"instructions":["Toast the bread."],"image_url":"https://example.com/cover.jpg","warnings":[]}"#.utf8
+)
+
+private let savedRecipeBody = Data(
+    #"{"id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","title":"Toast","source_url":"https://example.com/toast","source_name":"Example Kitchen","notes":null,"cover_path":null,"status":"draft","version":1,"created_at":"2026-09-18T00:00:00Z","updated_at":"2026-09-18T00:00:00Z","ingredients":[],"instructions":[]}"#.utf8
 )
 
 private func apiClient(protocolClass: AnyClass) -> APIClient {
