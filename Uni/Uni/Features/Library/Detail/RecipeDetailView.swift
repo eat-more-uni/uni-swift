@@ -10,6 +10,7 @@ struct RecipeDetailView: View {
     @State private var showsDeleteConfirmation = false
     @State private var showsRemoveCoverConfirmation = false
     @State private var showsFolders = false
+    @State private var showsPhotoPicker = false
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var errorTitle = "Recipe Error"
     @State private var errorMessage: String?
@@ -49,6 +50,11 @@ struct RecipeDetailView: View {
             }
         }
         .task { await load() }
+        .photosPicker(
+            isPresented: $showsPhotoPicker,
+            selection: $selectedPhoto,
+            matching: .images
+        )
         .onChange(of: selectedPhoto) { _, item in
             guard let item else { return }
             Task { await uploadCover(from: item) }
@@ -186,7 +192,7 @@ struct RecipeDetailView: View {
             }
 
             Menu {
-                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                Button { showsPhotoPicker = true } label: {
                     Label(
                         recipe.coverPath == nil ? "Add Cover Image" : "Replace Cover Image",
                         systemImage: "photo.badge.plus"
