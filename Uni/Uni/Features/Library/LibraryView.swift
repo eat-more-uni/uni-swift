@@ -32,6 +32,9 @@ struct LibraryView: View {
                         if store.recipes.isEmpty {
                             Button("New recipe", action: onNewRecipe)
                                 .buttonStyle(.borderedProminent)
+                        } else {
+                            Button("Show all recipes") { filter = .all }
+                                .buttonStyle(.borderedProminent)
                         }
                     }
                 } else {

@@ -32,8 +32,11 @@ struct MainTabView: View {
             PlaceholderView(
                 title: "Import",
                 systemImage: "square.and.arrow.down",
-                description: "Recipe imports are coming later."
-            )
+                description: "Recipe imports are coming later.",
+                actionTitle: "Create Manually"
+            ) {
+                selectedTab = .newRecipe
+            }
             .tabItem {
                 Label("Import", systemImage: "square.and.arrow.down")
             }
@@ -66,14 +69,19 @@ private struct PlaceholderView: View {
     let title: String
     let systemImage: String
     let description: String
+    let actionTitle: String
+    let action: () -> Void
 
     var body: some View {
         NavigationStack {
-            ContentUnavailableView(
-                title,
-                systemImage: systemImage,
-                description: Text(description)
-            )
+            ContentUnavailableView {
+                Label(title, systemImage: systemImage)
+            } description: {
+                Text(description)
+            } actions: {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.borderedProminent)
+            }
             .navigationTitle(title)
         }
     }
