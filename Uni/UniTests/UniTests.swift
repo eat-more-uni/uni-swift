@@ -66,13 +66,13 @@ struct UniTests {
 @MainActor
 struct RecipeStoreTests {
     @Test func cover_path_uses_owner_and_recipe_ids() {
-        let userID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
-        let recipeID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let userID = UUID(uuidString: "ABCDEF00-0000-0000-0000-000000000002")!
+        let recipeID = UUID(uuidString: "FEDCBA00-0000-0000-0000-000000000001")!
 
         #expect(
             CoverUpload.path(userID: userID, recipeID: recipeID)
-                == "00000000-0000-0000-0000-000000000002/"
-                    + "00000000-0000-0000-0000-000000000001/cover.jpg"
+                == "abcdef00-0000-0000-0000-000000000002/"
+                    + "fedcba00-0000-0000-0000-000000000001/cover.jpg"
         )
     }
 

@@ -27,7 +27,8 @@ nonisolated enum CoverUpload {
     static let maxPixelSize = 2_048
 
     static func path(userID: UUID, recipeID: UUID) -> String {
-        "\(userID.uuidString)/\(recipeID.uuidString)/cover.jpg"
+        "\(userID.uuidString.lowercased())/"
+            + "\(recipeID.uuidString.lowercased())/cover.jpg"
     }
 
     static func validate(byteCount: Int, contentTypes: [UTType]) throws {
