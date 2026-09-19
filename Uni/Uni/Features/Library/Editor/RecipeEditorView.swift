@@ -188,7 +188,7 @@ struct RecipeEditorView: View {
     @State private var editor: RecipeEditorViewModel
 
     let store: RecipeStore
-    let draftOnly: Bool
+    let showsImportSummary: Bool
     let importWarnings: [String]
     let onSaved: () -> Void
 
@@ -196,12 +196,12 @@ struct RecipeEditorView: View {
         store: RecipeStore,
         recipe: Recipe? = nil,
         draft: RecipeWrite? = nil,
-        draftOnly: Bool = false,
+        showsImportSummary: Bool = false,
         importWarnings: [String] = [],
         onSaved: @escaping () -> Void = {}
     ) {
         self.store = store
-        self.draftOnly = draftOnly
+        self.showsImportSummary = showsImportSummary
         self.importWarnings = importWarnings
         self.onSaved = onSaved
         if let recipe {
@@ -247,29 +247,20 @@ struct RecipeEditorView: View {
             instructionsSection
 
             Section {
-                if draftOnly {
-                    Button("Save Draft") {
+                HStack {
+                    Button("Save") {
                         submit(as: .draft)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity)
+                    .buttonStyle(.bordered)
                     .accessibilityIdentifier("recipe-save")
-                } else {
-                    HStack {
-                        Button("Save") {
-                            submit(as: .draft)
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("recipe-save")
 
-                        Spacer()
+                    Spacer()
 
-                        Button("Publish") {
-                            submit(as: .published)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("recipe-publish")
+                    Button("Publish") {
+                        submit(as: .published)
                     }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("recipe-publish")
                 }
             }
             .disabled(editor.isSaving || editor.isLoading)
@@ -288,7 +279,7 @@ struct RecipeEditorView: View {
 
     @ViewBuilder
     private var importSummary: some View {
-        if draftOnly {
+        if showsImportSummary {
             Section {
                 if let url = URL(string: editor.sourceURL) {
                     Link(destination: url) {

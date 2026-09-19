@@ -138,7 +138,7 @@ struct RecipeImportView: View {
     @State private var importTask: Task<Void, Never>?
     @State private var editorDraft: RecipeWrite?
     @State private var editorWarnings: [String] = []
-    @State private var editorIsDraftOnly = false
+    @State private var editorShowsImportSummary = false
     @State private var showingEditor = false
 
     let store: RecipeStore
@@ -159,7 +159,7 @@ struct RecipeImportView: View {
                 RecipeEditorView(
                     store: store,
                     draft: editorDraft,
-                    draftOnly: editorIsDraftOnly,
+                    showsImportSummary: editorShowsImportSummary,
                     importWarnings: editorWarnings
                 ) {
                     importer.reset()
@@ -213,7 +213,7 @@ struct RecipeImportView: View {
             } header: {
                 Text("Recipe URL")
             } footer: {
-                Text("Paste a public recipe page. Nothing is saved until you tap Save Draft.")
+                Text("Paste a public recipe page. Nothing is saved until you tap Save or Publish.")
             }
         }
     }
@@ -261,7 +261,7 @@ struct RecipeImportView: View {
                 openEditor(
                     with: result.draft,
                     warnings: result.warningMessages,
-                    draftOnly: true
+                    showsImportSummary: true
                 )
             }
             importTask = nil
@@ -277,11 +277,11 @@ struct RecipeImportView: View {
     private func openEditor(
         with draft: RecipeWrite?,
         warnings: [String] = [],
-        draftOnly: Bool = false
+        showsImportSummary: Bool = false
     ) {
         editorDraft = draft
         editorWarnings = warnings
-        editorIsDraftOnly = draftOnly
+        editorShowsImportSummary = showsImportSummary
         showingEditor = true
     }
 }
