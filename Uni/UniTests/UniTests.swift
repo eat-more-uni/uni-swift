@@ -306,7 +306,7 @@ struct RecipeStoreTests {
         #expect(editor.hasConflict == false)
     }
 
-    @Test func import_returns_review_without_saving() async throws {
+    @Test func import_prefills_editor_without_saving() async throws {
         let store = RecipeStore(
             apiClient: apiClient(protocolClass: ImportSuccessURLProtocol.self)
         )
@@ -316,8 +316,9 @@ struct RecipeStoreTests {
         await importer.start(using: store)
 
         let result = try #require(importer.result)
-        #expect(result.title == "Toast")
-        #expect(result.ingredients == ["Bread", "Butter"])
+        let editor = RecipeEditorViewModel(draft: result.draft)
+        #expect(editor.title == "Toast")
+        #expect(editor.ingredients.map(\.text) == ["Bread", "Butter"])
         #expect(store.recipes.isEmpty)
     }
 
@@ -380,7 +381,7 @@ struct RecipeStoreTests {
         #expect(!ImportFailure(code: "no_recipe_found", message: "missing").isRetryable)
     }
 
-    @Test func save_posts_import_as_draft() async throws {
+    @Test func imported_editor_save_posts_draft() async throws {
         ImportAndSaveURLProtocol.recipeRequestBody = nil
         let store = RecipeStore(
             apiClient: apiClient(protocolClass: ImportAndSaveURLProtocol.self)
@@ -388,8 +389,11 @@ struct RecipeStoreTests {
         let importer = RecipeImportViewModel()
         importer.url = "https://example.com/toast"
         await importer.start(using: store)
+        let result = try #require(importer.result)
+        let editor = RecipeEditorViewModel(draft: result.draft)
+        editor.title = "Edited Toast"
 
-        let saved = await importer.save(using: store)
+        let saved = await editor.save(using: store, status: .draft)
 
         #expect(saved)
         #expect(store.recipes.count == 1)
@@ -398,7 +402,7 @@ struct RecipeStoreTests {
             JSONSerialization.jsonObject(with: data) as? [String: Any]
         )
         #expect(body["status"] as? String == "draft")
-        #expect(body["title"] as? String == "Toast")
+        #expect(body["title"] as? String == "Edited Toast")
     }
 }
 

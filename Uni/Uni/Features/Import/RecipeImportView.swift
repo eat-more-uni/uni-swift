@@ -86,8 +86,6 @@ final class RecipeImportViewModel {
     private(set) var result: ImportedRecipe?
     private(set) var failure: ImportFailure?
     private(set) var isImporting = false
-    private(set) var isSaving = false
-    private(set) var saveErrorMessage: String?
 
     private var activeRequestID: UUID?
 
@@ -99,7 +97,6 @@ final class RecipeImportViewModel {
         activeRequestID = requestID
         result = nil
         failure = nil
-        saveErrorMessage = nil
         isImporting = true
 
         do {
@@ -133,26 +130,6 @@ final class RecipeImportViewModel {
         url = ""
         result = nil
         failure = nil
-        saveErrorMessage = nil
-    }
-
-    func save(using store: RecipeStore) async -> Bool {
-        guard let result else { return false }
-        isSaving = true
-        saveErrorMessage = nil
-        defer { isSaving = false }
-
-        do {
-            _ = try await store.save(
-                id: nil,
-                expectedVersion: nil,
-                values: result.draft
-            )
-            return true
-        } catch {
-            saveErrorMessage = error.localizedDescription
-            return false
-        }
     }
 }
 
@@ -160,6 +137,8 @@ struct RecipeImportView: View {
     @State private var importer = RecipeImportViewModel()
     @State private var importTask: Task<Void, Never>?
     @State private var editorDraft: RecipeWrite?
+    @State private var editorWarnings: [String] = []
+    @State private var editorIsDraftOnly = false
     @State private var showingEditor = false
 
     let store: RecipeStore
@@ -170,14 +149,19 @@ struct RecipeImportView: View {
             content
                 .navigationTitle("Import")
                 .toolbar {
-                    if importer.result != nil || importer.failure != nil {
+                    if importer.failure != nil {
                         Button("New URL") { importer.reset() }
                     }
                 }
         }
-        .sheet(isPresented: $showingEditor) {
+        .sheet(isPresented: $showingEditor, onDismiss: importer.reset) {
             NavigationStack {
-                RecipeEditorView(store: store, draft: editorDraft) {
+                RecipeEditorView(
+                    store: store,
+                    draft: editorDraft,
+                    draftOnly: editorIsDraftOnly,
+                    importWarnings: editorWarnings
+                ) {
                     importer.reset()
                     onSaved()
                 }
@@ -198,8 +182,6 @@ struct RecipeImportView: View {
     private var content: some View {
         if importer.isImporting {
             importingView
-        } else if let result = importer.result {
-            review(result)
         } else if let failure = importer.failure {
             failureView(failure)
         } else {
@@ -231,7 +213,7 @@ struct RecipeImportView: View {
             } header: {
                 Text("Recipe URL")
             } footer: {
-                Text("Paste a public recipe page. Nothing is saved until you confirm it.")
+                Text("Paste a public recipe page. Nothing is saved until you tap Save Draft.")
             }
         }
     }
@@ -252,96 +234,6 @@ struct RecipeImportView: View {
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func review(_ result: ImportedRecipe) -> some View {
-        List {
-            if !result.warningMessages.isEmpty {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("Some details were not found", systemImage: "exclamationmark.triangle")
-                            .font(.headline)
-                        Text(result.warningMessages.joined(separator: ", "))
-                            .font(.subheadline)
-                    }
-                    .foregroundStyle(.orange)
-                }
-            }
-
-            Section("Recipe") {
-                Text(result.title ?? "Untitled recipe")
-                    .font(.headline)
-                sourceLink(result)
-            }
-
-            Section("Ingredients") {
-                if result.ingredients.isEmpty {
-                    Text("No ingredients found")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(result.ingredients.enumerated()), id: \.offset) { _, ingredient in
-                        Text(ingredient)
-                    }
-                }
-            }
-
-            Section("Instructions") {
-                if result.instructions.isEmpty {
-                    Text("No instructions found")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(result.instructions.enumerated()), id: \.offset) { index, text in
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("\(index + 1).")
-                                .foregroundStyle(.secondary)
-                            Text(text)
-                        }
-                    }
-                }
-            }
-
-            if let saveErrorMessage = importer.saveErrorMessage {
-                Section {
-                    Text(saveErrorMessage)
-                        .foregroundStyle(.red)
-                } header: {
-                    Text("Couldn't save draft")
-                }
-            }
-
-            Section {
-                HStack {
-                    Button("Edit") { openEditor(with: result.draft) }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("import-edit")
-
-                    Spacer()
-
-                    Button("Save", action: save)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(importer.isSaving)
-                        .accessibilityIdentifier("import-save")
-                }
-            }
-        }
-        .overlay {
-            if importer.isSaving {
-                ProgressView("Saving draft")
-                    .padding()
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-            }
-        }
-    }
-
-    private func sourceLink(_ result: ImportedRecipe) -> some View {
-        Group {
-            if let url = URL(string: result.sourceURL) {
-                Link(result.sourceName ?? result.sourceURL, destination: url)
-            } else {
-                Text(result.sourceName ?? result.sourceURL)
-            }
-        }
-        .font(.subheadline)
     }
 
     private func failureView(_ failure: ImportFailure) -> some View {
@@ -365,6 +257,13 @@ struct RecipeImportView: View {
         importTask?.cancel()
         importTask = Task {
             await importer.start(using: store)
+            if let result = importer.result {
+                openEditor(
+                    with: result.draft,
+                    warnings: result.warningMessages,
+                    draftOnly: true
+                )
+            }
             importTask = nil
         }
     }
@@ -375,17 +274,14 @@ struct RecipeImportView: View {
         importer.cancel()
     }
 
-    private func openEditor(with draft: RecipeWrite?) {
+    private func openEditor(
+        with draft: RecipeWrite?,
+        warnings: [String] = [],
+        draftOnly: Bool = false
+    ) {
         editorDraft = draft
+        editorWarnings = warnings
+        editorIsDraftOnly = draftOnly
         showingEditor = true
-    }
-
-    private func save() {
-        Task {
-            if await importer.save(using: store) {
-                importer.reset()
-                onSaved()
-            }
-        }
     }
 }

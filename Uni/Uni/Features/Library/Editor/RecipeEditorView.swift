@@ -44,6 +44,7 @@ final class RecipeEditorViewModel {
     private(set) var expectedVersion: Int?
     var title = ""
     var sourceURL = ""
+    private(set) var sourceName: String?
     var notes = ""
     var ingredients: [EditableIngredient] = []
     var instructions: [EditableInstruction] = []
@@ -53,7 +54,6 @@ final class RecipeEditorViewModel {
     private(set) var isSaving = false
     private(set) var errorMessage: String?
 
-    private var sourceName: String?
     private var needsInitialLoad: Bool
     private var loadedSnapshot: RecipeSnapshot?
 
@@ -188,15 +188,21 @@ struct RecipeEditorView: View {
     @State private var editor: RecipeEditorViewModel
 
     let store: RecipeStore
+    let draftOnly: Bool
+    let importWarnings: [String]
     let onSaved: () -> Void
 
     init(
         store: RecipeStore,
         recipe: Recipe? = nil,
         draft: RecipeWrite? = nil,
+        draftOnly: Bool = false,
+        importWarnings: [String] = [],
         onSaved: @escaping () -> Void = {}
     ) {
         self.store = store
+        self.draftOnly = draftOnly
+        self.importWarnings = importWarnings
         self.onSaved = onSaved
         if let recipe {
             _editor = State(initialValue: RecipeEditorViewModel(recipe: recipe))
@@ -211,6 +217,7 @@ struct RecipeEditorView: View {
         @Bindable var editor = editor
 
         Form {
+            importSummary
             feedback
 
             Section {
@@ -240,23 +247,32 @@ struct RecipeEditorView: View {
             instructionsSection
 
             Section {
-                HStack {
-                    Button("Save") {
+                if draftOnly {
+                    Button("Save Draft") {
                         submit(as: .draft)
                     }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("recipe-save")
-
-                    Spacer()
-
-                    Button("Publish") {
-                        submit(as: .published)
-                    }
                     .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("recipe-publish")
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("recipe-save")
+                } else {
+                    HStack {
+                        Button("Save") {
+                            submit(as: .draft)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("recipe-save")
+
+                        Spacer()
+
+                        Button("Publish") {
+                            submit(as: .published)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("recipe-publish")
+                    }
                 }
-                .disabled(editor.isSaving || editor.isLoading)
             }
+            .disabled(editor.isSaving || editor.isLoading)
         }
         .navigationTitle(editor.recipeID == nil ? "New Recipe" : "Edit Recipe")
         .toolbar { EditButton() }
@@ -268,6 +284,37 @@ struct RecipeEditorView: View {
             }
         }
         .task { await editor.load(using: store) }
+    }
+
+    @ViewBuilder
+    private var importSummary: some View {
+        if draftOnly {
+            Section {
+                if let url = URL(string: editor.sourceURL) {
+                    Link(destination: url) {
+                        Label(
+                            editor.sourceName ?? editor.sourceURL,
+                            systemImage: "link"
+                        )
+                    }
+                }
+
+                if !importWarnings.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(
+                            "Some details were not found",
+                            systemImage: "exclamationmark.triangle"
+                        )
+                        .font(.headline)
+                        Text(importWarnings.joined(separator: ", "))
+                            .font(.subheadline)
+                    }
+                    .foregroundStyle(.orange)
+                }
+            } header: {
+                Text("Imported recipe")
+            }
+        }
     }
 
     @ViewBuilder
