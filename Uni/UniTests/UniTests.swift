@@ -15,6 +15,18 @@ import UniformTypeIdentifiers
 
 struct UniTests {
 
+    @Test func accepts_unexpired_stored_session() {
+        #expect(isUsableSession(present: true, expired: false))
+    }
+
+    @Test func rejects_expired_stored_session() {
+        #expect(!isUsableSession(present: true, expired: true))
+    }
+
+    @Test func rejects_missing_stored_session() {
+        #expect(!isUsableSession(present: false, expired: false))
+    }
+
     @Test func includes_apple_nonce_in_supabase_credentials() {
         let nonce = "apple-nonce"
 
