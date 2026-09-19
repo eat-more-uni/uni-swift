@@ -115,6 +115,14 @@ struct APIClient {
         )
     }
 
+    func deleteAccount() async throws {
+        let _: AccountDeleteResponse = try await send(
+            method: "DELETE",
+            path: "v1/account",
+            body: AccountDeleteRequest()
+        )
+    }
+
     private func send<Response: Decodable, Body: Encodable>(
         method: String,
         path: String,
@@ -250,5 +258,11 @@ nonisolated struct RecipeDeleteRequest: Encodable {
 
 nonisolated private struct RecipeDeleteResponse: Decodable {
     let id: UUID
+    let deleted: Bool
+}
+
+nonisolated private struct AccountDeleteRequest: Encodable {}
+
+nonisolated private struct AccountDeleteResponse: Decodable {
     let deleted: Bool
 }

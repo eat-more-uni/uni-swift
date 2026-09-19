@@ -360,6 +360,12 @@ struct RecipeStoreTests {
         #expect(String(decoding: data, as: UTF8.self) == #"{"expected_version":7}"#)
     }
 
+    @Test func account_delete_uses_authenticated_endpoint() async throws {
+        let client = apiClient(protocolClass: AccountDeleteURLProtocol.self)
+
+        try await client.deleteAccount()
+    }
+
     @Test func editor_preserves_typed_text_after_conflict() async {
         let store = RecipeStore(
             apiClient: apiClient(protocolClass: ConflictURLProtocol.self),
@@ -458,6 +464,29 @@ private final class DeleteSuccessURLProtocol: URLProtocol, @unchecked Sendable {
         let body = Data(
             #"{"id":"00000000-0000-0000-0000-000000000001","deleted":true}"#.utf8
         )
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+private final class AccountDeleteURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let isExpectedRequest = request.httpMethod == "DELETE"
+            && request.url?.path == "/v1/account"
+            && request.value(forHTTPHeaderField: "Authorization") == "Bearer access-token"
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: isExpectedRequest ? 200 : 400,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        let body = Data(#"{"deleted":true}"#.utf8)
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)
         client?.urlProtocolDidFinishLoading(self)
