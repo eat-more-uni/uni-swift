@@ -3,6 +3,8 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urljoin
 
+from .ingredient_parser import parse_ingredient
+
 
 class NoRecipeFound(Exception):
     pass
@@ -134,7 +136,10 @@ def extract_recipe(html: str, source_url: str) -> dict[str, Any]:
     source_name = _named_entity(recipe.get("publisher")) or _named_entity(
         recipe.get("author")
     )
-    ingredients = _string_list(recipe.get("recipeIngredient", []))
+    ingredients = [
+        parse_ingredient(value)
+        for value in _string_list(recipe.get("recipeIngredient", []))
+    ]
     instructions = _instructions(recipe.get("recipeInstructions", []))
     image_url = _image_url(recipe.get("image"))
     if image_url:

@@ -3,11 +3,43 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+nonisolated struct ImportedIngredient: Decodable, Equatable {
+    let text: String
+    let quantity: String?
+    let unit: String?
+
+    init(text: String, quantity: String? = nil, unit: String? = nil) {
+        self.text = text
+        self.quantity = quantity
+        self.unit = unit
+    }
+
+    init(from decoder: Decoder) throws {
+        if let text = try? decoder.singleValueContainer().decode(String.self) {
+            self.init(text: text)
+            return
+        }
+
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            text: try values.decode(String.self, forKey: .text),
+            quantity: try values.decodeIfPresent(String.self, forKey: .quantity),
+            unit: try values.decodeIfPresent(String.self, forKey: .unit)
+        )
+    }
+
+    private enum CodingKeys: CodingKey {
+        case text
+        case quantity
+        case unit
+    }
+}
+
 nonisolated struct ImportedRecipe: Decodable, Equatable {
     let sourceURL: String
     let sourceName: String?
     let title: String?
-    let ingredients: [String]
+    let ingredients: [ImportedIngredient]
     let instructions: [String]
     let imageURL: String?
     let warnings: [String]
@@ -16,7 +48,7 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         sourceURL: String,
         sourceName: String?,
         title: String?,
-        ingredients: [String],
+        ingredients: [ImportedIngredient],
         instructions: [String],
         imageURL: String?,
         warnings: [String]
@@ -35,7 +67,10 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         sourceURL = try values.decode(String.self, forKey: .sourceURL)
         sourceName = try values.decodeIfPresent(String.self, forKey: .sourceName)
         title = try values.decodeIfPresent(String.self, forKey: .title)
-        ingredients = try values.decodeIfPresent([String].self, forKey: .ingredients) ?? []
+        ingredients = try values.decodeIfPresent(
+            [ImportedIngredient].self,
+            forKey: .ingredients
+        ) ?? []
         instructions = try values.decodeIfPresent([String].self, forKey: .instructions) ?? []
         imageURL = try values.decodeIfPresent(String.self, forKey: .imageURL)
         warnings = try values.decodeIfPresent([String].self, forKey: .warnings) ?? []
@@ -49,7 +84,7 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
             notes: nil,
             status: .draft,
             ingredients: ingredients.map {
-                IngredientWrite(text: $0, quantity: nil, unit: nil)
+                IngredientWrite(text: $0.text, quantity: $0.quantity, unit: $0.unit)
             },
             instructions: instructions.map(InstructionWrite.init)
         )

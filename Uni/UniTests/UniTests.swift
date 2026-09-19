@@ -319,6 +319,8 @@ struct RecipeStoreTests {
         let editor = RecipeEditorViewModel(draft: result.draft)
         #expect(editor.title == "Toast")
         #expect(editor.ingredients.map(\.text) == ["Bread", "Butter"])
+        #expect(editor.ingredients.map(\.quantity) == ["2", "1"])
+        #expect(editor.ingredients.map(\.unit) == ["slice", "tbsp"])
         #expect(store.recipes.isEmpty)
     }
 
@@ -373,7 +375,10 @@ struct RecipeStoreTests {
             sourceURL: "https://example.com/toast",
             sourceName: "Example Kitchen",
             title: "Toast",
-            ingredients: ["Bread", "Butter"],
+            ingredients: [
+                ImportedIngredient(text: "Bread", quantity: "2", unit: "slice"),
+                ImportedIngredient(text: "Butter", quantity: "1", unit: "tbsp"),
+            ],
             instructions: ["Toast the bread."],
             imageURL: nil,
             warnings: []
@@ -386,6 +391,8 @@ struct RecipeStoreTests {
         #expect(draft.sourceName == "Example Kitchen")
         #expect(draft.status == .draft)
         #expect(draft.ingredients.map(\.text) == ["Bread", "Butter"])
+        #expect(draft.ingredients.map(\.quantity) == ["2", "1"])
+        #expect(draft.ingredients.map(\.unit) == ["slice", "tbsp"])
         #expect(draft.instructions.map(\.text) == ["Toast the bread."])
     }
 
@@ -624,11 +631,11 @@ private let conflictBody = Data(
 )
 
 private let importBody = Data(
-    #"{"source_url":"https://example.com/toast","source_name":"Example Kitchen","title":"Toast","ingredients":["Bread","Butter"],"instructions":["Toast the bread."],"warnings":[]}"#.utf8
+    #"{"source_url":"https://example.com/toast","source_name":"Example Kitchen","title":"Toast","ingredients":[{"text":"Bread","quantity":"2","unit":"slice"},{"text":"Butter","quantity":"1","unit":"tbsp"}],"instructions":["Toast the bread."],"warnings":[]}"#.utf8
 )
 
 private let importedCoverBody = Data(
-    #"{"source_url":"https://example.com/toast","source_name":"Example Kitchen","title":"Toast","ingredients":["Bread","Butter"],"instructions":["Toast the bread."],"image_url":"https://example.com/cover.jpg","warnings":[]}"#.utf8
+    #"{"source_url":"https://example.com/toast","source_name":"Example Kitchen","title":"Toast","ingredients":[{"text":"Bread","quantity":"2","unit":"slice"},{"text":"Butter","quantity":"1","unit":"tbsp"}],"instructions":["Toast the bread."],"image_url":"https://example.com/cover.jpg","warnings":[]}"#.utf8
 )
 
 private let savedRecipeBody = Data(

@@ -17,7 +17,10 @@ def test_extracts_graph_recipe_in_source_order() -> None:
         "source_url": "https://example.com/recipe",
         "source_name": "Example Kitchen",
         "title": "Chocolate Chip Cookies",
-        "ingredients": ["2 cups flour", "1 tsp salt"],
+        "ingredients": [
+            {"text": "flour", "quantity": "2", "unit": "cup"},
+            {"text": "salt", "quantity": "1", "unit": "tsp"},
+        ],
         "instructions": [
             "Preheat oven to 350F.",
             "Mix dry ingredients.",
@@ -36,7 +39,7 @@ def test_extracts_bare_recipe_without_inventing_fields() -> None:
     assert result == {
         "source_url": "https://example.com/toast",
         "title": "Toast",
-        "ingredients": ["1 slice bread"],
+        "ingredients": [{"text": "bread", "quantity": "1", "unit": "slice"}],
         "instructions": ["Toast the bread."],
         "warnings": ["missing_source_name", "missing_image"],
     }
