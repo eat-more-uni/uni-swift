@@ -109,6 +109,10 @@ final class RecipeStore {
         try await apiClient.importRecipe(from: url)
     }
 
+    func importCover(from url: String) async throws -> ImportedCover {
+        try await apiClient.importCover(from: url)
+    }
+
     func delete(_ recipe: Recipe) async throws {
         try await apiClient.delete(id: recipe.id, expectedVersion: recipe.version)
         recipes.removeAll { $0.id == recipe.id }

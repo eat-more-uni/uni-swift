@@ -322,6 +322,41 @@ struct RecipeStoreTests {
         #expect(store.recipes.isEmpty)
     }
 
+    @Test func import_prepares_cover_without_saving() async throws {
+        ImportedCoverURLProtocol.imageData = try #require(
+            UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image {
+                UIColor.red.setFill()
+                $0.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+            }.jpegData(compressionQuality: 1)
+        )
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ImportedCoverURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://example.com/toast"
+
+        await importer.start(using: store)
+
+        #expect(importer.result?.title == "Toast")
+        #expect(importer.coverData?.isEmpty == false)
+        #expect(importer.coverWarning == nil)
+        #expect(store.recipes.isEmpty)
+    }
+
+    @Test func cover_failure_keeps_imported_recipe() async {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: FailedCoverURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://example.com/toast"
+
+        await importer.start(using: store)
+
+        #expect(importer.result?.title == "Toast")
+        #expect(importer.coverData == nil)
+        #expect(importer.coverWarning == "Cover image")
+    }
+
     @Test func imported_draft_preserves_extracted_text() {
         let result = ImportedRecipe(
             sourceURL: "https://example.com/toast",
@@ -505,6 +540,47 @@ private final class ImportAndSaveURLProtocol: ImportSuccessURLProtocol, @uncheck
     }
 }
 
+private final class ImportedCoverURLProtocol: ImportSuccessURLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var imageData = Data()
+
+    override func startLoading() {
+        if request.url?.path == "/v1/import/image" {
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "image/jpeg"]
+            )!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Self.imageData)
+            client?.urlProtocolDidFinishLoading(self)
+        } else {
+            respond(with: importedCoverBody)
+        }
+    }
+}
+
+private final class FailedCoverURLProtocol: ImportSuccessURLProtocol, @unchecked Sendable {
+    override func startLoading() {
+        if request.url?.path == "/v1/import/image" {
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 502,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(
+                self,
+                didLoad: Data(#"{"code":"fetch_failed","message":"could not fetch cover"}"#.utf8)
+            )
+            client?.urlProtocolDidFinishLoading(self)
+        } else {
+            respond(with: importedCoverBody)
+        }
+    }
+}
+
 private final class SlowImportURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -538,6 +614,10 @@ private let conflictBody = Data(
 
 private let importBody = Data(
     #"{"source_url":"https://example.com/toast","source_name":"Example Kitchen","title":"Toast","ingredients":["Bread","Butter"],"instructions":["Toast the bread."],"warnings":[]}"#.utf8
+)
+
+private let importedCoverBody = Data(
+    #"{"source_url":"https://example.com/toast","source_name":"Example Kitchen","title":"Toast","ingredients":["Bread","Butter"],"instructions":["Toast the bread."],"image_url":"https://example.com/cover.jpg","warnings":[]}"#.utf8
 )
 
 private let savedRecipeBody = Data(

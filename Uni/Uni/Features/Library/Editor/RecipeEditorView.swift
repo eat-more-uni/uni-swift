@@ -1,5 +1,6 @@
 import Observation
 import SwiftUI
+import UIKit
 
 @MainActor
 @Observable
@@ -53,6 +54,7 @@ final class RecipeEditorViewModel {
     private(set) var isLoading = false
     private(set) var isSaving = false
     private(set) var errorMessage: String?
+    private(set) var pendingCoverData: Data?
 
     private var needsInitialLoad: Bool
     private var loadedSnapshot: RecipeSnapshot?
@@ -67,7 +69,7 @@ final class RecipeEditorViewModel {
         }
     }
 
-    init(draft: RecipeWrite) {
+    init(draft: RecipeWrite, pendingCoverData: Data? = nil) {
         recipeID = nil
         expectedVersion = nil
         title = draft.title
@@ -76,6 +78,7 @@ final class RecipeEditorViewModel {
         notes = draft.notes ?? ""
         ingredients = draft.ingredients.map(EditableIngredient.init)
         instructions = draft.instructions.map(EditableInstruction.init)
+        self.pendingCoverData = pendingCoverData
         needsInitialLoad = false
     }
 
@@ -106,6 +109,10 @@ final class RecipeEditorViewModel {
                 values: writeValues(status: status)
             )
             apply(saved)
+            if let pendingCoverData {
+                _ = try await store.uploadCover(pendingCoverData, for: saved)
+                self.pendingCoverData = nil
+            }
             return true
         } catch RecipeError.conflict {
             hasConflict = true
@@ -147,6 +154,10 @@ final class RecipeEditorViewModel {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func removePendingCover() {
+        pendingCoverData = nil
     }
 
     private func apply(_ recipe: Recipe) {
@@ -196,6 +207,7 @@ struct RecipeEditorView: View {
         store: RecipeStore,
         recipe: Recipe? = nil,
         draft: RecipeWrite? = nil,
+        pendingCoverData: Data? = nil,
         showsImportSummary: Bool = false,
         importWarnings: [String] = [],
         onSaved: @escaping () -> Void = {}
@@ -207,7 +219,12 @@ struct RecipeEditorView: View {
         if let recipe {
             _editor = State(initialValue: RecipeEditorViewModel(recipe: recipe))
         } else if let draft {
-            _editor = State(initialValue: RecipeEditorViewModel(draft: draft))
+            _editor = State(
+                initialValue: RecipeEditorViewModel(
+                    draft: draft,
+                    pendingCoverData: pendingCoverData
+                )
+            )
         } else {
             _editor = State(initialValue: RecipeEditorViewModel())
         }
@@ -218,6 +235,7 @@ struct RecipeEditorView: View {
 
         Form {
             importSummary
+            pendingCover
             feedback
 
             Section {
@@ -275,6 +293,28 @@ struct RecipeEditorView: View {
             }
         }
         .task { await editor.load(using: store) }
+    }
+
+    @ViewBuilder
+    private var pendingCover: some View {
+        if let data = editor.pendingCoverData, let image = UIImage(data: data) {
+            Section {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .accessibilityLabel("Imported cover image")
+
+                Button("Remove cover", role: .destructive) {
+                    editor.removePendingCover()
+                }
+                .accessibilityIdentifier("recipe-remove-cover")
+            } header: {
+                Text("Cover")
+            } footer: {
+                Text("The cover will be uploaded when you save or publish.")
+            }
+        }
     }
 
     @ViewBuilder

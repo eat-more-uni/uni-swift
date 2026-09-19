@@ -113,6 +113,18 @@ struct APIClient {
         )
     }
 
+    func importCover(from url: String) async throws -> ImportedCover {
+        let (data, response) = try await sendData(
+            method: "POST",
+            path: "v1/import/image",
+            body: ImportRequest(url: url)
+        )
+        return ImportedCover(
+            data: data,
+            contentType: response.value(forHTTPHeaderField: "Content-Type") ?? ""
+        )
+    }
+
     func update(
         id: UUID,
         expectedVersion: Int,
@@ -139,10 +151,30 @@ struct APIClient {
         body: Body
     ) async throws -> Response {
         do {
+            let (data, _) = try await sendData(method: method, path: path, body: body)
+            return try JSONDecoder().decode(Response.self, from: data)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw RecipeError.wrapping(error)
+        }
+    }
+
+    private func sendData<Body: Encodable>(
+        method: String,
+        path: String,
+        body: Body
+    ) async throws -> (Data, HTTPURLResponse) {
+        do {
             var request = URLRequest(url: baseURL.appending(path: path))
             request.httpMethod = method
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue("Bearer \(try await accessToken())", forHTTPHeaderField: "Authorization")
+            request.setValue(
+                "Bearer \(try await accessToken())",
+                forHTTPHeaderField: "Authorization"
+            )
             let encoder = JSONEncoder()
             encoder.keyEncodingStrategy = .convertToSnakeCase
             request.httpBody = try encoder.encode(body)
@@ -154,7 +186,7 @@ struct APIClient {
             guard 200..<300 ~= response.statusCode else {
                 throw RecipeError.response(statusCode: response.statusCode, data: data)
             }
-            return try JSONDecoder().decode(Response.self, from: data)
+            return (data, response)
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
@@ -163,6 +195,11 @@ struct APIClient {
             throw RecipeError.wrapping(error)
         }
     }
+}
+
+nonisolated struct ImportedCover {
+    let data: Data
+    let contentType: String
 }
 
 nonisolated struct ImportFailure: Error, Equatable {

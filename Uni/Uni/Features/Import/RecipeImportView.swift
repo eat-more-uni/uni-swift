@@ -1,6 +1,7 @@
 import Observation
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 nonisolated struct ImportedRecipe: Decodable, Equatable {
     let sourceURL: String
@@ -84,6 +85,8 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
 final class RecipeImportViewModel {
     var url = ""
     private(set) var result: ImportedRecipe?
+    private(set) var coverData: Data?
+    private(set) var coverWarning: String?
     private(set) var failure: ImportFailure?
     private(set) var isImporting = false
 
@@ -96,11 +99,32 @@ final class RecipeImportViewModel {
         let requestID = UUID()
         activeRequestID = requestID
         result = nil
+        coverData = nil
+        coverWarning = nil
         failure = nil
         isImporting = true
 
         do {
             let imported = try await store.importRecipe(from: requestURL)
+            guard activeRequestID == requestID, !Task.isCancelled else { return }
+            if let imageURL = imported.imageURL {
+                do {
+                    let cover = try await store.importCover(from: imageURL)
+                    let mimeType = cover.contentType.split(separator: ";", maxSplits: 1)
+                        .first.map(String.init) ?? ""
+                    guard let contentType = UTType(mimeType: mimeType) else {
+                        throw CoverError.notImage
+                    }
+                    coverData = try CoverUpload.prepare(
+                        data: cover.data,
+                        contentTypes: [contentType]
+                    )
+                } catch is CancellationError {
+                    return
+                } catch {
+                    coverWarning = "Cover image"
+                }
+            }
             guard activeRequestID == requestID, !Task.isCancelled else { return }
             result = imported
         } catch {
@@ -129,6 +153,8 @@ final class RecipeImportViewModel {
         cancel()
         url = ""
         result = nil
+        coverData = nil
+        coverWarning = nil
         failure = nil
     }
 }
@@ -138,6 +164,7 @@ struct RecipeImportView: View {
     @State private var importTask: Task<Void, Never>?
     @State private var editorDraft: RecipeWrite?
     @State private var editorWarnings: [String] = []
+    @State private var editorCoverData: Data?
     @State private var editorShowsImportSummary = false
     @State private var showingEditor = false
 
@@ -154,11 +181,12 @@ struct RecipeImportView: View {
                     }
                 }
         }
-        .sheet(isPresented: $showingEditor, onDismiss: importer.reset) {
+        .sheet(isPresented: $showingEditor) {
             NavigationStack {
                 RecipeEditorView(
                     store: store,
                     draft: editorDraft,
+                    pendingCoverData: editorCoverData,
                     showsImportSummary: editorShowsImportSummary,
                     importWarnings: editorWarnings
                 ) {
@@ -171,6 +199,11 @@ struct RecipeImportView: View {
                     }
                 }
             }
+        }
+        .onChange(of: showingEditor) { _, isPresented in
+            guard !isPresented else { return }
+            editorCoverData = nil
+            importer.reset()
         }
         .onDisappear {
             importTask?.cancel()
@@ -260,7 +293,8 @@ struct RecipeImportView: View {
             if let result = importer.result {
                 openEditor(
                     with: result.draft,
-                    warnings: result.warningMessages,
+                    coverData: importer.coverData,
+                    warnings: result.warningMessages + [importer.coverWarning].compactMap { $0 },
                     showsImportSummary: true
                 )
             }
@@ -276,10 +310,12 @@ struct RecipeImportView: View {
 
     private func openEditor(
         with draft: RecipeWrite?,
+        coverData: Data? = nil,
         warnings: [String] = [],
         showsImportSummary: Bool = false
     ) {
         editorDraft = draft
+        editorCoverData = coverData
         editorWarnings = warnings
         editorShowsImportSummary = showsImportSummary
         showingEditor = true
