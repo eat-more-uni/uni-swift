@@ -110,8 +110,14 @@ final class RecipeEditorViewModel {
             )
             apply(saved)
             if let pendingCoverData {
-                _ = try await store.uploadCover(pendingCoverData, for: saved)
-                self.pendingCoverData = nil
+                do {
+                    _ = try await store.uploadCover(pendingCoverData, for: saved)
+                    self.pendingCoverData = nil
+                } catch {
+                    errorMessage = "The recipe was saved, but the cover upload failed. "
+                        + "Tap Save or Publish to retry."
+                    return false
+                }
             }
             return true
         } catch RecipeError.conflict {

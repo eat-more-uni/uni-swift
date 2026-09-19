@@ -124,13 +124,15 @@ final class RecipeStore {
 
     func uploadCover(_ data: Data, for recipe: Recipe) async throws -> String {
         let path = CoverUpload.path(userID: try await userID(), recipeID: recipe.id)
-        try await supabase.storage
-            .from("recipe-covers")
-            .upload(
-                path,
-                data: data,
-                options: .init(contentType: "image/jpeg", upsert: true)
-            )
+        _ = try await NetworkRetry.run {
+            try await supabase.storage
+                .from("recipe-covers")
+                .upload(
+                    path,
+                    data: data,
+                    options: .init(contentType: "image/jpeg", upsert: true)
+                )
+        }
 
         if recipe.coverPath == nil {
             do {

@@ -13,6 +13,10 @@ import UIKit
 import UniformTypeIdentifiers
 @testable import Uni
 
+private enum TestFailure: Error {
+    case expected
+}
+
 struct UniTests {
 
     @Test func accepts_unexpired_stored_session() {
@@ -77,6 +81,53 @@ struct UniTests {
 
 @MainActor
 struct RecipeStoreTests {
+    @Test func retries_timed_out_network_operation() async throws {
+        var attempts = 0
+
+        let result: String = try await NetworkRetry.run(delayNanoseconds: 0) {
+            attempts += 1
+            if attempts == 1 {
+                throw URLError(.timedOut)
+            }
+            return "uploaded"
+        }
+
+        #expect(result == "uploaded")
+        #expect(attempts == 2)
+    }
+
+    @Test func does_not_retry_non_network_failure() async {
+        var attempts = 0
+
+        do {
+            let _: String = try await NetworkRetry.run(delayNanoseconds: 0) {
+                attempts += 1
+                throw TestFailure.expected
+            }
+            Issue.record("Expected operation to fail")
+        } catch {
+            #expect(error as? TestFailure == .expected)
+        }
+
+        #expect(attempts == 1)
+    }
+
+    @Test func stops_after_three_network_timeouts() async {
+        var attempts = 0
+
+        do {
+            let _: String = try await NetworkRetry.run(delayNanoseconds: 0) {
+                attempts += 1
+                throw URLError(.timedOut)
+            }
+            Issue.record("Expected operation to fail")
+        } catch {
+            #expect((error as? URLError)?.code == .timedOut)
+        }
+
+        #expect(attempts == 3)
+    }
+
     @Test func cover_path_uses_owner_and_recipe_ids() {
         let userID = UUID(uuidString: "ABCDEF00-0000-0000-0000-000000000002")!
         let recipeID = UUID(uuidString: "FEDCBA00-0000-0000-0000-000000000001")!
