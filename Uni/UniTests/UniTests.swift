@@ -128,6 +128,91 @@ struct RecipeStoreTests {
         #expect(attempts == 3)
     }
 
+    @Test func cancelled_refresh_preserves_loaded_library() async {
+        var loadCount = 0
+        var refreshContinuation: CheckedContinuation<([Recipe], [Folder]), Error>?
+        let recipe = sampleRecipe()
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            loadLibrary: {
+                loadCount += 1
+                if loadCount == 1 {
+                    return ([recipe], [])
+                }
+                return try await withCheckedThrowingContinuation {
+                    refreshContinuation = $0
+                }
+            },
+            sleep: { _ in }
+        )
+
+        await store.load()
+        let refreshTask = Task { await store.load() }
+        await Task.yield()
+
+        #expect(store.recipes.map(\.id) == [recipe.id])
+        guard case .loaded = store.loadState else {
+            Issue.record("Expected the loaded state during refresh")
+            return
+        }
+
+        refreshContinuation?.resume(throwing: CancellationError())
+        await refreshTask.value
+
+        guard case .loaded = store.loadState else {
+            Issue.record("Expected the loaded state after cancellation")
+            return
+        }
+    }
+
+    @Test func retries_jwt_issued_at_future() async {
+        var loadCount = 0
+        let recipe = sampleRecipe()
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            loadLibrary: {
+                loadCount += 1
+                if loadCount == 1 {
+                    throw PostgrestError(
+                        code: "PGRST303",
+                        message: "JWT issued at future"
+                    )
+                }
+                return ([recipe], [])
+            },
+            sleep: { _ in }
+        )
+
+        await store.load()
+
+        #expect(loadCount == 2)
+        #expect(store.recipes.map(\.id) == [recipe.id])
+        guard case .loaded = store.loadState else {
+            Issue.record("Expected the loaded state after retry")
+            return
+        }
+    }
+
+    @Test func does_not_retry_other_postgrest_errors() async {
+        var loadCount = 0
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            loadLibrary: {
+                loadCount += 1
+                throw PostgrestError(code: "42501", message: "permission denied")
+            },
+            sleep: { _ in }
+        )
+
+        await store.load()
+
+        #expect(loadCount == 1)
+        guard case .failed = store.loadState else {
+            Issue.record("Expected a failed state for a non-transient error")
+            return
+        }
+    }
+
     @Test func cover_path_uses_owner_and_recipe_ids() {
         let userID = UUID(uuidString: "ABCDEF00-0000-0000-0000-000000000002")!
         let recipeID = UUID(uuidString: "FEDCBA00-0000-0000-0000-000000000001")!
@@ -136,6 +221,17 @@ struct RecipeStoreTests {
             CoverUpload.path(userID: userID, recipeID: recipeID)
                 == "abcdef00-0000-0000-0000-000000000002/"
                     + "fedcba00-0000-0000-0000-000000000001/cover.jpg"
+        )
+    }
+
+    @Test func cover_path_matches_postgres_lowercase_uuid_text() {
+        let userID = UUID(uuidString: "ABCDEF00-0000-0000-0000-00000000000A")!
+        let recipeID = UUID(uuidString: "FEDCBA00-0000-0000-0000-00000000000B")!
+
+        #expect(
+            CoverUpload.path(userID: userID, recipeID: recipeID)
+                == "abcdef00-0000-0000-0000-00000000000a/"
+                    + "fedcba00-0000-0000-0000-00000000000b/cover.jpg"
         )
     }
 

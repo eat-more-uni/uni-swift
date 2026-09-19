@@ -18,37 +18,44 @@ final class RecipeStore {
     private(set) var loadState = LoadState.idle
     private(set) var coverRefreshIDs: [UUID: UUID] = [:]
     private let apiClient: APIClient
+    private let loadLibrary: () async throws -> ([Recipe], [Folder])
+    private let sleep: (Duration) async throws -> Void
 
     init() {
         apiClient = APIClient(baseURL: Secrets.apiBaseURL)
+        loadLibrary = RecipeStore.fetchLibrary
+        sleep = { try await Task.sleep(for: $0) }
     }
 
-    init(apiClient: APIClient, recipes: [Recipe] = [], folders: [Folder] = []) {
+    init(
+        apiClient: APIClient,
+        recipes: [Recipe] = [],
+        folders: [Folder] = [],
+        loadLibrary: @escaping () async throws -> ([Recipe], [Folder]) = RecipeStore.fetchLibrary,
+        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
         self.apiClient = apiClient
         self.recipes = recipes
         self.folders = folders
+        self.loadLibrary = loadLibrary
+        self.sleep = sleep
     }
 
     func load() async {
-        recipes = []
-        loadState = .loading
+        let previousLoadState = loadState
+        if case .loaded = loadState {
+            // Keep the list alive while its refresh task is running.
+        } else {
+            loadState = .loading
+        }
 
         do {
-            async let loadedRecipes: [Recipe] = supabase
-                .from("recipes")
-                .select("*, recipe_folders(folder_id)")
-                .order("updated_at", ascending: false)
-                .execute()
-                .value
-            async let loadedFolders: [Folder] = supabase
-                .from("folders")
-                .select()
-                .order("name")
-                .execute()
-                .value
-            recipes = try await loadedRecipes
-            folders = try await loadedFolders
+            (recipes, folders) = try await loadLibraryWithRetry()
             loadState = .loaded
+        } catch is CancellationError {
+            loadState = previousLoadState
+        } catch let error as URLError where error.code == .cancelled {
+            loadState = previousLoadState
         } catch {
             let recipeError = RecipeError.wrapping(error)
             if case .offline = recipeError {
@@ -57,6 +64,36 @@ final class RecipeStore {
                 loadState = .failed(recipeError)
             }
         }
+    }
+
+    private func loadLibraryWithRetry() async throws -> ([Recipe], [Folder]) {
+        var retryCount = 0
+
+        while true {
+            do {
+                return try await loadLibrary()
+            } catch let error as PostgrestError
+                where error.code == "PGRST303" && retryCount < 2 {
+                retryCount += 1
+                try await sleep(.seconds(retryCount))
+            }
+        }
+    }
+
+    private static func fetchLibrary() async throws -> ([Recipe], [Folder]) {
+        async let recipes: [Recipe] = supabase
+            .from("recipes")
+            .select("*, recipe_folders(folder_id)")
+            .order("updated_at", ascending: false)
+            .execute()
+            .value
+        async let folders: [Folder] = supabase
+            .from("folders")
+            .select()
+            .order("name")
+            .execute()
+            .value
+        return try await (recipes, folders)
     }
 
     func update(_ recipe: Recipe) async throws {
