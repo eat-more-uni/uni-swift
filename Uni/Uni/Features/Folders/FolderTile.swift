@@ -22,9 +22,17 @@ enum FolderPreview {
         recipes.count { $0.folderIDs.contains(folder.id) }
     }
 
-    /// Recipes a drop would actually file — ones not already in the folder.
-    static func recipesToFile(_ dropped: [Recipe], into folder: Folder) -> [Recipe] {
-        dropped.filter { !$0.folderIDs.contains(folder.id) }
+    /// Recipes a drop would actually file. Drags carry recipe ids as plain
+    /// text, so unknown ids and ones already in the folder are dropped.
+    static func recipesToFile(
+        ids: [String],
+        from recipes: [Recipe],
+        into folder: Folder
+    ) -> [Recipe] {
+        let dropped = ids.compactMap { id in
+            recipes.first { $0.id.uuidString == id }
+        }
+        return dropped.filter { !$0.folderIDs.contains(folder.id) }
     }
 }
 
@@ -64,8 +72,12 @@ struct FolderTile: View {
             }
         }
         .frame(width: side, alignment: .leading)
-        .dropDestination(for: Recipe.self) { dropped, _ in
-            let filing = FolderPreview.recipesToFile(dropped, into: folder)
+        .dropDestination(for: String.self) { ids, _ in
+            let filing = FolderPreview.recipesToFile(
+                ids: ids,
+                from: recipes,
+                into: folder
+            )
             guard !filing.isEmpty else { return false }
             onDrop(filing)
             return true

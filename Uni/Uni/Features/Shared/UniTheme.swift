@@ -6,26 +6,38 @@ import UIKit
 // colours, sizes or durations directly.
 
 enum UniColor {
+    // The design system is specified for light only. The dark values below
+    // are this app's reading of it: the same warm hues, inverted in
+    // lightness, so ink stays warm rather than turning blue-grey.
     static let white = Color(hex: 0xFFFFFF)
-    static let surfaceWarm = Color(hex: 0xFAF9F6)
-    static let surfaceWarm2 = Color(hex: 0xF4F2EC)
+    /// The page behind everything.
+    static let canvas = Color(light: Color(hex: 0xFFFFFF), dark: Color(hex: 0x121110))
+    static let surfaceWarm = Color(light: Color(hex: 0xFAF9F6), dark: Color(hex: 0x1C1A17))
+    static let surfaceWarm2 = Color(light: Color(hex: 0xF4F2EC), dark: Color(hex: 0x262320))
 
-    static let ink1 = Color(hex: 0x1C1A17)
-    static let ink2 = Color(hex: 0x3D3A35)
-    static let ink3 = Color(hex: 0x6B6A63)
-    static let gray = Color(hex: 0x888780)
-    static let hairline = Color(hex: 0xECEBE6)
-    static let hairlineStrong = Color(hex: 0xDEDCD5)
+    static let ink1 = Color(light: Color(hex: 0x1C1A17), dark: Color(hex: 0xF7F5F1))
+    static let ink2 = Color(light: Color(hex: 0x3D3A35), dark: Color(hex: 0xE2DED7))
+    static let ink3 = Color(light: Color(hex: 0x6B6A63), dark: Color(hex: 0xB3AFA6))
+    static let gray = Color(light: Color(hex: 0x888780), dark: Color(hex: 0x918D85))
+    static let hairline = Color(light: Color(hex: 0xECEBE6), dark: Color(hex: 0x2E2B27))
+    static let hairlineStrong = Color(light: Color(hex: 0xDEDCD5), dark: Color(hex: 0x3A3733))
 
     static let terracotta = Color(hex: 0xD96B3C)
     static let terracottaBright = Color(hex: 0xF4742A)
     static let terracottaLight = Color(hex: 0xE8A06B)
-    static let terracottaInk = Color(hex: 0xB4521F)
-    static let terracottaWash = Color(hex: 0xFBEFE7)
+    /// Terracotta text, at AA against the surface behind it.
+    static let terracottaInk = Color(light: Color(hex: 0xB4521F), dark: Color(hex: 0xE8A06B))
+    static let terracottaWash = Color(
+        light: Color(hex: 0xFBEFE7),
+        dark: Color(hex: 0xD96B3C).opacity(0.18)
+    )
 
     static let teal = Color(hex: 0x0F6E56)
-    static let tealInk = Color(hex: 0x0C5A47)
-    static let tealWash = Color(hex: 0xE6F1ED)
+    static let tealInk = Color(light: Color(hex: 0x0C5A47), dark: Color(hex: 0x5FBFA3))
+    static let tealWash = Color(
+        light: Color(hex: 0xE6F1ED),
+        dark: Color(hex: 0x0F6E56).opacity(0.22)
+    )
 
     /// Floating chrome only — the dock and floating circles. Never on cards,
     /// sheets or page backgrounds. These adapt: warm frosted glass in light,

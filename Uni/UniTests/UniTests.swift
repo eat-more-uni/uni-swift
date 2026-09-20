@@ -933,14 +933,33 @@ struct FolderPreviewTests {
     @Test func dropping_a_recipe_already_in_the_folder_files_nothing() {
         let folder = sampleFolder()
         let filed = sampleRecipe(id: UUID(), folderIDs: [folder.id])
-        #expect(FolderPreview.recipesToFile([filed], into: folder).isEmpty)
+        let filing = FolderPreview.recipesToFile(
+            ids: [filed.id.uuidString],
+            from: [filed],
+            into: folder
+        )
+        #expect(filing.isEmpty)
     }
 
     @Test func dropping_a_mixed_batch_files_only_the_unfiled_ones() {
         let folder = sampleFolder()
         let filed = sampleRecipe(id: UUID(), folderIDs: [folder.id])
         let unfiled = sampleRecipe(id: UUID())
-        let filing = FolderPreview.recipesToFile([filed, unfiled], into: folder)
+        let filing = FolderPreview.recipesToFile(
+            ids: [filed.id.uuidString, unfiled.id.uuidString],
+            from: [filed, unfiled],
+            into: folder
+        )
         #expect(filing.map(\.id) == [unfiled.id])
+    }
+
+    @Test func dropped_text_that_is_not_one_of_your_recipes_files_nothing() {
+        let folder = sampleFolder()
+        let filing = FolderPreview.recipesToFile(
+            ids: ["https://example.com", UUID().uuidString],
+            from: [sampleRecipe(id: UUID())],
+            into: folder
+        )
+        #expect(filing.isEmpty)
     }
 }

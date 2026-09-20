@@ -15,6 +15,9 @@ struct LibraryView: View {
                 .navigationDestination(for: FolderListRoute.self) { _ in
                     FolderListView(store: store)
                 }
+                .navigationDestination(for: Folder.self) { folder in
+                    FolderDetailView(store: store, folder: folder)
+                }
         }
         .alert("New folder", isPresented: $showsNewFolder) {
             TextField("Name", text: $newFolderName)
@@ -63,8 +66,17 @@ struct LibraryView: View {
                                 folders: folders(for: recipe),
                                 coverRefreshID: store.coverRefreshID(for: recipe.id)
                             )
+                            .draggable(recipe.id.uuidString) {
+                                RecipeRow(
+                                    recipe: recipe,
+                                    folders: [],
+                                    coverRefreshID: store.coverRefreshID(for: recipe.id)
+                                )
+                                .frame(width: 240)
+                                .padding(UniSpace.s2)
+                                .background(UniColor.surfaceWarm)
+                            }
                         }
-                        .draggable(recipe)
                     }
                 }
             }
@@ -104,13 +116,16 @@ struct LibraryView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: UniSpace.s3) {
                     ForEach(store.folders) { folder in
-                        FolderTile(
-                            folder: folder,
-                            recipes: store.recipes,
-                            coverRefreshID: store.coverRefreshID(for:)
-                        ) { recipes in
-                            file(recipes, into: folder)
+                        NavigationLink(value: folder) {
+                            FolderTile(
+                                folder: folder,
+                                recipes: store.recipes,
+                                coverRefreshID: store.coverRefreshID(for:)
+                            ) { recipes in
+                                file(recipes, into: folder)
+                            }
                         }
+                        .buttonStyle(.plain)
                     }
 
                     NewFolderTile {
@@ -179,7 +194,7 @@ struct LibraryView: View {
 /// Pushes the full folder screen from Kitchen's strip.
 struct FolderListRoute: Hashable {}
 
-private struct RecipeRow: View {
+struct RecipeRow: View {
     let recipe: Recipe
     let folders: [Folder]
     let coverRefreshID: UUID

@@ -1,22 +1,8 @@
-import CoreTransferable
 import Foundation
-import UniformTypeIdentifiers
 
 nonisolated enum RecipeStatus: String, Codable {
     case draft
     case published
-}
-
-nonisolated extension UTType {
-    /// Recipes dragged onto folder tiles inside the app.
-    static let uniRecipe = UTType(exportedAs: "com.eatmoreuni.uni.recipe")
-}
-
-/// Lets a recipe be dragged from Kitchen's list onto a folder tile.
-nonisolated extension Recipe: Transferable {
-    static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: .uniRecipe)
-    }
 }
 
 nonisolated struct Recipe: Codable, Identifiable {
@@ -152,7 +138,7 @@ nonisolated struct Instruction: Codable, Identifiable {
     }
 }
 
-nonisolated struct Folder: Codable, Identifiable {
+nonisolated struct Folder: Codable, Identifiable, Hashable {
     let id: UUID
     let userID: UUID
     var name: String

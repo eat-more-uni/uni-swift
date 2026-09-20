@@ -23,14 +23,16 @@ struct FolderListView: View {
                 }
             } else {
                 List(store.folders) { folder in
-                    Label(folder.name, systemImage: "folder")
-                        .swipeActions {
-                            Button("Delete", role: .destructive) {
-                                folderToDelete = folder
-                            }
-                            Button("Rename") { beginRenaming(folder) }
-                                .tint(.blue)
+                    NavigationLink(value: folder) {
+                        Label(folder.name, systemImage: "folder")
+                    }
+                    .swipeActions {
+                        Button("Delete", role: .destructive) {
+                            folderToDelete = folder
                         }
+                        Button("Rename") { beginRenaming(folder) }
+                            .tint(.blue)
+                    }
                 }
                 .refreshable { await load() }
             }
