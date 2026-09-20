@@ -278,29 +278,8 @@ struct RecipeStoreTests {
         #expect(result.height == 1_024)
     }
 
-    @Test func unfiled_filter_includes_only_recipes_without_folders() {
-        let folderID = UUID()
-        var filed = sampleRecipe()
-        filed.folderIDs = [folderID]
-        let unfiled = sampleRecipe()
 
-        #expect(LibraryRecipeFilter.unfiled.includes(unfiled))
-        #expect(!LibraryRecipeFilter.unfiled.includes(filed))
-    }
 
-    @Test func folder_filter_includes_every_matching_membership() {
-        let firstFolderID = UUID()
-        let secondFolderID = UUID()
-        var recipe = sampleRecipe()
-        recipe.folderIDs = [firstFolderID, secondFolderID]
-
-        #expect(LibraryRecipeFilter.folder(firstFolderID).includes(recipe))
-        #expect(LibraryRecipeFilter.folder(secondFolderID).includes(recipe))
-    }
-
-    @Test func all_filter_includes_unfiled_recipe() {
-        #expect(LibraryRecipeFilter.all.includes(sampleRecipe()))
-    }
 
     @Test func duplicate_folder_name_has_readable_error() {
         let error = PostgrestError(code: "23505", message: "duplicate key")
@@ -811,14 +790,19 @@ private func apiClient(protocolClass: AnyClass) -> APIClient {
     )
 }
 
-private func sampleRecipe(folderIDs: [UUID] = []) -> Recipe {
+private func sampleRecipe(
+    id: UUID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
+    coverPath: String? = nil,
+    folderIDs: [UUID] = []
+) -> Recipe {
+    let cover = coverPath.map { #""\#($0)""# } ?? "null"
     let memberships = folderIDs
         .map { #"{"folder_id":"\#($0.uuidString)"}"# }
         .joined(separator: ",")
     return try! JSONDecoder().decode(
         Recipe.self,
         from: Data(
-            #"{"id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","title":"Toast","source_url":null,"source_name":null,"notes":null,"cover_path":null,"status":"draft","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z","ingredients":[],"instructions":[],"recipe_folders":[\#(memberships)]}"#.utf8
+            #"{"id":"\#(id.uuidString)","user_id":"00000000-0000-0000-0000-000000000002","title":"Toast","source_url":null,"source_name":null,"notes":null,"cover_path":\#(cover),"status":"draft","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z","ingredients":[],"instructions":[],"recipe_folders":[\#(memberships)]}"#.utf8
         )
     )
 }
@@ -890,5 +874,73 @@ struct DockScrollStateTests {
         dock.scrolled(to: 400, from: "detail")
         dock.scrolled(to: 440, from: "detail")
         #expect(dock.compactness == 0.5)
+    }
+}
+
+private func sampleFolder(
+    id: UUID = UUID(uuidString: "00000000-0000-0000-0000-0000000000AA")!,
+    name: String = "Weeknights"
+) -> Folder {
+    try! JSONDecoder().decode(
+        Folder.self,
+        from: Data(
+            #"{"id":"\#(id.uuidString)","user_id":"00000000-0000-0000-0000-000000000002","name":"\#(name)","created_at":"2026-09-13T00:00:00Z"}"#.utf8
+        )
+    )
+}
+
+struct FolderPreviewTests {
+    @Test func tile_shows_covers_of_member_recipes_only() {
+        let folder = sampleFolder()
+        let recipes = [
+            sampleRecipe(id: UUID(), coverPath: "inside.jpg", folderIDs: [folder.id]),
+            sampleRecipe(id: UUID(), coverPath: "outside.jpg")
+        ]
+        #expect(FolderPreview.coverPaths(of: folder, in: recipes) == ["inside.jpg"])
+    }
+
+    @Test func tile_shows_at_most_four_covers() {
+        let folder = sampleFolder()
+        let recipes = (0..<6).map {
+            sampleRecipe(id: UUID(), coverPath: "\($0).jpg", folderIDs: [folder.id])
+        }
+        #expect(FolderPreview.coverPaths(of: folder, in: recipes).count == 4)
+    }
+
+    @Test func members_without_a_cover_are_skipped() {
+        let folder = sampleFolder()
+        let recipes = [
+            sampleRecipe(id: UUID(), folderIDs: [folder.id]),
+            sampleRecipe(id: UUID(), coverPath: "one.jpg", folderIDs: [folder.id])
+        ]
+        #expect(FolderPreview.coverPaths(of: folder, in: recipes) == ["one.jpg"])
+    }
+
+    @Test func an_empty_folder_has_no_covers() {
+        #expect(FolderPreview.coverPaths(of: sampleFolder(), in: []).isEmpty)
+    }
+
+    @Test func counts_only_its_own_members() {
+        let folder = sampleFolder()
+        let recipes = [
+            sampleRecipe(id: UUID(), folderIDs: [folder.id]),
+            sampleRecipe(id: UUID(), folderIDs: [folder.id]),
+            sampleRecipe(id: UUID())
+        ]
+        #expect(FolderPreview.memberCount(of: folder, in: recipes) == 2)
+    }
+
+    @Test func dropping_a_recipe_already_in_the_folder_files_nothing() {
+        let folder = sampleFolder()
+        let filed = sampleRecipe(id: UUID(), folderIDs: [folder.id])
+        #expect(FolderPreview.recipesToFile([filed], into: folder).isEmpty)
+    }
+
+    @Test func dropping_a_mixed_batch_files_only_the_unfiled_ones() {
+        let folder = sampleFolder()
+        let filed = sampleRecipe(id: UUID(), folderIDs: [folder.id])
+        let unfiled = sampleRecipe(id: UUID())
+        let filing = FolderPreview.recipesToFile([filed, unfiled], into: folder)
+        #expect(filing.map(\.id) == [unfiled.id])
     }
 }
