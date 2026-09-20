@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct LibraryView: View {
+    @State private var path = NavigationPath()
     @State private var showsNewFolder = false
     @State private var newFolderName = ""
     @State private var folderError: String?
@@ -9,7 +10,7 @@ struct LibraryView: View {
     let onNewRecipe: () -> Void
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content
                 .navigationTitle("Kitchen")
                 .navigationDestination(for: FolderListRoute.self) { _ in
@@ -41,46 +42,33 @@ struct LibraryView: View {
             ProgressView("Loading recipes")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loaded:
-            List {
-                folderStrip
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    folderStrip
 
-                if store.recipes.isEmpty {
-                    ContentUnavailableView {
-                        Label("No recipes yet", systemImage: "book.closed")
-                    } description: {
-                        Text("Create a recipe to start your kitchen.")
-                    } actions: {
-                        Button("New recipe", action: onNewRecipe)
-                            .buttonStyle(.borderedProminent)
-                    }
-                    .listRowSeparator(.hidden)
-                } else {
-                    ForEach(store.recipes) { recipe in
-                        NavigationLink {
-                            RecipeDetailView(store: store, recipe: recipe)
-                        } label: {
-                            RecipeRow(
-                                recipe: recipe,
-                                folders: folders(for: recipe),
-                                coverRefreshID: store.coverRefreshID(for: recipe.id)
-                            )
-                            .draggable(recipe.id.uuidString) {
-                                RecipeRow(
-                                    recipe: recipe,
-                                    folders: [],
-                                    coverRefreshID: store.coverRefreshID(for: recipe.id)
-                                )
-                                .frame(width: 240)
-                                .padding(UniSpace.s2)
-                                .background(UniColor.surfaceWarm)
+                    if store.recipes.isEmpty {
+                        ContentUnavailableView {
+                            Label("No recipes yet", systemImage: "book.closed")
+                        } description: {
+                            Text("Create a recipe to start your kitchen.")
+                        } actions: {
+                            Button("New recipe", action: onNewRecipe)
+                                .buttonStyle(.borderedProminent)
+                        }
+                        .padding(.top, UniSpace.s10)
+                    } else {
+                        ForEach(store.recipes) { recipe in
+                            recipeRow(recipe)
+
+                            if recipe.id != store.recipes.last?.id {
+                                Divider()
+                                    .overlay(UniColor.hairline)
+                                    .padding(.leading, 92)
                             }
                         }
                     }
                 }
             }
-            .listStyle(.plain)
             .refreshable { await store.load() }
             .dockScrollTracking()
         case .offline:
@@ -95,6 +83,32 @@ struct LibraryView: View {
                 systemImage: "exclamationmark.triangle",
                 description: error.localizedDescription
             )
+        }
+    }
+
+    private func recipeRow(_ recipe: Recipe) -> some View {
+        NavigationLink {
+            RecipeDetailView(store: store, recipe: recipe)
+        } label: {
+            RecipeRow(
+                recipe: recipe,
+                folders: folders(for: recipe),
+                coverRefreshID: store.coverRefreshID(for: recipe.id)
+            )
+            .padding(.horizontal, UniSpace.s4)
+            .padding(.vertical, UniSpace.s2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .draggable(recipe.id.uuidString) {
+            RecipeRow(
+                recipe: recipe,
+                folders: [],
+                coverRefreshID: store.coverRefreshID(for: recipe.id)
+            )
+            .frame(width: 240, alignment: .leading)
+            .padding(UniSpace.s2)
+            .background(UniColor.surfaceWarm)
         }
     }
 
@@ -116,16 +130,16 @@ struct LibraryView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: UniSpace.s3) {
                     ForEach(store.folders) { folder in
-                        NavigationLink(value: folder) {
-                            FolderTile(
-                                folder: folder,
-                                recipes: store.recipes,
-                                coverRefreshID: store.coverRefreshID(for:)
-                            ) { recipes in
-                                file(recipes, into: folder)
-                            }
+                        // Opened by tap rather than a NavigationLink: a
+                        // button around the tile would swallow the drop.
+                        FolderTile(
+                            folder: folder,
+                            recipes: store.recipes,
+                            coverRefreshID: store.coverRefreshID(for:)
+                        ) { recipes in
+                            file(recipes, into: folder)
                         }
-                        .buttonStyle(.plain)
+                        .onTapGesture { path.append(folder) }
                     }
 
                     NewFolderTile {
