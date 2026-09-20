@@ -115,7 +115,7 @@ struct LibraryView: View {
     /// Folders across the top of Kitchen. Each tile files a recipe dropped
     /// onto it; the strip ends with a tile that makes a new folder.
     private var folderStrip: some View {
-        VStack(alignment: .leading, spacing: UniSpace.s2) {
+        VStack(alignment: .leading, spacing: UniSpace.s3) {
             HStack {
                 Text("Folders")
                     .uniText(UniFont.overline)
@@ -148,6 +148,9 @@ struct LibraryView: View {
                     }
                 }
                 .padding(.horizontal, UniSpace.s4)
+                // Room for a tile to grow when a recipe hovers over it; the
+                // scroll view would otherwise clip the highlight.
+                .padding(.vertical, UniSpace.s1)
             }
         }
         .padding(.vertical, UniSpace.s3)
