@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // The Uni design system, transcribed from the design system's
 // `colors_and_type.css`. Screens read from these tokens rather than naming
@@ -27,9 +28,24 @@ enum UniColor {
     static let tealWash = Color(hex: 0xE6F1ED)
 
     /// Floating chrome only — the dock and floating circles. Never on cards,
-    /// sheets or page backgrounds.
-    static let floatGlass = Color.white.opacity(0.68)
-    static let floatGlassEdge = Color.white.opacity(0.70)
+    /// sheets or page backgrounds. These adapt: warm frosted glass in light,
+    /// darker and more translucent in dark, so chrome stays legible over
+    /// whatever scrolls beneath it.
+    static let floatGlass = Color(
+        light: Color.white.opacity(0.68),
+        dark: Color.black.opacity(0.35)
+    )
+    static let floatGlassEdge = Color(
+        light: Color.white.opacity(0.70),
+        dark: Color.white.opacity(0.14)
+    )
+    /// Tints the dock's glass so the brighter selection bubble reads against it.
+    static let floatTint = Color(
+        light: surfaceWarm2.opacity(0.7),
+        dark: Color.black.opacity(0.35)
+    )
+    /// Unselected dock icons.
+    static let dockIcon = Color(light: ink3, dark: Color.white.opacity(0.72))
 }
 
 /// The three sanctioned gradients. There is no fourth.
@@ -90,6 +106,11 @@ enum UniMotion {
     static let standard = Animation.timingCurve(0.2, 0, 0, 1, duration: tap)
     static let entrance = Animation.timingCurve(0.16, 1, 0.3, 1, duration: sheet)
     static let exit = Animation.timingCurve(0.4, 0, 1, 1, duration: tap)
+    /// Resets the dock's size when the cook changes destination.
+    static let glide = Animation.smooth(duration: page)
+    /// Carries the dock's glass bubble between destinations with a slight
+    /// liquid settle — the one place outside the pop that may overshoot.
+    static let liquid = Animation.spring(duration: page, bounce: 0.18)
     /// Reserved for the like / save / cooked fill. Nothing else overshoots.
     static let pop = Animation.timingCurve(0.34, 1.56, 0.64, 1, duration: state)
 
@@ -158,6 +179,7 @@ enum UniFont {
 /// Photography carries depth, so card shadows stay near-invisible. The float
 /// tokens are deliberately heavier and belong only to detached chrome.
 enum UniShadow {
+    case none
     case card
     case pop
     case floatSmall
@@ -167,6 +189,8 @@ enum UniShadow {
     fileprivate var layers: [(color: Color, radius: CGFloat, y: CGFloat)] {
         let ink = Color(hex: 0x1C1A17)
         switch self {
+        case .none:
+            return []
         case .card:
             return [(ink.opacity(0.04), 1, 1), (ink.opacity(0.03), 0.5, 1)]
         case .pop:
@@ -201,9 +225,42 @@ extension View {
             .background(UniColor.floatGlass, in: shape)
             .overlay(shape.strokeBorder(UniColor.floatGlassEdge, lineWidth: 1))
     }
+
+    /// Floating chrome: system Liquid Glass on iOS 26, which reacts to touch;
+    /// the frosted fallback with a float shadow before that.
+    func uniFloatingGlass<S: InsettableShape>(in shape: S) -> some View {
+        modifier(UniFloatingGlass(shape: shape))
+    }
+}
+
+/// One glass style for every piece of floating chrome, so the dock and the
+/// create button always match.
+private struct UniFloatingGlass<S: InsettableShape>: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let shape: S
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(glass, in: shape)
+        } else {
+            content.uniGlass(in: shape).uniShadow(.floatSmall)
+        }
+    }
+
+    @available(iOS 26, *)
+    private var glass: Glass {
+        let base: Glass = colorScheme == .dark ? .clear : .regular
+        return base.tint(UniColor.floatTint).interactive()
+    }
 }
 
 extension Color {
+    init(light: Color, dark: Color) {
+        self.init(uiColor: UIColor { traits in
+            UIColor(traits.userInterfaceStyle == .dark ? dark : light)
+        })
+    }
+
     init(hex: UInt32) {
         self.init(
             .sRGB,

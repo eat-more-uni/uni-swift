@@ -81,6 +81,7 @@ struct RecipeDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
+        .dockScrollTracking()
         .sheet(isPresented: $showsFolders) {
             FolderAssignmentView(
                 store: store,

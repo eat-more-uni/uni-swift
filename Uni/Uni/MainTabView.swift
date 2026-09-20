@@ -6,18 +6,26 @@ struct MainTabView: View {
     @State private var selectedItem = UniDockItem.kitchen
     @State private var showsNewSheet = false
     @State private var store = RecipeStore()
+    @State private var dockScroll = DockScrollState()
 
     /// Height the dock occupies, so lists can scroll clear of it.
-    private let dockInset: CGFloat = 78
+    private let dockInset: CGFloat = 60
 
     var body: some View {
         ZStack(alignment: .bottom) {
             tabs
                 .contentMargins(.bottom, dockInset, for: .scrollContent)
+                .environment(dockScroll)
 
-            UniDock(selection: $selectedItem) { showsNewSheet = true }
+            UniDock(
+                selection: $selectedItem,
+                compactness: dockScroll.compactness
+            ) { showsNewSheet = true }
         }
         .tint(UniColor.terracotta)
+        .onChange(of: selectedItem) {
+            withAnimation(UniMotion.glide) { dockScroll.reset() }
+        }
         .sheet(isPresented: $showsNewSheet) {
             NewSheet(store: store)
         }
@@ -160,6 +168,7 @@ private struct ProfileView: View {
                     }
                 }
             }
+            .dockScrollTracking()
             .navigationTitle("Profile")
         }
     }
