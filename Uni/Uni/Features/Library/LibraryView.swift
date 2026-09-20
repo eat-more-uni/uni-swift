@@ -31,8 +31,11 @@ struct LibraryView: View {
             ProgressView("Loading recipes")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loaded:
-            VStack(spacing: 0) {
+            List {
                 filterBar
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+
                 if filteredRecipes.isEmpty {
                     ContentUnavailableView {
                         Label(emptyTitle, systemImage: "book.closed")
@@ -44,8 +47,9 @@ struct LibraryView: View {
                                 .buttonStyle(.borderedProminent)
                         }
                     }
+                    .listRowSeparator(.hidden)
                 } else {
-                    List(filteredRecipes) { recipe in
+                    ForEach(filteredRecipes) { recipe in
                         NavigationLink {
                             RecipeDetailView(store: store, recipe: recipe)
                         } label: {
@@ -56,9 +60,11 @@ struct LibraryView: View {
                             )
                         }
                     }
-                    .refreshable { await store.load() }
                 }
             }
+            .listStyle(.plain)
+            .refreshable { await store.load() }
+            .dockScrollTracking()
             .onChange(of: store.folders.map(\.id)) {
                 if case .folder(let id) = filter,
                    !store.folders.contains(where: { $0.id == id }) {
