@@ -142,6 +142,14 @@ final class RecipeStore {
         return saved
     }
 
+    func importRecipe(from url: String) async throws -> ImportedRecipe {
+        try await apiClient.importRecipe(from: url)
+    }
+
+    func importCover(from url: String) async throws -> ImportedCover {
+        try await apiClient.importCover(from: url)
+    }
+
     func delete(_ recipe: Recipe) async throws {
         try await apiClient.delete(id: recipe.id, expectedVersion: recipe.version)
         recipes.removeAll { $0.id == recipe.id }
@@ -153,13 +161,15 @@ final class RecipeStore {
 
     func uploadCover(_ data: Data, for recipe: Recipe) async throws -> String {
         let path = CoverUpload.path(userID: try await userID(), recipeID: recipe.id)
-        try await supabase.storage
-            .from("recipe-covers")
-            .upload(
-                path,
-                data: data,
-                options: .init(contentType: "image/jpeg", upsert: true)
-            )
+        _ = try await NetworkRetry.run {
+            try await supabase.storage
+                .from("recipe-covers")
+                .upload(
+                    path,
+                    data: data,
+                    options: .init(contentType: "image/jpeg", upsert: true)
+                )
+        }
 
         if recipe.coverPath == nil {
             do {

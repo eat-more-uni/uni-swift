@@ -21,7 +21,10 @@ Request `{"url": "https://..."}`. Success `200`:
   "source_url": "https://example.com/recipe",
   "source_name": "Example Kitchen",
   "title": "Chocolate Chip Cookies",
-  "ingredients": ["2 cups flour", "1 tsp salt"],
+  "ingredients": [
+    {"text": "flour", "quantity": "2", "unit": "cup"},
+    {"text": "salt", "quantity": "1", "unit": "tsp"}
+  ],
   "instructions": ["Preheat oven to 350F.", "Mix dry ingredients."],
   "image_url": "https://example.com/cookie.jpg",
   "warnings": ["missing_yield"]
@@ -40,7 +43,7 @@ Mock network, DNS, and clock in tests. `pytest` must cover: loopback, private IP
 
 ### Extraction
 
-Parse `application/ld+json`. Handle a bare object and `@graph`. Pick the first node whose `@type` includes `Recipe`. Normalize `recipeIngredient` and `recipeInstructions` — which may be plain strings, `HowToStep` objects, or nested `HowToSection` groups — into flat ordered string arrays. Strip HTML. **Never invent a field**: if it's absent, omit it and add a warning. No Recipe node means `no_recipe_found`.
+Parse `application/ld+json`. Handle a bare object and `@graph`. Pick the first node whose `@type` includes `Recipe`. Normalize `recipeInstructions`, which may be plain strings, `HowToStep` objects, or nested `HowToSection` groups, into a flat ordered string array. Split leading quantities and known units from `recipeIngredient` strings. Keep the original ingredient text when the split is ambiguous. Strip HTML. **Never invent a field**: if it's absent, omit it and add a warning. No Recipe node means `no_recipe_found`.
 
 Test against committed HTML fixtures with no network access, asserting identical output every run. Target under 3 seconds end to end.
 

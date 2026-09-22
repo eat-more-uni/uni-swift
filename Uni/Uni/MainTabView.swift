@@ -29,13 +29,8 @@ struct MainTabView: View {
             }
             .tag(AppTab.newRecipe)
 
-            PlaceholderView(
-                title: "Import",
-                systemImage: "square.and.arrow.down",
-                description: "Recipe imports are coming later.",
-                actionTitle: "Create Manually"
-            ) {
-                selectedTab = .newRecipe
+            RecipeImportView(store: store) {
+                selectedTab = .library
             }
             .tabItem {
                 Label("Import", systemImage: "square.and.arrow.down")
@@ -63,28 +58,6 @@ private enum AppTab {
     case importRecipe
     case folders
     case profile
-}
-
-private struct PlaceholderView: View {
-    let title: String
-    let systemImage: String
-    let description: String
-    let actionTitle: String
-    let action: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView {
-                Label(title, systemImage: systemImage)
-            } description: {
-                Text(description)
-            } actions: {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
-            }
-            .navigationTitle(title)
-        }
-    }
 }
 
 private struct ProfileView: View {

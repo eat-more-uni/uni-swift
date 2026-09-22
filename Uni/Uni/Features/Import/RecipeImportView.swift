@@ -1,0 +1,387 @@
+import Observation
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+nonisolated struct ImportedIngredient: Decodable, Equatable {
+    let text: String
+    let quantity: String?
+    let unit: String?
+
+    init(text: String, quantity: String? = nil, unit: String? = nil) {
+        self.text = text
+        self.quantity = quantity
+        self.unit = unit
+    }
+
+    init(from decoder: Decoder) throws {
+        if let text = try? decoder.singleValueContainer().decode(String.self) {
+            self.init(text: text)
+            return
+        }
+
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            text: try values.decode(String.self, forKey: .text),
+            quantity: try values.decodeIfPresent(String.self, forKey: .quantity),
+            unit: try values.decodeIfPresent(String.self, forKey: .unit)
+        )
+    }
+
+    private enum CodingKeys: CodingKey {
+        case text
+        case quantity
+        case unit
+    }
+}
+
+nonisolated struct ImportedRecipe: Decodable, Equatable {
+    let sourceURL: String
+    let sourceName: String?
+    let title: String?
+    let ingredients: [ImportedIngredient]
+    let instructions: [String]
+    let imageURL: String?
+    let warnings: [String]
+
+    init(
+        sourceURL: String,
+        sourceName: String?,
+        title: String?,
+        ingredients: [ImportedIngredient],
+        instructions: [String],
+        imageURL: String?,
+        warnings: [String]
+    ) {
+        self.sourceURL = sourceURL
+        self.sourceName = sourceName
+        self.title = title
+        self.ingredients = ingredients
+        self.instructions = instructions
+        self.imageURL = imageURL
+        self.warnings = warnings
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        sourceURL = try values.decode(String.self, forKey: .sourceURL)
+        sourceName = try values.decodeIfPresent(String.self, forKey: .sourceName)
+        title = try values.decodeIfPresent(String.self, forKey: .title)
+        ingredients = try values.decodeIfPresent(
+            [ImportedIngredient].self,
+            forKey: .ingredients
+        ) ?? []
+        instructions = try values.decodeIfPresent([String].self, forKey: .instructions) ?? []
+        imageURL = try values.decodeIfPresent(String.self, forKey: .imageURL)
+        warnings = try values.decodeIfPresent([String].self, forKey: .warnings) ?? []
+    }
+
+    var draft: RecipeWrite {
+        RecipeWrite(
+            title: title ?? "",
+            sourceURL: sourceURL,
+            sourceName: sourceName,
+            notes: nil,
+            status: .draft,
+            ingredients: ingredients.map {
+                IngredientWrite(text: $0.text, quantity: $0.quantity, unit: $0.unit)
+            },
+            instructions: instructions.map(InstructionWrite.init)
+        )
+    }
+
+    var warningMessages: [String] {
+        warnings.map {
+            switch $0 {
+            case "missing_source_name": "Source name"
+            case "missing_title": "Title"
+            case "missing_ingredients": "Ingredients"
+            case "missing_instructions": "Instructions"
+            case "missing_image": "Image"
+            case "missing_yield": "Yield"
+            default: $0.replacingOccurrences(of: "_", with: " ").capitalized
+            }
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sourceURL = "source_url"
+        case sourceName = "source_name"
+        case title
+        case ingredients
+        case instructions
+        case imageURL = "image_url"
+        case warnings
+    }
+}
+
+@MainActor
+@Observable
+final class RecipeImportViewModel {
+    var url = ""
+    private(set) var result: ImportedRecipe?
+    private(set) var coverData: Data?
+    private(set) var coverWarning: String?
+    private(set) var failure: ImportFailure?
+    private(set) var isImporting = false
+
+    private var activeRequestID: UUID?
+
+    func start(using store: RecipeStore) async {
+        let requestURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !requestURL.isEmpty else { return }
+
+        let requestID = UUID()
+        activeRequestID = requestID
+        result = nil
+        coverData = nil
+        coverWarning = nil
+        failure = nil
+        isImporting = true
+
+        do {
+            let imported = try await store.importRecipe(from: requestURL)
+            guard activeRequestID == requestID, !Task.isCancelled else { return }
+            if let imageURL = imported.imageURL {
+                do {
+                    let cover = try await store.importCover(from: imageURL)
+                    let mimeType = cover.contentType.split(separator: ";", maxSplits: 1)
+                        .first.map(String.init) ?? ""
+                    guard let contentType = UTType(mimeType: mimeType) else {
+                        throw CoverError.notImage
+                    }
+                    coverData = try CoverUpload.prepare(
+                        data: cover.data,
+                        contentTypes: [contentType]
+                    )
+                } catch is CancellationError {
+                    return
+                } catch {
+                    coverWarning = "Cover image"
+                }
+            }
+            guard activeRequestID == requestID, !Task.isCancelled else { return }
+            result = imported
+        } catch {
+            guard activeRequestID == requestID, !Task.isCancelled else { return }
+            if case RecipeError.importFailed(let importFailure) = error {
+                failure = importFailure
+            } else {
+                failure = ImportFailure(
+                    code: "client_error",
+                    message: error.localizedDescription
+                )
+            }
+        }
+
+        guard activeRequestID == requestID else { return }
+        activeRequestID = nil
+        isImporting = false
+    }
+
+    func cancel() {
+        activeRequestID = nil
+        isImporting = false
+    }
+
+    func reset() {
+        cancel()
+        url = ""
+        result = nil
+        coverData = nil
+        coverWarning = nil
+        failure = nil
+    }
+}
+
+@MainActor
+@Observable
+final class ImportEditorSession {
+    var isPresented = false
+    private var completed = false
+
+    func present() {
+        completed = false
+        isPresented = true
+    }
+
+    func saved() {
+        completed = true
+        isPresented = false
+    }
+
+    func finishDismissal() -> Bool {
+        defer { completed = false }
+        return completed
+    }
+}
+
+struct RecipeImportView: View {
+    @State private var importer = RecipeImportViewModel()
+    @State private var importTask: Task<Void, Never>?
+    @State private var editorDraft: RecipeWrite?
+    @State private var editorWarnings: [String] = []
+    @State private var editorCoverData: Data?
+    @State private var editorShowsImportSummary = false
+    @State private var editorSession = ImportEditorSession()
+
+    let store: RecipeStore
+    let onSaved: () -> Void
+
+    var body: some View {
+        @Bindable var editorSession = editorSession
+
+        NavigationStack {
+            content
+                .navigationTitle("Import")
+                .toolbar {
+                    if importer.failure != nil {
+                        Button("New URL") { importer.reset() }
+                    }
+                }
+        }
+        .sheet(
+            isPresented: $editorSession.isPresented,
+            onDismiss: editorDismissed
+        ) {
+            NavigationStack {
+                RecipeEditorView(
+                    store: store,
+                    draft: editorDraft,
+                    pendingCoverData: editorCoverData,
+                    showsImportSummary: editorShowsImportSummary,
+                    importWarnings: editorWarnings
+                ) {
+                    editorSession.saved()
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { editorSession.isPresented = false }
+                    }
+                }
+            }
+        }
+        .onDisappear {
+            importTask?.cancel()
+            importer.cancel()
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if importer.isImporting {
+            importingView
+        } else if let failure = importer.failure {
+            failureView(failure)
+        } else {
+            entryView
+        }
+    }
+
+    private var entryView: some View {
+        Form {
+            Section {
+                HStack {
+                    TextField("https://example.com/recipe", text: $importer.url)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        .submitLabel(.go)
+                        .onSubmit(startImport)
+                        .accessibilityIdentifier("import-url")
+
+                    Button("Paste") {
+                        importer.url = UIPasteboard.general.string ?? ""
+                    }
+                    .accessibilityIdentifier("import-paste")
+                }
+
+                Button("Import recipe", action: startImport)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(importer.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("import-start")
+            } header: {
+                Text("Recipe URL")
+            } footer: {
+                Text("Paste a public recipe page. Nothing is saved until you tap Save or Publish.")
+            }
+        }
+    }
+
+    private var importingView: some View {
+        VStack(spacing: 20) {
+            ProgressView()
+                .controlSize(.large)
+            Text("Importing recipe")
+                .font(.headline)
+            Text(importer.url)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button("Cancel", role: .cancel, action: cancelImport)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("import-cancel")
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func failureView(_ failure: ImportFailure) -> some View {
+        ContentUnavailableView {
+            Label("Couldn't import recipe", systemImage: "exclamationmark.triangle")
+        } description: {
+            Text(failure.message)
+        } actions: {
+            if failure.isRetryable {
+                Button("Retry", action: startImport)
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("import-retry")
+            }
+            Button("Create manually") { openEditor(with: nil) }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("import-manual")
+        }
+    }
+
+    private func startImport() {
+        importTask?.cancel()
+        importTask = Task {
+            await importer.start(using: store)
+            if let result = importer.result {
+                openEditor(
+                    with: result.draft,
+                    coverData: importer.coverData,
+                    warnings: result.warningMessages + [importer.coverWarning].compactMap { $0 },
+                    showsImportSummary: true
+                )
+            }
+            importTask = nil
+        }
+    }
+
+    private func cancelImport() {
+        importTask?.cancel()
+        importTask = nil
+        importer.cancel()
+    }
+
+    private func openEditor(
+        with draft: RecipeWrite?,
+        coverData: Data? = nil,
+        warnings: [String] = [],
+        showsImportSummary: Bool = false
+    ) {
+        editorDraft = draft
+        editorCoverData = coverData
+        editorWarnings = warnings
+        editorShowsImportSummary = showsImportSummary
+        editorSession.present()
+    }
+
+    private func editorDismissed() {
+        editorCoverData = nil
+        importer.reset()
+        if editorSession.finishDismissal() {
+            onSaved()
+        }
+    }
+}
