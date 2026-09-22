@@ -26,11 +26,14 @@ struct FolderAssignmentView: View {
         NavigationStack {
             Group {
                 if store.folders.isEmpty {
-                    ContentUnavailableView(
-                        "No Folders",
-                        systemImage: "folder",
-                        description: Text("Create a folder from the Folders tab first.")
-                    )
+                    ContentUnavailableView {
+                        Label("No Folders", systemImage: "folder")
+                    } description: {
+                        Text("Create a folder from the Folders tab first.")
+                    } actions: {
+                        Button("Go to Folders") { dismiss() }
+                            .buttonStyle(.borderedProminent)
+                    }
                 } else {
                     List(store.folders) { folder in
                         Button {

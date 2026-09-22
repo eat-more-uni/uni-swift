@@ -202,6 +202,7 @@ final class RecipeEditorViewModel {
 
 struct RecipeEditorView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var editor: RecipeEditorViewModel
 
     let store: RecipeStore
@@ -463,38 +464,76 @@ private struct RecipeSnapshot: Equatable {
 }
 
 private struct IngredientEditorRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding var ingredient: RecipeEditorViewModel.EditableIngredient
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            ThumbnailPlaceholder()
-
-            VStack(spacing: 8) {
-                TextField("Ingredient", text: $ingredient.text)
-                    .accessibilityIdentifier("recipe-ingredient-\(ingredient.id)")
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                fields
+            } else {
                 HStack {
-                    TextField("Quantity", text: $ingredient.quantity)
-                        .accessibilityIdentifier("recipe-ingredient-quantity-\(ingredient.id)")
-                    TextField("Unit", text: $ingredient.unit)
-                        .accessibilityIdentifier("recipe-ingredient-unit-\(ingredient.id)")
+                    ThumbnailPlaceholder()
+                    fields
                 }
             }
         }
         .padding(.vertical, 4)
     }
+
+    private var fields: some View {
+        VStack(spacing: 8) {
+            TextField("Ingredient", text: $ingredient.text)
+                .accessibilityIdentifier("recipe-ingredient-\(ingredient.id)")
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack {
+                        quantityField
+                        unitField
+                    }
+                } else {
+                    HStack {
+                        quantityField
+                        unitField
+                    }
+                }
+            }
+        }
+    }
+
+    private var quantityField: some View {
+        TextField("Quantity", text: $ingredient.quantity)
+            .accessibilityIdentifier("recipe-ingredient-quantity-\(ingredient.id)")
+    }
+
+    private var unitField: some View {
+        TextField("Unit", text: $ingredient.unit)
+            .accessibilityIdentifier("recipe-ingredient-unit-\(ingredient.id)")
+    }
 }
 
 private struct InstructionEditorRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding var instruction: RecipeEditorViewModel.EditableInstruction
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            ThumbnailPlaceholder()
-            TextField("Instruction", text: $instruction.text, axis: .vertical)
-                .lineLimit(2...5)
-                .accessibilityIdentifier("recipe-instruction-\(instruction.id)")
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                instructionField
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    ThumbnailPlaceholder()
+                    instructionField
+                }
+            }
         }
         .padding(.vertical, 4)
+    }
+
+    private var instructionField: some View {
+        TextField("Instruction", text: $instruction.text, axis: .vertical)
+            .lineLimit(2...5)
+            .accessibilityIdentifier("recipe-instruction-\(instruction.id)")
     }
 }
 
