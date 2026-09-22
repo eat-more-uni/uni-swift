@@ -963,3 +963,63 @@ struct FolderPreviewTests {
         #expect(filing.isEmpty)
     }
 }
+
+@MainActor
+struct RecipeEditorDirtyTests {
+    @Test func an_untouched_recipe_is_not_dirty() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe())
+        #expect(editor.isDirty == false)
+    }
+
+    @Test func typing_a_title_makes_it_dirty() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe())
+        editor.title = "Sourdough"
+        #expect(editor.isDirty)
+    }
+
+    @Test func restoring_the_original_title_is_not_dirty() {
+        let recipe = sampleRecipe()
+        let editor = RecipeEditorViewModel(recipe: recipe)
+        editor.title = "Sourdough"
+        editor.title = recipe.title
+        #expect(editor.isDirty == false)
+    }
+
+    @Test func an_empty_new_recipe_is_not_dirty() {
+        #expect(RecipeEditorViewModel().isDirty == false)
+    }
+
+    @Test func typing_into_a_new_recipe_makes_it_dirty() {
+        let editor = RecipeEditorViewModel()
+        editor.notes = "Rest overnight"
+        #expect(editor.isDirty)
+    }
+
+    @Test func whitespace_alone_is_not_a_change() {
+        let editor = RecipeEditorViewModel()
+        editor.notes = "   "
+        #expect(editor.isDirty == false)
+    }
+
+    // Tapping Add ingredient and leaving asks before discarding: the row
+    // is empty, but the cook did something.
+    @Test func adding_an_empty_ingredient_row_counts_as_a_change() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe())
+        editor.ingredients.append(.init())
+        #expect(editor.isDirty)
+    }
+
+    @Test func filling_in_an_ingredient_makes_it_dirty() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe())
+        editor.ingredients.append(.init())
+        editor.ingredients[0].text = "Gochujang"
+        #expect(editor.isDirty)
+    }
+
+    @Test func adding_an_instruction_makes_it_dirty() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe())
+        editor.instructions.append(.init())
+        editor.instructions[0].text = "Heat the pan"
+        #expect(editor.isDirty)
+    }
+}
