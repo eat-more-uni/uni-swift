@@ -79,6 +79,20 @@ struct UniTests {
 
 }
 
+struct GalleryLayoutTests {
+    @Test func leaves_a_thin_bezel_around_gallery_content() {
+        #expect(GalleryLayoutMetrics.contentWidth(for: 393) == 385)
+    }
+
+    @Test func keeps_two_columns_on_narrow_phones() {
+        #expect(GalleryLayoutMetrics.columnCount(for: 320) == 2)
+    }
+
+    @Test func adds_columns_on_wider_screens() {
+        #expect(GalleryLayoutMetrics.columnCount(for: 768) == 4)
+    }
+}
+
 @MainActor
 struct CoverPresentationTests {
     @Test func justifies_each_placeholder_line_to_available_width() {

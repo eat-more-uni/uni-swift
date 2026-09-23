@@ -113,7 +113,10 @@ struct RecipeDetailView: View {
             contentMode: .fill,
             placeholderTitle: recipe.displayTitle
         )
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxHeight: .infinity)
+        .containerRelativeFrame(.horizontal) { length, _ in
+            GalleryLayoutMetrics.contentWidth(for: length)
+        }
         .containerRelativeFrame(.vertical) { length, _ in
             max(0, length - topMargin - UniSpace.s3)
         }
@@ -126,7 +129,7 @@ struct RecipeDetailView: View {
             .frame(height: 150)
         }
         .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
-        .padding(.horizontal, UniSpace.s3)
+        .padding(.horizontal, GalleryLayoutMetrics.bezel)
         .padding(.top, topMargin)
         .padding(.bottom, UniSpace.s3)
     }

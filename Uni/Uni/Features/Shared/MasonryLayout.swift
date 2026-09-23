@@ -1,10 +1,23 @@
 import SwiftUI
 
+enum GalleryLayoutMetrics {
+    static let bezel = UniSpace.s1
+    static let targetColumnWidth: CGFloat = 180
+    static let columnSpacing = UniSpace.s3
+
+    static func contentWidth(for containerWidth: CGFloat) -> CGFloat {
+        max(0, containerWidth - bezel * 2)
+    }
+
+    static func columnCount(for width: CGFloat) -> Int {
+        max(2, Int((width + columnSpacing) / (targetColumnWidth + columnSpacing)))
+    }
+}
+
 /// Places each item in the shortest column while preserving the item's
 /// measured height at the proposed column width.
 struct MasonryLayout: Layout {
-    var columns = 2
-    var horizontalSpacing: CGFloat = UniSpace.s3
+    var horizontalSpacing: CGFloat = GalleryLayoutMetrics.columnSpacing
     var verticalSpacing: CGFloat = UniSpace.s3
 
     struct Cache {
@@ -52,11 +65,12 @@ struct MasonryLayout: Layout {
         width: CGFloat,
         subviews: Subviews
     ) {
-        guard columns > 0, width > 0 else {
+        guard width > 0 else {
             cache = Cache(width: width)
             return
         }
 
+        let columns = GalleryLayoutMetrics.columnCount(for: width)
         let totalSpacing = horizontalSpacing * CGFloat(columns - 1)
         let columnWidth = max(0, width - totalSpacing) / CGFloat(columns)
         var columnHeights = Array(repeating: CGFloat.zero, count: columns)
