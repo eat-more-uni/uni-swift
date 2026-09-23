@@ -81,24 +81,39 @@ struct UniTests {
 
 @MainActor
 struct CoverPresentationTests {
-    @Test func sizes_short_placeholder_line_larger_than_remainder() {
+    @Test func justifies_each_placeholder_line_to_available_width() {
         let layout = PlaceholderCoverTitleLayout(
             title: "Roast chicken with lemon garlic and herbs",
             width: 180
         )
+        let fontWeight = UIFont.Weight.semibold
+        let expectedWidth: CGFloat = 144
 
-        #expect(layout.lines.count == 3)
-        #expect(layout.lines[0].fontSize > layout.lines[1].fontSize)
+        for line in layout.lines {
+            let font = UIFont.systemFont(ofSize: line.fontSize, weight: fontWeight)
+            let width = (line.text as NSString).size(withAttributes: [.font: font]).width
+            #expect(abs(width - expectedWidth) < 1)
+        }
     }
 
-    @Test func truncates_placeholder_title_to_three_lines() {
+    @Test func preserves_every_word_in_placeholder_title() {
+        let title = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen"
         let layout = PlaceholderCoverTitleLayout(
-            title: "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen",
+            title: title,
             width: 180
         )
 
-        #expect(layout.lines.count == 3)
-        #expect(layout.lines[2].text.hasSuffix("…"))
+        #expect(layout.lines.map(\.text).joined(separator: " ") == title)
+    }
+
+    @Test func fits_single_word_within_placeholder_height() {
+        let layout = PlaceholderCoverTitleLayout(title: "I", width: 180)
+        let lineHeight = UIFont.systemFont(
+            ofSize: layout.lines[0].fontSize,
+            weight: .semibold
+        ).lineHeight
+
+        #expect(lineHeight <= 144)
     }
 
     @Test func reuses_loaded_cover_for_same_request() {

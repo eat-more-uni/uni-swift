@@ -7,6 +7,7 @@ struct RecipeCoverImage: View {
     let refreshID: UUID
     let contentMode: ContentMode
     let placeholderTitle: String?
+    let placeholderAspectRatio: CGFloat
     private let request: CoverImageRequest?
 
     @State private var loadedImage: UIImage?
@@ -15,12 +16,14 @@ struct RecipeCoverImage: View {
         path: String?,
         refreshID: UUID,
         contentMode: ContentMode = .fill,
-        placeholderTitle: String? = nil
+        placeholderTitle: String? = nil,
+        placeholderAspectRatio: CGFloat = 4 / 3
     ) {
         self.path = path
         self.refreshID = refreshID
         self.contentMode = contentMode
         self.placeholderTitle = placeholderTitle
+        self.placeholderAspectRatio = placeholderAspectRatio
         let request = path.map { CoverImageRequest(path: $0, refreshID: refreshID) }
         self.request = request
         _loadedImage = State(initialValue: request.flatMap(CoverImageCache.shared.image(for:)))
@@ -82,7 +85,7 @@ struct RecipeCoverImage: View {
         switch contentMode {
         case .fit:
             image
-                .aspectRatio(4 / 3, contentMode: .fit)
+                .aspectRatio(placeholderAspectRatio, contentMode: .fit)
                 .frame(maxWidth: .infinity)
         case .fill:
             image
@@ -105,7 +108,11 @@ private struct PlaceholderCoverTitle: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let layout = PlaceholderCoverTitleLayout(title: title, width: geometry.size.width)
+            let layout = PlaceholderCoverTitleLayout(
+                title: title,
+                width: geometry.size.width,
+                height: geometry.size.height
+            )
 
             VStack(alignment: .leading, spacing: geometry.size.width * 0.025) {
                 ForEach(Array(layout.lines.enumerated()), id: \.offset) { _, line in
@@ -113,8 +120,7 @@ private struct PlaceholderCoverTitle: View {
                         .font(.system(size: line.fontSize, weight: .semibold))
                         .foregroundStyle(UniColor.ink1.opacity(0.82))
                         .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -131,78 +137,121 @@ struct PlaceholderCoverTitleLayout {
 
     let lines: [Line]
 
-    init(title: String, width: CGFloat) {
+    init(title: String, width: CGFloat, height: CGFloat? = nil) {
         let words = title.split(whereSeparator: \Character.isWhitespace).map(String.init)
         guard !words.isEmpty else {
             lines = []
             return
         }
 
-        let limit = 14
-        let visibleWords = Array(words.prefix(limit))
-        var textLines = Self.lines(for: visibleWords)
-        if words.count > limit, let last = textLines.indices.last {
-            textLines[last] += "…"
+        let availableWidth = width * 0.8
+        let availableHeight = (height ?? width) * 0.8
+        let spacing = width * 0.025
+        var bestLines: [Line] = []
+        var bestHeight = CGFloat.zero
+
+        for count in 1...words.count {
+            let candidate = Self.fittedLines(
+                Self.balancedLines(words: words, count: count),
+                availableWidth: availableWidth
+            )
+            let candidateHeight = Self.totalHeight(candidate, spacing: spacing)
+            if candidateHeight <= availableHeight, candidateHeight > bestHeight {
+                bestLines = candidate
+                bestHeight = candidateHeight
+            }
         }
 
-        lines = textLines.enumerated().map { index, text in
+        if bestLines.isEmpty {
+            let singleLine = Self.fittedLines(
+                [words.joined(separator: " ")],
+                availableWidth: availableWidth
+            )
+            let scale = availableHeight / Self.totalHeight(singleLine, spacing: spacing)
+            lines = singleLine.map { Line(text: $0.text, fontSize: $0.fontSize * scale) }
+        } else {
+            lines = bestLines
+        }
+    }
+
+    private static func balancedLines(words: [String], count: Int) -> [String] {
+        var result: [String] = []
+        var start = 0
+
+        for lineIndex in 0..<count {
+            let remainingLines = count - lineIndex
+            if remainingLines == 1 {
+                result.append(words[start...].joined(separator: " "))
+                break
+            }
+
+            let maximumEnd = words.count - remainingLines + 1
+            let remainingText = words[start...].joined(separator: " ")
+            let targetWidth = measuredWidth(of: remainingText) / CGFloat(remainingLines)
+            var bestEnd = start + 1
+            var bestDifference = CGFloat.greatestFiniteMagnitude
+
+            for end in (start + 1)...maximumEnd {
+                let text = words[start..<end].joined(separator: " ")
+                let difference = abs(measuredWidth(of: text) - targetWidth)
+                if difference < bestDifference {
+                    bestDifference = difference
+                    bestEnd = end
+                }
+            }
+
+            result.append(words[start..<bestEnd].joined(separator: " "))
+            start = bestEnd
+        }
+
+        return result
+    }
+
+    private static func fittedLines(
+        _ textLines: [String],
+        availableWidth: CGFloat
+    ) -> [Line] {
+        textLines.map { text in
             Line(
                 text: text,
-                fontSize: Self.fontSize(
-                    for: text,
-                    width: width,
-                    isLead: index == 0 && textLines.count > 1
-                )
+                fontSize: fittedFontSize(for: text, width: availableWidth)
             )
         }
     }
 
-    private static func lines(for words: [String]) -> [String] {
-        if words.count <= 3 {
-            return [words.joined(separator: " ")]
-        }
-        if words.count == 4 {
-            return [
-                words[..<2].joined(separator: " "),
-                words[2...].joined(separator: " ")
-            ]
+    private static func fittedFontSize(for text: String, width: CGFloat) -> CGFloat {
+        var lowerBound = CGFloat.zero
+        var upperBound = max(width * 2, 1)
+
+        while measuredWidth(of: text, fontSize: upperBound) < width {
+            upperBound *= 2
         }
 
-        let firstBreak = words.prefix(2).joined(separator: " ").count < 9 ? 3 : 2
-        let remainder = Array(words[firstBreak...])
-        var bestBreak = 1
-        var bestDifference = Int.max
-
-        for index in 1..<remainder.count {
-            let firstLength = remainder[..<index].joined(separator: " ").count
-            let secondLength = remainder[index...].joined(separator: " ").count
-            let difference = abs(firstLength - secondLength)
-            if difference < bestDifference {
-                bestDifference = difference
-                bestBreak = index
+        for _ in 0..<20 {
+            let candidate = (lowerBound + upperBound) / 2
+            if measuredWidth(of: text, fontSize: candidate) < width {
+                lowerBound = candidate
+            } else {
+                upperBound = candidate
             }
         }
-
-        return [
-            words[..<firstBreak].joined(separator: " "),
-            remainder[..<bestBreak].joined(separator: " "),
-            remainder[bestBreak...].joined(separator: " ")
-        ]
+        return lowerBound
     }
 
-    private static func fontSize(
-        for line: String,
-        width: CGFloat,
-        isLead: Bool
-    ) -> CGFloat {
-        let availableWidth = width * 0.8
-        let measuringFont = UIFont.systemFont(ofSize: 100, weight: .semibold)
-        let measuredWidth = (line as NSString).size(withAttributes: [.font: measuringFont]).width
-        let fittedSize = measuredWidth > 0 ? 100 * availableWidth / measuredWidth : 0
-        if isLead {
-            return min(width * 0.26, max(width * 0.19, fittedSize))
+    private static func totalHeight(_ lines: [Line], spacing: CGFloat) -> CGFloat {
+        let textHeight = lines.reduce(CGFloat.zero) { result, line in
+            result + UIFont.systemFont(ofSize: line.fontSize, weight: .semibold).lineHeight
         }
-        return min(width * 0.18, max(width * 0.08, fittedSize))
+        return textHeight + spacing * CGFloat(max(0, lines.count - 1))
+    }
+
+    private static func measuredWidth(of text: String) -> CGFloat {
+        measuredWidth(of: text, fontSize: 100)
+    }
+
+    private static func measuredWidth(of text: String, fontSize: CGFloat) -> CGFloat {
+        let font = UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+        return (text as NSString).size(withAttributes: [.font: font]).width
     }
 }
 
