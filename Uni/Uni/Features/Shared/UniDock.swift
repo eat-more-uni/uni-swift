@@ -11,10 +11,8 @@ struct UniDock: View {
     var compactness: CGFloat = 0
     let onCreate: () -> Void
 
-    private let inset: CGFloat = UniSpace.s1
-    private let itemHeight: CGFloat = 40
     private let iconSize: CGFloat = 19
-    private var barHeight: CGFloat { itemHeight + inset * 2 }
+    private let barHeight: CGFloat = 48
     /// The smallest the dock gets, as a fraction of full size.
     private let minimumScale: CGFloat = 0.9
 
@@ -43,9 +41,6 @@ struct UniDock: View {
         UniFloatingPicker(
             selection: $selection,
             items: UniDockItem.allCases,
-            itemHeight: itemHeight,
-            iconSize: iconSize,
-            inset: inset,
             systemImage: { $0.systemImage },
             title: { $0.title }
         )

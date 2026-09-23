@@ -240,9 +240,17 @@ extension View {
 
     /// Floating chrome: system Liquid Glass on iOS 26, which reacts to touch;
     /// the frosted fallback with a float shadow before that.
-    func uniFloatingGlass<S: InsettableShape>(in shape: S) -> some View {
-        modifier(UniFloatingGlass(shape: shape))
+    func uniFloatingGlass<S: InsettableShape>(
+        in shape: S,
+        prominence: UniGlassProminence = .standard
+    ) -> some View {
+        modifier(UniFloatingGlass(shape: shape, prominence: prominence))
     }
+}
+
+enum UniGlassProminence: Equatable {
+    case standard
+    case subtle
 }
 
 /// One glass style for every piece of floating chrome, so the dock and the
@@ -250,10 +258,16 @@ extension View {
 private struct UniFloatingGlass<S: InsettableShape>: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     let shape: S
+    let prominence: UniGlassProminence
 
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
             content.glassEffect(glass, in: shape)
+        } else if prominence == .subtle {
+            content
+                .background(.ultraThinMaterial, in: shape)
+                .background(UniColor.floatGlass.opacity(0.45), in: shape)
+                .uniShadow(.card)
         } else {
             content.uniGlass(in: shape).uniShadow(.floatSmall)
         }
@@ -261,21 +275,32 @@ private struct UniFloatingGlass<S: InsettableShape>: ViewModifier {
 
     @available(iOS 26, *)
     private var glass: Glass {
-        let base: Glass = colorScheme == .dark ? .clear : .regular
-        return base.tint(UniColor.floatTint).interactive()
+        switch prominence {
+        case .standard:
+            let base: Glass = colorScheme == .dark ? .clear : .regular
+            return base.tint(UniColor.floatTint).interactive()
+        case .subtle:
+            return .clear.tint(UniColor.floatTint.opacity(0.45)).interactive()
+        }
     }
 }
 
 /// The raised surface behind a selected item inside floating navigation chrome.
 struct UniSelectionBubble: View {
     @Environment(\.colorScheme) private var colorScheme
+    var prominence: UniGlassProminence = .standard
 
     var body: some View {
         if #available(iOS 26, *) {
             Capsule()
                 .fill(.clear)
-                .glassEffect(.regular.tint(tint).interactive(), in: Capsule())
-                .uniShadow(colorScheme == .dark ? .none : .card)
+                .glassEffect(glass, in: Capsule())
+                .uniShadow(
+                    prominence == .subtle || colorScheme == .dark ? .none : .card
+                )
+        } else if prominence == .subtle {
+            Capsule()
+                .fill(tint.opacity(0.7))
         } else {
             Capsule()
                 .fill(tint)
@@ -298,6 +323,16 @@ struct UniSelectionBubble: View {
 
     private var tint: Color {
         UniColor.white.opacity(colorScheme == .dark ? 0.18 : 0.9)
+    }
+
+    @available(iOS 26, *)
+    private var glass: Glass {
+        switch prominence {
+        case .standard:
+            return .regular.tint(tint).interactive()
+        case .subtle:
+            return .clear.tint(tint.opacity(0.65)).interactive()
+        }
     }
 }
 

@@ -28,10 +28,7 @@ struct RecipeViewToggle: View {
         UniFloatingPicker(
             selection: $mode,
             items: RecipeViewMode.allCases,
-            itemWidth: 28,
-            itemHeight: 26,
-            iconSize: 14,
-            inset: 5,
+            appearance: .compact,
             systemImage: { $0.systemImage },
             title: { $0.title }
         )

@@ -1,5 +1,52 @@
 import SwiftUI
 
+enum UniFloatingPickerAppearance {
+    case dock
+    case compact
+
+    fileprivate var itemWidth: CGFloat? {
+        switch self {
+        case .dock: nil
+        case .compact: 26
+        }
+    }
+
+    fileprivate var itemHeight: CGFloat {
+        switch self {
+        case .dock: 40
+        case .compact: 24
+        }
+    }
+
+    fileprivate var iconSize: CGFloat {
+        switch self {
+        case .dock: 19
+        case .compact: 13
+        }
+    }
+
+    fileprivate var inset: CGFloat {
+        switch self {
+        case .dock: UniSpace.s1
+        case .compact: UniSpace.s1
+        }
+    }
+
+    fileprivate var scrubScale: CGFloat {
+        switch self {
+        case .dock: 1.1
+        case .compact: 1.04
+        }
+    }
+
+    fileprivate var glassProminence: UniGlassProminence {
+        switch self {
+        case .dock: .standard
+        case .compact: .subtle
+        }
+    }
+}
+
 /// Icon-only selection chrome shared by the navigation dock and compact
 /// in-screen view pickers. Tap or scrub to move the selection bubble.
 struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
@@ -8,29 +55,20 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
     @State private var scrubX: CGFloat?
 
     private let items: [Item]
-    private let fixedItemWidth: CGFloat?
-    private let itemHeight: CGFloat
-    private let iconSize: CGFloat
-    private let inset: CGFloat
+    private let appearance: UniFloatingPickerAppearance
     private let systemImage: (Item) -> String
     private let title: (Item) -> String
 
     init(
         selection: Binding<Item>,
         items: [Item],
-        itemWidth: CGFloat? = nil,
-        itemHeight: CGFloat = 40,
-        iconSize: CGFloat = 19,
-        inset: CGFloat = UniSpace.s1,
+        appearance: UniFloatingPickerAppearance = .dock,
         systemImage: @escaping (Item) -> String,
         title: @escaping (Item) -> String
     ) {
         _selection = selection
         self.items = items
-        fixedItemWidth = itemWidth
-        self.itemHeight = itemHeight
-        self.iconSize = iconSize
-        self.inset = inset
+        self.appearance = appearance
         self.systemImage = systemImage
         self.title = title
     }
@@ -41,44 +79,44 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
                 pickerItem(item)
             }
         }
-        .padding(inset)
+        .padding(appearance.inset)
         .background(alignment: .leading) { bubble }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .contentShape(Capsule())
         .gesture(scrubGesture)
-        .uniFloatingGlass(in: Capsule())
+        .uniFloatingGlass(in: Capsule(), prominence: appearance.glassProminence)
         .sensoryFeedback(.selection, trigger: target)
     }
 
     private var itemWidth: CGFloat {
         guard !items.isEmpty else { return 0 }
-        return max(0, width - inset * 2) / CGFloat(items.count)
+        return max(0, width - appearance.inset * 2) / CGFloat(items.count)
     }
 
     private var target: Item {
         guard let scrubX, itemWidth > 0 else { return selection }
-        let index = Int((scrubX - inset) / itemWidth)
+        let index = Int((scrubX - appearance.inset) / itemWidth)
         return items[min(items.count - 1, max(0, index))]
     }
 
     private var bubble: some View {
-        UniSelectionBubble()
-            .frame(width: itemWidth, height: itemHeight)
-            .scaleEffect(scrubX == nil ? 1 : 1.1)
+        UniSelectionBubble(prominence: appearance.glassProminence)
+            .frame(width: itemWidth, height: appearance.itemHeight)
+            .scaleEffect(scrubX == nil ? 1 : appearance.scrubScale)
             .offset(x: bubbleX)
             .allowsHitTesting(false)
     }
 
     private var bubbleX: CGFloat {
-        guard itemWidth > 0 else { return inset }
+        guard itemWidth > 0 else { return appearance.inset }
         if let scrubX {
             return min(
-                max(inset, scrubX - itemWidth / 2),
-                inset + itemWidth * CGFloat(items.count - 1)
+                max(appearance.inset, scrubX - itemWidth / 2),
+                appearance.inset + itemWidth * CGFloat(items.count - 1)
             )
         }
         let index = items.firstIndex(of: selection) ?? 0
-        return inset + itemWidth * CGFloat(index)
+        return appearance.inset + itemWidth * CGFloat(index)
     }
 
     private var scrubGesture: some Gesture {
@@ -97,11 +135,11 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
 
     private func pickerItem(_ item: Item) -> some View {
         Image(systemName: systemImage(item))
-            .font(.system(size: iconSize, weight: .regular))
+            .font(.system(size: appearance.iconSize, weight: .regular))
             .foregroundStyle(item == target ? UniColor.terracottaBright : UniColor.dockIcon)
-            .frame(width: fixedItemWidth)
-            .frame(maxWidth: fixedItemWidth == nil ? .infinity : nil)
-            .frame(height: itemHeight)
+            .frame(width: appearance.itemWidth)
+            .frame(maxWidth: appearance.itemWidth == nil ? .infinity : nil)
+            .frame(height: appearance.itemHeight)
             .accessibilityElement()
             .accessibilityLabel(title(item))
             .accessibilityAddTraits(
