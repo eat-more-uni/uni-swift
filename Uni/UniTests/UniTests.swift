@@ -80,6 +80,39 @@ struct UniTests {
 }
 
 @MainActor
+struct CoverPresentationTests {
+    @Test func sizes_short_placeholder_line_larger_than_remainder() {
+        let layout = PlaceholderCoverTitleLayout(
+            title: "Roast chicken with lemon garlic and herbs",
+            width: 180
+        )
+
+        #expect(layout.lines.count == 3)
+        #expect(layout.lines[0].fontSize > layout.lines[1].fontSize)
+    }
+
+    @Test func truncates_placeholder_title_to_three_lines() {
+        let layout = PlaceholderCoverTitleLayout(
+            title: "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen",
+            width: 180
+        )
+
+        #expect(layout.lines.count == 3)
+        #expect(layout.lines[2].text.hasSuffix("…"))
+    }
+
+    @Test func reuses_loaded_cover_for_same_request() {
+        let cache = CoverImageCache()
+        let request = CoverImageRequest(path: "covers/recipe.jpg", refreshID: UUID())
+        let image = UIImage()
+
+        cache.insert(image, for: request)
+
+        #expect(cache.image(for: request) === image)
+    }
+}
+
+@MainActor
 struct RecipeStoreTests {
     @Test func retries_timed_out_network_operation() async throws {
         var attempts = 0

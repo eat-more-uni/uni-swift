@@ -40,14 +40,10 @@ struct RecipeGrid: View {
     let store: RecipeStore
     let foldersForRecipe: (Recipe) -> [Folder]
     let allowsDragging: Bool
-
-    private let columns = [
-        GridItem(.flexible(), spacing: UniSpace.s3),
-        GridItem(.flexible())
-    ]
+    @Namespace private var transitionNamespace
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+        MasonryLayout() {
             ForEach(recipes) { recipe in
                 tileLink(for: recipe)
             }
@@ -63,7 +59,8 @@ struct RecipeGrid: View {
                     RecipeTile(
                         recipe: recipe,
                         folders: foldersForRecipe(recipe),
-                        coverRefreshID: store.coverRefreshID(for: recipe.id)
+                        coverRefreshID: store.coverRefreshID(for: recipe.id),
+                        preservesCoverRatio: false
                     )
                     .frame(width: 180)
                     .padding(UniSpace.s2)
@@ -76,15 +73,27 @@ struct RecipeGrid: View {
 
     private func link(for recipe: Recipe) -> some View {
         NavigationLink {
-            RecipeDetailView(store: store, recipe: recipe)
+            destination(for: recipe)
         } label: {
             RecipeTile(
                 recipe: recipe,
                 folders: foldersForRecipe(recipe),
-                coverRefreshID: store.coverRefreshID(for: recipe.id)
+                coverRefreshID: store.coverRefreshID(for: recipe.id),
+                preservesCoverRatio: true,
+                transitionNamespace: transitionNamespace
             )
         }
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func destination(for recipe: Recipe) -> some View {
+        if #available(iOS 18.0, *) {
+            RecipeDetailView(store: store, recipe: recipe)
+                .navigationTransition(.zoom(sourceID: recipe.id, in: transitionNamespace))
+        } else {
+            RecipeDetailView(store: store, recipe: recipe)
+        }
     }
 }
 
@@ -92,27 +101,48 @@ private struct RecipeTile: View {
     let recipe: Recipe
     let folders: [Folder]
     let coverRefreshID: UUID
+    let preservesCoverRatio: Bool
+    var transitionNamespace: Namespace.ID? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            RecipeCoverImage(path: recipe.coverPath, refreshID: coverRefreshID)
-                .aspectRatio(4 / 3, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
+            cover
 
-            Text(recipe.displayTitle)
-                .font(.system(size: 16, weight: recipe.status == .draft ? .regular : .medium))
-                .foregroundStyle(UniColor.ink1)
-                .lineLimit(2, reservesSpace: true)
-                .padding(.top, 9)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(recipe.displayTitle)
+                    .font(.system(size: 14, weight: recipe.status == .draft ? .regular : .medium))
+                    .foregroundStyle(UniColor.ink1)
+                    .lineLimit(2)
 
-            Text(metadata)
-                .uniText(UniFont.meta)
-                .lineLimit(1)
-                .padding(.top, UniSpace.s1)
+                Text(metadata)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(UniColor.gray)
+                    .lineLimit(1)
+            }
+                .padding(.top, 7)
         }
         .opacity(recipe.status == .draft ? 0.62 : 1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var cover: some View {
+        let image = RecipeCoverImage(
+            path: recipe.coverPath,
+            refreshID: coverRefreshID,
+            contentMode: preservesCoverRatio ? .fit : .fill,
+            placeholderTitle: recipe.displayTitle
+        )
+        .aspectRatio(preservesCoverRatio ? nil : 4 / 3, contentMode: .fit)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
+
+        if #available(iOS 18.0, *), let transitionNamespace {
+            image.matchedTransitionSource(id: recipe.id, in: transitionNamespace)
+        } else {
+            image
+        }
     }
 
     private var metadata: String {

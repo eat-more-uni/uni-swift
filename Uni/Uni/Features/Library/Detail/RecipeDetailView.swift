@@ -24,26 +24,33 @@ struct RecipeDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                RecipeCoverImage(
-                    path: recipe.coverPath,
-                    refreshID: store.coverRefreshID(for: recipe.id)
-                )
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                header
-                folderChips
-                ingredients
-                instructions
-                notes
+            LazyVStack(alignment: .leading, spacing: 0) {
+                hero
+
+                if isLoading {
+                    ProgressView("Loading recipe")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, UniSpace.s8)
+                } else {
+                    VStack(alignment: .leading, spacing: UniSpace.s6) {
+                        header
+                        folderChips
+                        ingredients
+                        instructions
+                        notes
+                    }
+                    .padding(UniSpace.s4)
+                }
             }
-            .padding()
         }
-        .navigationTitle("Recipe")
+        .ignoresSafeArea(edges: .top)
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar { toolbar }
         .overlay {
-            if isLoading || isDeleting || isChangingCover {
+            if isDeleting || isChangingCover {
                 ProgressView(progressLabel)
                     .padding()
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -95,6 +102,26 @@ struct RecipeDetailView: View {
         } message: {
             Text(errorMessage ?? "The recipe could not be deleted.")
         }
+    }
+
+    private var hero: some View {
+        RecipeCoverImage(
+            path: recipe.coverPath,
+            refreshID: store.coverRefreshID(for: recipe.id),
+            contentMode: .fill,
+            placeholderTitle: recipe.displayTitle
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .containerRelativeFrame(.vertical)
+        .overlay(alignment: .top) {
+            LinearGradient(
+                colors: [.black.opacity(0.4), .clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 150)
+        }
+        .clipped()
     }
 
     private var header: some View {
@@ -179,20 +206,20 @@ struct RecipeDetailView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            NavigationLink {
-                RecipeEditorView(store: store, recipe: recipe) {
-                    Task { await load() }
-                }
-            } label: {
-                Label("Edit recipe", systemImage: "pencil")
-            }
-
-            Button { showsFolders = true } label: {
-                Label("Choose folders", systemImage: "folder")
-            }
-
+        ToolbarItem(placement: .topBarTrailing) {
             Menu {
+                NavigationLink {
+                    RecipeEditorView(store: store, recipe: recipe) {
+                        Task { await load() }
+                    }
+                } label: {
+                    Label("Edit recipe", systemImage: "pencil")
+                }
+
+                Button { showsFolders = true } label: {
+                    Label("Choose folders", systemImage: "folder")
+                }
+
                 Button { showsPhotoPicker = true } label: {
                     Label(
                         recipe.coverPath == nil ? "Add Cover Image" : "Replace Cover Image",
@@ -201,21 +228,24 @@ struct RecipeDetailView: View {
                 }
 
                 if recipe.coverPath != nil {
-                    Button("Remove Cover Image", role: .destructive) {
+                    Button(role: .destructive) {
                         showsRemoveCoverConfirmation = true
+                    } label: {
+                        Label("Remove Cover Image", systemImage: "photo.badge.minus")
                     }
                 }
-            } label: {
-                Label("Cover image options", systemImage: "photo")
-            }
-            .disabled(isChangingCover)
 
-            Button(role: .destructive) {
-                showsDeleteConfirmation = true
+                Divider()
+
+                Button(role: .destructive) {
+                    showsDeleteConfirmation = true
+                } label: {
+                    Label("Delete recipe", systemImage: "trash")
+                }
             } label: {
-                Label("Delete recipe", systemImage: "trash")
+                Label("Recipe actions", systemImage: "ellipsis")
             }
-            .disabled(isDeleting)
+            .disabled(isDeleting || isChangingCover)
         }
     }
 
