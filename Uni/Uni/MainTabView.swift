@@ -3,61 +3,158 @@ import Supabase
 import SwiftUI
 
 struct MainTabView: View {
-    @State private var selectedTab = AppTab.library
+    @State private var selectedItem = UniDockItem.kitchen
+    @State private var showsNewSheet = false
     @State private var store = RecipeStore()
-    @State private var newEditorID = UUID()
+    @State private var dockScroll = DockScrollState()
+
+    /// Height the dock occupies, so lists can scroll clear of it.
+    private let dockInset: CGFloat = 60
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            LibraryView(store: store) {
-                selectedTab = .newRecipe
-            }
-            .tabItem {
-                Label("Library", systemImage: "books.vertical")
-            }
-            .tag(AppTab.library)
+        ZStack(alignment: .bottom) {
+            tabs
+                .contentMargins(.bottom, dockInset, for: .scrollContent)
+                .environment(dockScroll)
 
-            NavigationStack {
-                RecipeEditorView(store: store) {
-                    newEditorID = UUID()
-                    selectedTab = .library
-                }
-                .id(newEditorID)
-            }
-            .tabItem {
-                Label("New", systemImage: "plus")
-            }
-            .tag(AppTab.newRecipe)
-
-            RecipeImportView(store: store) {
-                selectedTab = .library
-            }
-            .tabItem {
-                Label("Import", systemImage: "square.and.arrow.down")
-            }
-            .tag(AppTab.importRecipe)
-
-            FolderListView(store: store)
-            .tabItem {
-                Label("Folders", systemImage: "folder")
-            }
-            .tag(AppTab.folders)
-
-            ProfileView()
-                .tabItem {
-                    Label("Profile", systemImage: "person.crop.circle")
-                }
-                .tag(AppTab.profile)
+            UniDock(
+                selection: $selectedItem,
+                compactness: dockScroll.compactness
+            ) { showsNewSheet = true }
         }
+        .tint(UniColor.terracotta)
+        .onChange(of: selectedItem) {
+            withAnimation(UniMotion.glide) { dockScroll.reset() }
+        }
+        .sheet(isPresented: $showsNewSheet) {
+            NewSheet(store: store)
+        }
+    }
+
+    /// Every destination stays alive so switching away and back keeps its
+    /// navigation state.
+    private var tabs: some View {
+        ZStack {
+            destination(.feed) {
+                NavigationStack {
+                    ComingSoonView(
+                        title: "Feed",
+                        systemImage: "square.stack",
+                        goal: "Recipes from everyone else."
+                    )
+                }
+            }
+
+            destination(.kitchen) {
+                LibraryView(store: store) { showsNewSheet = true }
+            }
+
+            destination(.pantry) {
+                NavigationStack {
+                    ComingSoonView(
+                        title: "Pantry",
+                        systemImage: "basket",
+                        goal: "What you cook with most, and what a single ingredient would unlock."
+                    )
+                }
+            }
+
+            destination(.profile) {
+                ProfileView()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func destination(
+        _ item: UniDockItem,
+        @ViewBuilder content: () -> some View
+    ) -> some View {
+        let isActive = selectedItem == item
+        content()
+            .opacity(isActive ? 1 : 0)
+            .allowsHitTesting(isActive)
+            .accessibilityHidden(!isActive)
     }
 }
 
-private enum AppTab {
-    case library
-    case newRecipe
-    case importRecipe
-    case folders
-    case profile
+private struct NewSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var showsImport = false
+    @State private var showsFolderPrompt = false
+    @State private var folderName = ""
+    @State private var folderError: String?
+
+    let store: RecipeStore
+
+    var body: some View {
+        NavigationStack {
+            List {
+                NavigationLink {
+                    RecipeEditorView(store: store) { dismiss() }
+                } label: {
+                    Label("Recipe from scratch", systemImage: "square.and.pencil")
+                }
+
+                Button {
+                    showsImport = true
+                } label: {
+                    Label("Import from a link", systemImage: "link")
+                }
+
+                Button {
+                    folderName = ""
+                    showsFolderPrompt = true
+                } label: {
+                    Label("New folder", systemImage: "folder.badge.plus")
+                }
+            }
+            .navigationTitle("New")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showsImport) {
+                RecipeImportView(store: store) {
+                    showsImport = false
+                    dismiss()
+                }
+            }
+            .alert("New folder", isPresented: $showsFolderPrompt) {
+                TextField("Name", text: $folderName)
+                Button("Cancel", role: .cancel) {}
+                Button("Create") { createFolder() }
+            } message: {
+                Text("Name this folder.")
+            }
+            .alert("Folder error", isPresented: showsFolderError) {
+                Button("OK") { folderError = nil }
+            } message: {
+                Text(folderError ?? "")
+            }
+        }
+    }
+
+    private var showsFolderError: Binding<Bool> {
+        Binding(
+            get: { folderError != nil },
+            set: { if !$0 { folderError = nil } }
+        )
+    }
+
+    private func createFolder() {
+        let name = folderName
+        Task {
+            do {
+                try await store.createFolder(named: name)
+                dismiss()
+            } catch {
+                folderError = error.localizedDescription
+            }
+        }
+    }
 }
 
 private struct ProfileView: View {
@@ -84,6 +181,7 @@ private struct ProfileView: View {
                     Text("Permanently deletes your recipes, covers, and folders.")
                 }
             }
+            .dockScrollTracking()
             .navigationTitle("Profile")
             .overlay {
                 if isDeleting {

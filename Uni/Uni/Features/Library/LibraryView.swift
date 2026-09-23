@@ -2,6 +2,8 @@ import SwiftUI
 
 struct LibraryView: View {
     @State private var filter = LibraryRecipeFilter.all
+    // Bridge until Stage 2 puts folders at the top of Kitchen.
+    @State private var showsFolders = false
 
     let store: RecipeStore
     let onNewRecipe: () -> Void
@@ -9,7 +11,15 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle("Library")
+                .navigationTitle("Kitchen")
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Folders") { showsFolders = true }
+                    }
+                }
+        }
+        .sheet(isPresented: $showsFolders) {
+            FolderListView(store: store)
         }
         .task { await store.load() }
     }
@@ -21,8 +31,11 @@ struct LibraryView: View {
             ProgressView("Loading recipes")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loaded:
-            VStack(spacing: 0) {
+            List {
                 filterBar
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+
                 if filteredRecipes.isEmpty {
                     ContentUnavailableView {
                         Label(emptyTitle, systemImage: "book.closed")
@@ -37,8 +50,9 @@ struct LibraryView: View {
                                 .buttonStyle(.borderedProminent)
                         }
                     }
+                    .listRowSeparator(.hidden)
                 } else {
-                    List(filteredRecipes) { recipe in
+                    ForEach(filteredRecipes) { recipe in
                         NavigationLink {
                             RecipeDetailView(store: store, recipe: recipe)
                         } label: {
@@ -49,9 +63,11 @@ struct LibraryView: View {
                             )
                         }
                     }
-                    .refreshable { await store.load() }
                 }
             }
+            .listStyle(.plain)
+            .refreshable { await store.load() }
+            .dockScrollTracking()
             .onChange(of: store.folders.map(\.id)) {
                 if case .folder(let id) = filter,
                    !store.folders.contains(where: { $0.id == id }) {

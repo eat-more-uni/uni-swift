@@ -295,6 +295,7 @@ struct RecipeEditorView: View {
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
         }
+        .dockScrollTracking()
         .task { await editor.load(using: store) }
     }
 

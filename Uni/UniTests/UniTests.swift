@@ -851,3 +851,73 @@ private func sampleRecipe(folderIDs: [UUID] = []) -> Recipe {
         )
     )
 }
+
+@MainActor
+struct DockScrollStateTests {
+    @Test func scrolling_down_shrinks_in_proportion_to_distance() {
+        let dock = DockScrollState()
+        dock.scrolled(to: 100, from: "list")
+        dock.scrolled(to: 140, from: "list")
+        #expect(dock.compactness == 0.5)
+    }
+
+    @Test func scrolling_up_grows_back() {
+        let dock = DockScrollState()
+        dock.scrolled(to: 100, from: "list")
+        dock.scrolled(to: 180, from: "list")
+        dock.scrolled(to: 140, from: "list")
+        #expect(dock.compactness == 0.5)
+    }
+
+    @Test func long_scroll_stops_at_fully_shrunk() {
+        let dock = DockScrollState()
+        dock.scrolled(to: 100, from: "list")
+        dock.scrolled(to: 1_000, from: "list")
+        #expect(dock.compactness == 1)
+    }
+
+    @Test func reaching_the_top_restores_full_size() {
+        let dock = DockScrollState()
+        dock.scrolled(to: 100, from: "list")
+        dock.scrolled(to: 200, from: "list")
+        dock.scrolled(to: 0, from: "list")
+        #expect(dock.compactness == 0)
+    }
+
+    @Test func top_overscroll_does_not_count_toward_shrinking() {
+        let dock = DockScrollState()
+        dock.scrolled(to: -40, from: "list")
+        dock.scrolled(to: 20, from: "list")
+        #expect(dock.compactness == 0.25)
+    }
+
+    @Test func first_offset_does_not_shrink() {
+        let dock = DockScrollState()
+        dock.scrolled(to: 500, from: "list")
+        #expect(dock.compactness == 0)
+    }
+
+    @Test func reset_restores_full_size() {
+        let dock = DockScrollState()
+        dock.scrolled(to: 100, from: "list")
+        dock.scrolled(to: 200, from: "list")
+        dock.reset()
+        #expect(dock.compactness == 0)
+    }
+
+    @Test func moving_to_another_page_does_not_jump() {
+        let dock = DockScrollState()
+        dock.scrolled(to: 0, from: "kitchen")
+        dock.scrolled(to: 40, from: "kitchen")
+        dock.scrolled(to: 400, from: "detail")
+        #expect(dock.compactness == 0.5)
+    }
+
+    @Test func a_new_page_scrolls_from_its_own_offset() {
+        let dock = DockScrollState()
+        dock.scrolled(to: 0, from: "kitchen")
+        dock.scrolled(to: 400, from: "detail")
+        dock.scrolled(to: 440, from: "detail")
+        #expect(dock.compactness == 0.5)
+    }
+}
