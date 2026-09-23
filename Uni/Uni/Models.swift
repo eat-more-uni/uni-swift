@@ -138,7 +138,7 @@ nonisolated struct Instruction: Codable, Identifiable {
     }
 }
 
-nonisolated struct Folder: Codable, Identifiable {
+nonisolated struct Folder: Codable, Identifiable, Hashable {
     let id: UUID
     let userID: UUID
     var name: String

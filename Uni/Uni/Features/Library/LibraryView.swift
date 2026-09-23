@@ -1,25 +1,36 @@
 import SwiftUI
 
 struct LibraryView: View {
-    @State private var filter = LibraryRecipeFilter.all
-    // Bridge until Stage 2 puts folders at the top of Kitchen.
-    @State private var showsFolders = false
+    @State private var path = NavigationPath()
+    @State private var showsNewFolder = false
+    @State private var newFolderName = ""
+    @State private var folderError: String?
 
     let store: RecipeStore
     let onNewRecipe: () -> Void
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content
                 .navigationTitle("Kitchen")
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Folders") { showsFolders = true }
-                    }
+                .navigationDestination(for: FolderListRoute.self) { _ in
+                    FolderListView(store: store)
+                }
+                .navigationDestination(for: Folder.self) { folder in
+                    FolderDetailView(store: store, folder: folder)
                 }
         }
-        .sheet(isPresented: $showsFolders) {
-            FolderListView(store: store)
+        .alert("New folder", isPresented: $showsNewFolder) {
+            TextField("Name", text: $newFolderName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create") { createFolder() }
+        } message: {
+            Text("Name this folder.")
+        }
+        .alert("Folder error", isPresented: showsFolderError) {
+            Button("OK") { folderError = nil }
+        } message: {
+            Text(folderError ?? "")
         }
         .task { await store.load() }
     }
@@ -31,46 +42,35 @@ struct LibraryView: View {
             ProgressView("Loading recipes")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loaded:
-            List {
-                filterBar
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    folderStrip
 
-                if filteredRecipes.isEmpty {
-                    ContentUnavailableView {
-                        Label(emptyTitle, systemImage: "book.closed")
-                    } description: {
-                        Text(emptyDescription)
-                    } actions: {
-                        if store.recipes.isEmpty {
+                    if store.recipes.isEmpty {
+                        ContentUnavailableView {
+                            Label("No recipes yet", systemImage: "book.closed")
+                        } description: {
+                            Text("Create a recipe to start your kitchen.")
+                        } actions: {
                             Button("New recipe", action: onNewRecipe)
                                 .buttonStyle(.borderedProminent)
                         }
-                    }
-                    .listRowSeparator(.hidden)
-                } else {
-                    ForEach(filteredRecipes) { recipe in
-                        NavigationLink {
-                            RecipeDetailView(store: store, recipe: recipe)
-                        } label: {
-                            RecipeRow(
-                                recipe: recipe,
-                                folders: folders(for: recipe),
-                                coverRefreshID: store.coverRefreshID(for: recipe.id)
-                            )
+                        .padding(.top, UniSpace.s10)
+                    } else {
+                        ForEach(store.recipes) { recipe in
+                            recipeRow(recipe)
+
+                            if recipe.id != store.recipes.last?.id {
+                                Divider()
+                                    .overlay(UniColor.hairline)
+                                    .padding(.leading, 92)
+                            }
                         }
                     }
                 }
             }
-            .listStyle(.plain)
             .refreshable { await store.load() }
             .dockScrollTracking()
-            .onChange(of: store.folders.map(\.id)) {
-                if case .folder(let id) = filter,
-                   !store.folders.contains(where: { $0.id == id }) {
-                    filter = .all
-                }
-            }
         case .offline:
             unavailable(
                 title: "You're offline",
@@ -86,52 +86,108 @@ struct LibraryView: View {
         }
     }
 
-    private var filterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                filterButton("All", filter: .all)
-                filterButton("Unfiled", filter: .unfiled)
-                ForEach(store.folders) { folder in
-                    filterButton(folder.name, filter: .folder(folder.id))
-                }
-            }
-            .padding(.horizontal)
-            .padding(.vertical, 10)
+    private func recipeRow(_ recipe: Recipe) -> some View {
+        NavigationLink {
+            RecipeDetailView(store: store, recipe: recipe)
+        } label: {
+            RecipeRow(
+                recipe: recipe,
+                folders: folders(for: recipe),
+                coverRefreshID: store.coverRefreshID(for: recipe.id)
+            )
+            .padding(.horizontal, UniSpace.s4)
+            .padding(.vertical, UniSpace.s2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .draggable(recipe.id.uuidString) {
+            RecipeRow(
+                recipe: recipe,
+                folders: [],
+                coverRefreshID: store.coverRefreshID(for: recipe.id)
+            )
+            .frame(width: 240, alignment: .leading)
+            .padding(UniSpace.s2)
+            .background(UniColor.surfaceWarm)
         }
     }
 
-    private func filterButton(
-        _ title: String,
-        filter option: LibraryRecipeFilter
-    ) -> some View {
-        Button(title) { filter = option }
-            .buttonStyle(.plain)
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(
-                filter == option ? Color.accentColor : Color.secondary.opacity(0.15),
-                in: Capsule()
-            )
-            .foregroundStyle(filter == option ? Color.white : Color.primary)
+    /// Folders across the top of Kitchen. Each tile files a recipe dropped
+    /// onto it; the strip ends with a tile that makes a new folder.
+    private var folderStrip: some View {
+        VStack(alignment: .leading, spacing: UniSpace.s3) {
+            HStack {
+                Text("Folders")
+                    .uniText(UniFont.overline)
+                Spacer()
+                NavigationLink(value: FolderListRoute()) {
+                    Text("All folders")
+                        .uniText(UniFont.label)
+                }
+            }
+            .padding(.horizontal, UniSpace.s4)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: UniSpace.s3) {
+                    ForEach(store.folders) { folder in
+                        // Opened by tap rather than a NavigationLink: a
+                        // button around the tile would swallow the drop.
+                        FolderTile(
+                            folder: folder,
+                            recipes: store.recipes,
+                            coverRefreshID: store.coverRefreshID(for:)
+                        ) { recipes in
+                            file(recipes, into: folder)
+                        }
+                        .onTapGesture { path.append(folder) }
+                    }
+
+                    NewFolderTile {
+                        newFolderName = ""
+                        showsNewFolder = true
+                    }
+                }
+                .padding(.horizontal, UniSpace.s4)
+                // Room for a tile to grow when a recipe hovers over it; the
+                // scroll view would otherwise clip the highlight.
+                .padding(.vertical, UniSpace.s1)
+            }
+        }
+        .padding(.vertical, UniSpace.s3)
     }
 
-    private var filteredRecipes: [Recipe] {
-        store.recipes.filter(filter.includes)
+    private var showsFolderError: Binding<Bool> {
+        Binding(
+            get: { folderError != nil },
+            set: { if !$0 { folderError = nil } }
+        )
     }
 
     private func folders(for recipe: Recipe) -> [Folder] {
         store.folders.filter { recipe.folderIDs.contains($0.id) }
     }
 
-    private var emptyTitle: String {
-        store.recipes.isEmpty ? "No recipes yet" : "No recipes here"
+    private func file(_ recipes: [Recipe], into folder: Folder) {
+        Task {
+            do {
+                for recipe in recipes {
+                    try await store.setFolder(folder.id, for: recipe.id, assigned: true)
+                }
+            } catch {
+                folderError = error.localizedDescription
+            }
+        }
     }
 
-    private var emptyDescription: String {
-        store.recipes.isEmpty
-            ? "Create a recipe to start your library."
-            : "Choose another folder or assign a recipe here."
+    private func createFolder() {
+        let name = newFolderName
+        Task {
+            do {
+                try await store.createFolder(named: name)
+            } catch {
+                folderError = error.localizedDescription
+            }
+        }
     }
 
     private func unavailable(
@@ -152,7 +208,10 @@ struct LibraryView: View {
     }
 }
 
-private struct RecipeRow: View {
+/// Pushes the full folder screen from Kitchen's strip.
+struct FolderListRoute: Hashable {}
+
+struct RecipeRow: View {
     let recipe: Recipe
     let folders: [Folder]
     let coverRefreshID: UUID
@@ -200,22 +259,5 @@ private struct RecipeRow: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .background(.quaternary, in: Capsule())
-    }
-}
-
-nonisolated enum LibraryRecipeFilter: Hashable {
-    case all
-    case unfiled
-    case folder(UUID)
-
-    func includes(_ recipe: Recipe) -> Bool {
-        switch self {
-        case .all:
-            true
-        case .unfiled:
-            recipe.folderIDs.isEmpty
-        case .folder(let id):
-            recipe.folderIDs.contains(id)
-        }
     }
 }
