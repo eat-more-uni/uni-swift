@@ -25,7 +25,7 @@ struct RecipeDetailView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                hero
+                hero(topInset: deviceTopSafeAreaInset)
 
                 if isLoading {
                     ProgressView("Loading recipe")
@@ -104,15 +104,19 @@ struct RecipeDetailView: View {
         }
     }
 
-    private var hero: some View {
-        RecipeCoverImage(
+    private func hero(topInset: CGFloat) -> some View {
+        let topMargin = topInset + UniSpace.s2
+
+        return RecipeCoverImage(
             path: recipe.coverPath,
             refreshID: store.coverRefreshID(for: recipe.id),
             contentMode: .fill,
             placeholderTitle: recipe.displayTitle
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .containerRelativeFrame(.vertical)
+        .containerRelativeFrame(.vertical) { length, _ in
+            max(0, length - topMargin - UniSpace.s3)
+        }
         .overlay(alignment: .top) {
             LinearGradient(
                 colors: [.black.opacity(0.4), .clear],
@@ -121,7 +125,18 @@ struct RecipeDetailView: View {
             )
             .frame(height: 150)
         }
-        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
+        .padding(.horizontal, UniSpace.s3)
+        .padding(.top, topMargin)
+        .padding(.bottom, UniSpace.s3)
+    }
+
+    private var deviceTopSafeAreaInset: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .safeAreaInsets.top ?? 0
     }
 
     private var header: some View {

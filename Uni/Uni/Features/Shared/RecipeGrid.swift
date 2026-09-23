@@ -119,17 +119,10 @@ private struct RecipeTile: View {
                     .foregroundStyle(UniColor.gray)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
+            .padding(.top, 7)
         }
         .opacity(recipe.status == .draft ? 0.62 : 1)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(UniColor.surfaceWarm)
-        .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
-        .overlay {
-            RoundedRectangle(cornerRadius: UniRadius.md)
-                .stroke(UniColor.hairline, lineWidth: 1)
-        }
         .contentShape(Rectangle())
     }
 
