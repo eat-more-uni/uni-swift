@@ -48,7 +48,7 @@ struct RecipeGrid: View {
                 tileLink(for: recipe)
             }
         }
-        .padding(.horizontal, UniSpace.s5)
+        .padding(.horizontal, UniSpace.s3)
     }
 
     @ViewBuilder

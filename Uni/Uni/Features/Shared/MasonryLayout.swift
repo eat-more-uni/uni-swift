@@ -5,7 +5,7 @@ import SwiftUI
 struct MasonryLayout: Layout {
     var columns = 2
     var horizontalSpacing: CGFloat = UniSpace.s3
-    var verticalSpacing: CGFloat = 18
+    var verticalSpacing: CGFloat = UniSpace.s3
 
     struct Cache {
         var width: CGFloat = 0
