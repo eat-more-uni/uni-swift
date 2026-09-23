@@ -5,6 +5,7 @@ struct LibraryView: View {
     @State private var showsNewFolder = false
     @State private var newFolderName = ""
     @State private var folderError: String?
+    @State private var viewMode: RecipeViewMode = .list
 
     let store: RecipeStore
     let onNewRecipe: () -> Void
@@ -13,6 +14,12 @@ struct LibraryView: View {
         NavigationStack(path: $path) {
             content
                 .navigationTitle("Kitchen")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        RecipeViewToggle(mode: $viewMode)
+                    }
+                }
                 .navigationDestination(for: FolderListRoute.self) { _ in
                     FolderListView(store: store)
                 }
@@ -54,20 +61,24 @@ struct LibraryView: View {
                         } actions: {
                             Button("New recipe", action: onNewRecipe)
                                 .buttonStyle(.borderedProminent)
-                        } else {
-                            Button("Show all recipes") { filter = .all }
-                                .buttonStyle(.borderedProminent)
                         }
                         .padding(.top, UniSpace.s10)
                     } else {
-                        ForEach(store.recipes) { recipe in
-                            recipeRow(recipe)
-
-                            if recipe.id != store.recipes.last?.id {
-                                Divider()
-                                    .overlay(UniColor.hairline)
-                                    .padding(.leading, 92)
-                            }
+                        switch viewMode {
+                        case .gallery:
+                            RecipeGrid(
+                                recipes: store.recipes,
+                                store: store,
+                                foldersForRecipe: folders(for:),
+                                allowsDragging: true
+                            )
+                        case .list:
+                            RecipeRows(
+                                recipes: store.recipes,
+                                store: store,
+                                foldersForRecipe: folders(for:),
+                                allowsDragging: true
+                            )
                         }
                     }
                 }
@@ -86,32 +97,6 @@ struct LibraryView: View {
                 systemImage: "exclamationmark.triangle",
                 description: error.localizedDescription
             )
-        }
-    }
-
-    private func recipeRow(_ recipe: Recipe) -> some View {
-        NavigationLink {
-            RecipeDetailView(store: store, recipe: recipe)
-        } label: {
-            RecipeRow(
-                recipe: recipe,
-                folders: folders(for: recipe),
-                coverRefreshID: store.coverRefreshID(for: recipe.id)
-            )
-            .padding(.horizontal, UniSpace.s4)
-            .padding(.vertical, UniSpace.s2)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .draggable(recipe.id.uuidString) {
-            RecipeRow(
-                recipe: recipe,
-                folders: [],
-                coverRefreshID: store.coverRefreshID(for: recipe.id)
-            )
-            .frame(width: 240, alignment: .leading)
-            .padding(UniSpace.s2)
-            .background(UniColor.surfaceWarm)
         }
     }
 
@@ -213,54 +198,3 @@ struct LibraryView: View {
 
 /// Pushes the full folder screen from Kitchen's strip.
 struct FolderListRoute: Hashable {}
-
-struct RecipeRow: View {
-    let recipe: Recipe
-    let folders: [Folder]
-    let coverRefreshID: UUID
-
-    var body: some View {
-        HStack(spacing: 12) {
-            RecipeCoverImage(path: recipe.coverPath, refreshID: coverRefreshID)
-                .frame(width: 64, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(recipe.displayTitle)
-                    .font(.headline)
-
-                Text(recipe.status == .draft ? "Draft" : "Published")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(statusColor.opacity(0.15), in: Capsule())
-                    .foregroundStyle(statusColor)
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 5) {
-                        if folders.isEmpty {
-                            folderChip("Unfiled")
-                        } else {
-                            ForEach(folders) { folder in
-                                folderChip(folder.name)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private var statusColor: Color {
-        recipe.status == .draft ? .orange : .green
-    }
-
-    private func folderChip(_ name: String) -> some View {
-        Label(name, systemImage: "folder")
-            .font(.caption2)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(.quaternary, in: Capsule())
-    }
-}

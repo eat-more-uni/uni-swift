@@ -266,6 +266,41 @@ private struct UniFloatingGlass<S: InsettableShape>: ViewModifier {
     }
 }
 
+/// The raised surface behind a selected item inside floating navigation chrome.
+struct UniSelectionBubble: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        if #available(iOS 26, *) {
+            Capsule()
+                .fill(.clear)
+                .glassEffect(.regular.tint(tint).interactive(), in: Capsule())
+                .uniShadow(colorScheme == .dark ? .none : .card)
+        } else {
+            Capsule()
+                .fill(tint)
+                .overlay {
+                    Capsule().strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                UniColor.white.opacity(colorScheme == .dark ? 0.3 : 1),
+                                UniColor.white.opacity(0.2)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+                }
+                .uniShadow(colorScheme == .dark ? .none : .card)
+        }
+    }
+
+    private var tint: Color {
+        UniColor.white.opacity(colorScheme == .dark ? 0.18 : 0.9)
+    }
+}
+
 extension Color {
     init(light: Color, dark: Color) {
         self.init(uiColor: UIColor { traits in
