@@ -82,6 +82,40 @@ final class RecipeEditorViewModel {
         needsInitialLoad = false
     }
 
+    /// Whether anything has changed since the recipe loaded, so leaving can
+    /// ask before throwing the work away.
+    var isDirty: Bool {
+        if pendingCoverData != nil { return true }
+
+        guard let loadedSnapshot else { return hasTypedContent }
+
+        return title != loadedSnapshot.title
+            || sourceURL.nilIfBlank != loadedSnapshot.sourceURL
+            || notes.nilIfBlank != loadedSnapshot.notes
+            || editedIngredients != loadedSnapshot.ingredients
+            || instructions.map(\.text) != loadedSnapshot.instructions
+    }
+
+    /// A recipe that was never saved counts as changed once it holds
+    /// anything, so an empty one can be abandoned without a prompt.
+    private var hasTypedContent: Bool {
+        title.nilIfBlank != nil
+            || sourceURL.nilIfBlank != nil
+            || notes.nilIfBlank != nil
+            || editedIngredients.contains { $0 != .init(text: "", quantity: nil, unit: nil) }
+            || instructions.contains { !$0.text.isEmpty }
+    }
+
+    private var editedIngredients: [RecipeSnapshot.IngredientSnapshot] {
+        ingredients.map {
+            RecipeSnapshot.IngredientSnapshot(
+                text: $0.text,
+                quantity: $0.quantity.nilIfBlank,
+                unit: $0.unit.nilIfBlank
+            )
+        }
+    }
+
     func load(using store: RecipeStore) async {
         guard needsInitialLoad, let recipeID else { return }
         needsInitialLoad = false
@@ -204,6 +238,7 @@ struct RecipeEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var editor: RecipeEditorViewModel
+    @State private var showsExitConfirmation = false
 
     let store: RecipeStore
     let showsImportSummary: Bool
@@ -274,6 +309,11 @@ struct RecipeEditorView: View {
         .environment(\.editMode, .constant(.active))
         .navigationTitle(editor.recipeID == nil ? "New Recipe" : "Edit Recipe")
         .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close") { close() }
+                    .accessibilityIdentifier("recipe-close")
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
                 Button("Save") {
                     submit(as: .draft)
@@ -294,6 +334,19 @@ struct RecipeEditorView: View {
                     .padding()
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
+        }
+        .navigationBarBackButtonHidden(true)
+        .interactiveDismissDisabled(editor.isDirty)
+        .confirmationDialog(
+            "Keep this draft?",
+            isPresented: $showsExitConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Save draft") { submit(as: .draft) }
+            Button("Discard changes", role: .destructive) { dismiss() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Saving keeps it as a draft, even when it is unfinished.")
         }
         .dockScrollTracking()
         .task { await editor.load(using: store) }
@@ -423,6 +476,16 @@ struct RecipeEditorView: View {
         }
     }
 
+    /// Leaving with unsaved work asks first. A save that hits a conflict
+    /// keeps the editor open, so typed text survives to the conflict sheet.
+    private func close() {
+        if editor.isDirty {
+            showsExitConfirmation = true
+        } else {
+            dismiss()
+        }
+    }
+
     private func submit(as status: RecipeStatus) {
         Task {
             guard await editor.confirmCurrentRecipe(using: store) else { return }
@@ -434,7 +497,7 @@ struct RecipeEditorView: View {
     }
 }
 
-private struct RecipeSnapshot: Equatable {
+struct RecipeSnapshot: Equatable {
     struct IngredientSnapshot: Equatable {
         let text: String
         let quantity: String?

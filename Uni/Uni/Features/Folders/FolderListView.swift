@@ -11,84 +11,84 @@ struct FolderListView: View {
     let store: RecipeStore
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if store.folders.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Folders", systemImage: "folder")
-                    } description: {
-                        Text("Create a folder to organize your recipes.")
-                    } actions: {
-                        Button("New Folder") { beginCreating() }
-                            .buttonStyle(.borderedProminent)
-                    }
-                } else {
-                    List(store.folders) { folder in
+        Group {
+            if store.folders.isEmpty {
+                ContentUnavailableView {
+                    Label("No Folders", systemImage: "folder")
+                } description: {
+                    Text("Create a folder to organize your recipes.")
+                } actions: {
+                    Button("New Folder") { beginCreating() }
+                        .buttonStyle(.borderedProminent)
+                }
+            } else {
+                List(store.folders) { folder in
+                    NavigationLink(value: folder) {
                         Label(folder.name, systemImage: "folder")
-                            .swipeActions {
-                                Button("Delete", role: .destructive) {
-                                    folderToDelete = folder
-                                }
-                                Button("Rename") { beginRenaming(folder) }
-                                    .tint(.blue)
-                            }
                     }
-                    .refreshable { await load() }
+                    .swipeActions {
+                        Button("Delete", role: .destructive) {
+                            folderToDelete = folder
+                        }
+                        Button("Rename") { beginRenaming(folder) }
+                            .tint(.blue)
+                    }
                 }
+                .refreshable { await load() }
             }
-            .navigationTitle("Folders")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("New Folder", systemImage: "plus") { beginCreating() }
-                }
+        }
+        .navigationTitle("Folders")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("New Folder", systemImage: "plus") { beginCreating() }
             }
-            .overlay {
-                if isWorking {
-                    ProgressView()
-                        .padding()
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-                }
+        }
+        .overlay {
+            if isWorking {
+                ProgressView()
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
-            .task { await load() }
-            .alert("New Folder", isPresented: $showsCreate) {
-                TextField("Folder name", text: $draftName)
-                Button("Cancel", role: .cancel) {}
-                Button("Create") {
+        }
+        .task { await load() }
+        .alert("New Folder", isPresented: $showsCreate) {
+            TextField("Folder name", text: $draftName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create") {
+                let name = draftName
+                Task { await create(name) }
+            }
+                .disabled(draftName.trimmed.isEmpty)
+        }
+        .alert("Rename Folder", isPresented: showsRename) {
+            TextField("Folder name", text: $draftName)
+            Button("Cancel", role: .cancel) {}
+            Button("Rename") {
+                if let folderToRename {
                     let name = draftName
-                    Task { await create(name) }
+                    Task { await rename(folderToRename, to: name) }
                 }
-                    .disabled(draftName.trimmed.isEmpty)
             }
-            .alert("Rename Folder", isPresented: showsRename) {
-                TextField("Folder name", text: $draftName)
-                Button("Cancel", role: .cancel) {}
-                Button("Rename") {
-                    if let folderToRename {
-                        let name = draftName
-                        Task { await rename(folderToRename, to: name) }
-                    }
+                .disabled(draftName.trimmed.isEmpty)
+        }
+        .confirmationDialog(
+            "Delete \(folderToDelete?.name ?? "folder")?",
+            isPresented: showsDelete,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Folder", role: .destructive) {
+                if let folderToDelete {
+                    Task { await delete(folderToDelete) }
                 }
-                    .disabled(draftName.trimmed.isEmpty)
             }
-            .confirmationDialog(
-                "Delete \(folderToDelete?.name ?? "folder")?",
-                isPresented: showsDelete,
-                titleVisibility: .visible
-            ) {
-                Button("Delete Folder", role: .destructive) {
-                    if let folderToDelete {
-                        Task { await delete(folderToDelete) }
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Recipes in this folder will be kept.")
-            }
-            .alert("Folder Error", isPresented: showsError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "The folder could not be changed.")
-            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Recipes in this folder will be kept.")
+        }
+        .alert("Folder Error", isPresented: showsError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "The folder could not be changed.")
         }
     }
 

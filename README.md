@@ -11,6 +11,11 @@ that span multiple tables go through the FastAPI service.
 - `Uni/`: Xcode project and Swift source
 - `operations/`: FastAPI service
 - `supabase/`: database migrations and tests
+- `docs/`: one doc per remaining stage, plus `01-STATUS.md` for what is built.
+  Start at `docs/00-README.md`
+- `docs/archive/`: the phase docs that built the app, including the
+  architecture rules in `01-CONTEXT.md` and the schema limits in
+  `19-LIMITATIONS.md`
 
 Copy `Uni/Secrets.xcconfig.example` to `Uni/Secrets.xcconfig`, add the project
 URL and publishable key, and assign it to the app target's build

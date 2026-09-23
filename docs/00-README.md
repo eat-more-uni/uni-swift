@@ -1,43 +1,114 @@
 # Uni build docs — how to use this set
 
-This is a recipe app built in 16 phases. Each phase is one document, one working session, one thing you can see with your own eyes at the end.
+The app is built. What is left is the five-tab design, in six stages. Each
+stage is one document, one working session, and several checkpoints you verify
+with your own eyes before the agent goes on.
+
+`archive/` holds the sixteen phase docs that built the app. Two of them are
+still binding and are not history:
+
+- `archive/01-CONTEXT.md` — the architecture, and the rule about where a write
+  lives.
+- `archive/19-LIMITATIONS.md` — what the schema deliberately does not do.
 
 ## The rule
 
-**Paste `01-CONTEXT.md` first in every new session. Then paste exactly one phase doc. Nothing else.**
+**Paste `archive/01-CONTEXT.md` first in every new session. Then `01-STATUS.md`.
+Then exactly one stage doc. Nothing else.**
 
-The context doc is short on purpose — it's the architecture and the rules, and it stays true for the whole build. The phase doc is the work. Giving an agent five phases at once is how you get a half-finished phase 3 buried under a broken phase 7.
+Giving an agent three stages at once is how you get a half-finished stage 1
+buried under a broken stage 4.
+
+## Stop at every checkpoint
+
+Each stage is cut into steps, and every step ends in a checkpoint. A checkpoint
+is a full stop. The agent states what it changed, you run the steps yourself,
+and you say pass or fail before anything else is written. An agent that reports
+three checkpoints at once has not tested them.
+
+Checkpoints are numbered by stage, so `CHECKPOINT 3.2` is the second in stage 3.
 
 ## Carrying state between sessions
 
-Each phase ends with the agent printing a **carry-forward block**: the values, commits, and decisions the next phase needs. Save it. Paste it after `01-CONTEXT.md` when you start the next phase.
-
-If you lose one, the next phase doc lists what it needs under **Prerequisites**, and you can reconstruct it from the dashboard.
+Each stage ends with a carry-forward block: the values, commits and decisions
+the next stage needs. Save it. Paste it after `01-STATUS.md` when you start the
+next stage.
 
 ## Order
 
-| Doc | Phase | You'll see |
+| Doc | Stage | You'll see |
 |---|---|---|
-| `02-phase-00-accounts.md` | Accounts and tooling | An empty project dashboard |
-| `03-phase-01-xcode.md` | Xcode project and client | Two rows in the simulator |
-| `04-phase-02-schema.md` | Schema, RLS, storage | Five tables, two-user isolation |
-| `05-phase-03-auth-magic-link.md` | Magic link sign-in | A full sign-in loop |
-| `06-phase-04-auth-google.md` | Google sign-in | Google authentication in the app |
-| `07-phase-05-fastapi.md` | FastAPI skeleton | `200` with your user ID |
-| `08-phase-06-recipe-writes.md` | Write endpoints | Six `curl` calls, correct versions |
-| `09-phase-07-library-list.md` | Models, store, list | Your recipe in the app |
-| `10-phase-08-editor.md` | Editor, publish, conflict | Typed text survives a conflict |
-| `11-phase-09-detail-delete.md` | Detail and delete | Cascade confirmed |
-| `12-phase-10-folders.md` | Folders | Delete a folder, keep recipes |
-| `13-phase-11-auth-apple.md` | Apple sign-in | Both providers on device |
-| `14-phase-12-covers.md` | Cover images | One object, not two |
-| `15-phase-13-import.md` | URL import | Blocked addresses, real import |
-| `16-phase-14-deletion-polish.md` | Account deletion, polish | Everything gone |
-| `17-phase-15-auth-linking.md` | Linking a second sign-in method | One user, two providers |
+| `02-stage-01-gallery-list.md` | Gallery and list | Covers two across, and rows that were designed |
+| `03-stage-02-folder-screen.md` | Inside a folder | Add several recipes in one pass, remove one |
+| `04-stage-03-tags.md` | Tags | Three tags that survive a force-quit |
+| `05-stage-04-search.md` | Search | An ingredient match, labelled as one |
+| `06-stage-05-step-photos.md` | Ingredient and step photos | Photos that travel with reordered steps |
+| `07-stage-06-profile.md` | Profile | An avatar in the dock, and an account that deletes |
 
-`18-TESTING.md`, `19-LIMITATIONS.md`, and `20-RENDER.md` are appendices. Read
-them; don't paste them as phases.
+`01-STATUS.md` is the standing picture: what is built, the two constraints, and
+the three features that stay behind a Coming soon screen. Read it, don't paste
+it as a stage.
 
-## If a checkpoint fails
+## Design assets
 
-Say so and stop. Don't move to the next doc. The checkpoints are ordered so a failure is cheap to fix now and expensive to fix later — a broken RLS policy found in phase 2 is a five-minute fix, and the same policy found in phase 12 means re-testing every screen.
+The design lives in a Claude design project. These docs do not depend on it.
+Everything a stage needs to be built correctly is written here, in words.
+
+The design project is still where the pictures are, and a stage doc says so
+where a screen's look matters. A stage may pull assets from it through the
+design MCP: the wordmark, icons, and the token values already transcribed into
+`Uni/Uni/Features/Shared/UniTheme.swift`. Run `/design-login` once per session
+before an agent reaches for it.
+
+Flows are different. Screens in a design tool drift from what shipped, and an
+agent reading a stale flow will build the wrong thing confidently. So flows get
+pulled once, into `flows/`, as plain reference files you can read and correct.
+
+### One-time setup: build the flow files
+
+Run this once, before stage 1. It needs `/design-login` first.
+
+> Read the Uni design project at
+> `claude.ai/design/p/17e3fd75-7909-446d-9a7b-e9ee4868df3e` through the design
+> MCP, using `Uni - all flows.dc.html` and
+> `Uni - handoff for coming soon features.dc.html`.
+>
+> Write one Markdown file per stage into `docs/flows/`, named for the stage:
+> `stage-01-gallery-list.md` through `stage-06-profile.md`.
+>
+> Each file covers only the screens that stage touches, and holds:
+>
+> 1. **Screens.** One heading per screen, with its purpose in a sentence.
+> 2. **On the screen.** Every element, top to bottom: what it is, what it
+>    shows, and which `UniTheme` token sets its colour, size or radius. Name
+>    the token, not a hex value.
+> 3. **What the cook can do.** Each action, what it changes, and where it
+>    leads.
+> 4. **States.** Empty, loading, error, and any selection or edit mode.
+> 5. **Copy.** Every string, exactly as it should ship. Sentence case, second
+>    person, no emoji.
+> 6. **Open questions.** Anything the design shows that the schema cannot back
+>    yet, or that contradicts `docs/archive/19-LIMITATIONS.md`.
+>
+> Describe what is on the screen, not how to build it in SwiftUI. Where the
+> design and the shipped app disagree, write down both and flag it under open
+> questions rather than picking one.
+>
+> Do not copy images. Reference an asset by the design project path where a
+> screen needs one.
+
+Read the files it produces before you trust them, and fix anything that reads
+as invented. They are reference material for every stage after this, so an
+error here is one you will pay for six times.
+
+### Then delete the handoff docs
+
+Once `flows/` is written and you have read it, delete
+`Uni - handoff for coming soon features.dc.html` and
+`Uni - implementation plan.dc.html` from the design project. Their contents now
+live in `01-STATUS.md` and in these stage docs. Leaving them in place gives you
+two plans that will disagree within a month, and the one in the design tool is
+the one nobody updates.
+
+Keep `Uni - all flows.dc.html`, `UniScreen.dc.html` and the `_ds/` design
+system. Those are the pictures and the tokens, which this repo does not hold.
