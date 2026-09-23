@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+worktree_root=$(git rev-parse --show-toplevel)
+exec open -a Xcode "$worktree_root/Uni/Uni.xcodeproj"
