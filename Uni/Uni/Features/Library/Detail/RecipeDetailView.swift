@@ -127,17 +127,16 @@ struct RecipeDetailView: View {
     }
 
     private func topFade(topInset: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            UniColor.canvas
-                .frame(height: topInset)
-
-            LinearGradient(
-                colors: [UniColor.canvas, UniColor.canvas.opacity(0)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 6)
-        }
+        LinearGradient(
+            colors: [
+                UniColor.canvas.opacity(0.72),
+                UniColor.canvas.opacity(0.36),
+                UniColor.canvas.opacity(0)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: detailTopMargin(for: topInset))
         .allowsHitTesting(false)
     }
 
