@@ -7,29 +7,23 @@ struct FolderDetailView: View {
     let folder: Folder
 
     var body: some View {
-        List {
+        ScrollView {
             if members.isEmpty {
                 ContentUnavailableView {
                     Label("Nothing filed here yet", systemImage: "folder")
                 } description: {
                     Text("Drag a recipe onto this folder in Kitchen to file it.")
                 }
-                .listRowSeparator(.hidden)
+                .padding(.top, UniSpace.s10)
             } else {
-                ForEach(members) { recipe in
-                    NavigationLink {
-                        RecipeDetailView(store: store, recipe: recipe)
-                    } label: {
-                        RecipeRow(
-                            recipe: recipe,
-                            folders: [],
-                            coverRefreshID: store.coverRefreshID(for: recipe.id)
-                        )
-                    }
-                }
+                RecipeRows(
+                    recipes: members,
+                    store: store,
+                    foldersForRecipe: { _ in [folder] },
+                    allowsDragging: false
+                )
             }
         }
-        .listStyle(.plain)
         .refreshable { await store.load() }
         .dockScrollTracking()
         .navigationTitle(folder.name)
