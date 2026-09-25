@@ -9,18 +9,19 @@ struct MainTabView: View {
     @State private var dockScroll = DockScrollState()
 
     /// Height the dock occupies, so lists can scroll clear of it.
-    private let dockInset: CGFloat = 60
+    private let dockInset: CGFloat = 54
 
     var body: some View {
         ZStack(alignment: .bottom) {
             tabs
+                .background(UniColor.canvas.ignoresSafeArea())
                 .contentMargins(.bottom, dockInset, for: .scrollContent)
                 .environment(dockScroll)
 
             UniDock(
                 selection: $selectedItem,
                 compactness: dockScroll.compactness
-            ) { showsNewSheet = true }
+            )
         }
         .tint(UniColor.terracotta)
         .onChange(of: selectedItem) {
@@ -110,6 +111,7 @@ private struct NewSheet: View {
                 }
             }
             .navigationTitle("New")
+            .uniCanvasBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -183,6 +185,7 @@ private struct ProfileView: View {
             }
             .dockScrollTracking()
             .navigationTitle("Profile")
+            .uniCanvasBackground()
             .overlay {
                 if isDeleting {
                     ProgressView("Deleting account")

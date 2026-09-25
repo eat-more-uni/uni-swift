@@ -13,7 +13,7 @@ struct AuthView: View {
 
     var body: some View {
         ZStack {
-            Color(.systemGroupedBackground)
+            UniColor.canvas
                 .ignoresSafeArea()
 
             VStack(spacing: 24) {

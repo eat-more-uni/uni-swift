@@ -38,6 +38,7 @@ struct FolderListView: View {
             }
         }
         .navigationTitle("Folders")
+        .uniCanvasBackground()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("New Folder", systemImage: "plus") { beginCreating() }

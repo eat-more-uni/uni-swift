@@ -91,6 +91,7 @@ struct RecipeDetailView: View {
             Button("Cancel", role: .cancel) {}
         }
         .dockScrollTracking()
+        .uniCanvasBackground()
         .sheet(isPresented: $showsFolders) {
             FolderAssignmentView(
                 store: store,

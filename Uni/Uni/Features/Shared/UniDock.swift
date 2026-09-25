@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The navigation dock: a floating bar of icon-only destinations spanning the
-/// bottom of the screen, with the create button beside it as its own circle.
+/// bottom of the screen.
 ///
 /// Tap an icon to go there, or drag across the bar to scrub between
 /// destinations the way the system tab bar does.
@@ -9,54 +9,19 @@ struct UniDock: View {
     @Binding var selection: UniDockItem
     /// 0 is full size; 1 is fully shrunk while the cook scrolls down.
     var compactness: CGFloat = 0
-    let onCreate: () -> Void
 
-    private let iconSize: CGFloat = 19
-    private let barHeight: CGFloat = 48
     /// The smallest the dock gets, as a fraction of full size.
     private let minimumScale: CGFloat = 0.9
 
     var body: some View {
-        glassGroup {
-            HStack(spacing: UniSpace.s2) {
-                tabBar
-                createButton
-            }
-        }
-        .padding(.horizontal, UniSpace.s4)
-        .scaleEffect(1 - (1 - minimumScale) * compactness, anchor: .bottom)
-    }
-
-    /// Lets neighbouring glass shapes blend and morph as one surface on iOS 26.
-    @ViewBuilder
-    private func glassGroup(@ViewBuilder content: () -> some View) -> some View {
-        if #available(iOS 26, *) {
-            GlassEffectContainer(spacing: UniSpace.s2) { content() }
-        } else {
-            content()
-        }
-    }
-
-    private var tabBar: some View {
         UniFloatingPicker(
             selection: $selection,
             items: UniDockItem.allCases,
             systemImage: { $0.systemImage },
             title: { $0.title }
         )
-    }
-
-    private var createButton: some View {
-        Button(action: onCreate) {
-            Image(systemName: "plus")
-                .font(.system(size: iconSize + 1, weight: .medium))
-                .foregroundStyle(UniColor.terracotta)
-                .frame(width: barHeight, height: barHeight)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.uniPressable)
-        .uniFloatingGlass(in: Circle())
-        .accessibilityLabel("New")
+        .padding(.horizontal, UniSpace.s4)
+        .scaleEffect(1 - (1 - minimumScale) * compactness, anchor: .bottom)
     }
 }
 

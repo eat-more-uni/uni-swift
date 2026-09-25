@@ -57,6 +57,7 @@ struct FolderAssignmentView: View {
             }
             .navigationTitle("Folders")
             .navigationBarTitleDisplayMode(.inline)
+            .uniCanvasBackground()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

@@ -27,6 +27,7 @@ struct FolderDetailView: View {
         .refreshable { await store.load() }
         .dockScrollTracking()
         .navigationTitle(folder.name)
+        .uniCanvasBackground()
     }
 
     private var members: [Recipe] {

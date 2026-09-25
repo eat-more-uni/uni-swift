@@ -13,14 +13,14 @@ enum UniFloatingPickerAppearance {
 
     fileprivate var itemHeight: CGFloat {
         switch self {
-        case .dock: 40
-        case .compact: 24
+        case .dock: 34
+        case .compact: 26
         }
     }
 
     fileprivate var iconSize: CGFloat {
         switch self {
-        case .dock: 19
+        case .dock: 17
         case .compact: 13
         }
     }
@@ -28,7 +28,7 @@ enum UniFloatingPickerAppearance {
     fileprivate var inset: CGFloat {
         switch self {
         case .dock: UniSpace.s1
-        case .compact: UniSpace.s1
+        case .compact: 2
         }
     }
 
@@ -39,16 +39,14 @@ enum UniFloatingPickerAppearance {
         }
     }
 
-    fileprivate var glassProminence: UniGlassProminence {
-        switch self {
-        case .dock: .standard
-        case .compact: .subtle
-        }
-    }
+    /// The dock floats on glass and can be scrubbed; compact pickers sit
+    /// flat on the page and switch on tap.
+    fileprivate var floats: Bool { self == .dock }
 }
 
 /// Icon-only selection chrome shared by the navigation dock and compact
-/// in-screen view pickers. Tap or scrub to move the selection bubble.
+/// in-screen view pickers. A translucent pill and a filled icon mark the
+/// selection.
 struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
     @Binding private var selection: Item
     @State private var width: CGFloat = 0
@@ -82,9 +80,7 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
         .padding(appearance.inset)
         .background(alignment: .leading) { bubble }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .contentShape(Capsule())
-        .gesture(scrubGesture)
-        .uniFloatingGlass(in: Capsule(), prominence: appearance.glassProminence)
+        .modifier(FloatingChrome(isEnabled: appearance.floats, scrub: scrubGesture))
         .sensoryFeedback(.selection, trigger: target)
     }
 
@@ -100,7 +96,7 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
     }
 
     private var bubble: some View {
-        UniSelectionBubble(prominence: appearance.glassProminence)
+        UniSelectionBubble()
             .frame(width: itemWidth, height: appearance.itemHeight)
             .scaleEffect(scrubX == nil ? 1 : appearance.scrubScale)
             .offset(x: bubbleX)
@@ -133,13 +129,30 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
             }
     }
 
+    @ViewBuilder
     private func pickerItem(_ item: Item) -> some View {
-        Image(systemName: systemImage(item))
+        let icon = Image(systemName: systemImage(item))
             .font(.system(size: appearance.iconSize, weight: .regular))
+            .symbolVariant(item == target ? .fill : .none)
             .foregroundStyle(item == target ? UniColor.terracottaBright : UniColor.dockIcon)
             .frame(width: appearance.itemWidth)
             .frame(maxWidth: appearance.itemWidth == nil ? .infinity : nil)
             .frame(height: appearance.itemHeight)
+
+        if appearance.floats {
+            accessible(icon, item: item)
+        } else {
+            accessible(
+                icon.contentShape(Capsule()).onTapGesture {
+                    withAnimation(UniMotion.liquid) { selection = item }
+                },
+                item: item
+            )
+        }
+    }
+
+    private func accessible(_ view: some View, item: Item) -> some View {
+        view
             .accessibilityElement()
             .accessibilityLabel(title(item))
             .accessibilityAddTraits(
@@ -148,5 +161,22 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
             .accessibilityAction {
                 withAnimation(UniMotion.liquid) { selection = item }
             }
+    }
+}
+
+/// Glass and scrubbing for the floating dock; nothing for flat pickers.
+private struct FloatingChrome<Scrub: Gesture>: ViewModifier {
+    let isEnabled: Bool
+    let scrub: Scrub
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content
+                .contentShape(Capsule())
+                .gesture(scrub)
+                .uniFloatingGlass(in: Capsule())
+        } else {
+            content
+        }
     }
 }
