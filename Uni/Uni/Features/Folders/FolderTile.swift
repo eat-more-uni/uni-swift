@@ -4,7 +4,7 @@ import SwiftUI
 /// from the view so both are testable without a store.
 enum FolderPreview {
     /// Covers of the folder's members, newest first, for the tile's mosaic.
-    static let mosaicCount = 4
+    static let mosaicCount = 3
 
     static func coverPaths(
         of folder: Folder,
@@ -39,39 +39,60 @@ enum FolderPreview {
     }
 }
 
-/// A folder in Kitchen's top strip: a mosaic of member covers with the
-/// recipe count over it, the name beneath, and a drop target for filing a recipe by dragging it here.
+/// Folder covers are golden rectangles. Kitchen's strip stands them upright;
+/// the all folders grid lays them on their side.
+enum FolderTileShape {
+    case portrait
+    case landscape
+
+    static let goldenRatio: CGFloat = (1 + 5.squareRoot()) / 2
+    static let portraitWidth: CGFloat = 86
+
+    /// Width over height.
+    var aspectRatio: CGFloat {
+        switch self {
+        case .portrait: 1 / Self.goldenRatio
+        case .landscape: Self.goldenRatio
+        }
+    }
+}
+
+/// A folder's cover, its name beneath, and a drop target for filing a
+/// recipe by dragging it here. The recipe count sits in the corner.
 struct FolderTile: View {
     let folder: Folder
     let recipes: [Recipe]
+    var shape: FolderTileShape = .portrait
     let coverRefreshID: (UUID) -> UUID
     let onDrop: ([Recipe]) -> Void
 
     @State private var isTargeted = false
 
-    private let side: CGFloat = 108
-
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s2) {
-            mosaic
-                .frame(width: side, height: side)
-                .overlay { countBadge }
-                .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
-                .overlay {
-                    RoundedRectangle(cornerRadius: UniRadius.md)
-                        .strokeBorder(
-                            isTargeted ? UniColor.terracotta : UniColor.hairline,
-                            lineWidth: isTargeted ? 2 : 1
-                        )
-                }
-                .scaleEffect(isTargeted ? 1.04 : 1)
-                .animation(UniMotion.standard, value: isTargeted)
+            FolderCoverMosaic(
+                shape: shape,
+                paths: FolderPreview.coverPaths(of: folder, in: recipes),
+                refreshID: refreshID(for:)
+            )
+            .overlay { countBadge }
+            .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
+            .overlay {
+                RoundedRectangle(cornerRadius: UniRadius.md)
+                    .strokeBorder(
+                        isTargeted ? UniColor.terracotta : UniColor.hairline,
+                        lineWidth: isTargeted ? 2 : 1
+                    )
+            }
+            .scaleEffect(isTargeted ? 1.04 : 1)
+            .animation(UniMotion.standard, value: isTargeted)
 
             Text(folder.name)
                 .uniText(UniFont.label)
                 .lineLimit(1)
         }
-        .frame(width: side, alignment: .leading)
+        .frame(width: shape == .portrait ? FolderTileShape.portraitWidth : nil, alignment: .leading)
+        .frame(maxWidth: shape == .landscape ? .infinity : nil, alignment: .leading)
         .dropDestination(for: String.self) { ids, _ in
             let filing = FolderPreview.recipesToFile(
                 ids: ids,
@@ -105,31 +126,6 @@ struct FolderTile: View {
             .accessibilityHidden(true)
     }
 
-    private var mosaic: some View {
-        let paths = FolderPreview.coverPaths(of: folder, in: recipes)
-
-        return Grid(horizontalSpacing: 1, verticalSpacing: 1) {
-            GridRow {
-                cell(paths, 0)
-                cell(paths, 1)
-            }
-            GridRow {
-                cell(paths, 2)
-                cell(paths, 3)
-            }
-        }
-        .background(UniColor.surfaceWarm)
-    }
-
-    @ViewBuilder
-    private func cell(_ paths: [String], _ index: Int) -> some View {
-        if index < paths.count {
-            RecipeCoverImage(path: paths[index], refreshID: refreshID(for: paths[index]))
-        } else {
-            UniColor.surfaceWarm2
-        }
-    }
-
     private func refreshID(for path: String) -> UUID {
         guard let recipe = recipes.first(where: { $0.coverPath == path }) else {
             return UUID()
@@ -138,18 +134,67 @@ struct FolderTile: View {
     }
 }
 
-/// The tile at the end of the strip that makes a new folder.
+/// Three covers in a golden rectangle. The first takes the golden share of
+/// the long side; the other two split what is left. Hairline gaps in the
+/// canvas colour separate them.
+private struct FolderCoverMosaic: View {
+    let shape: FolderTileShape
+    let paths: [String]
+    let refreshID: (String) -> UUID
+
+    private let gap: CGFloat = 1
+
+    var body: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            switch shape {
+            case .portrait:
+                let leadHeight = (size.height - gap) / FolderTileShape.goldenRatio
+                VStack(spacing: gap) {
+                    cell(0).frame(height: leadHeight)
+                    HStack(spacing: gap) {
+                        cell(1)
+                        cell(2)
+                    }
+                }
+            case .landscape:
+                let leadWidth = (size.width - gap) / FolderTileShape.goldenRatio
+                HStack(spacing: gap) {
+                    cell(0).frame(width: leadWidth)
+                    VStack(spacing: gap) {
+                        cell(1)
+                        cell(2)
+                    }
+                }
+            }
+        }
+        .background(UniColor.canvas)
+        .aspectRatio(shape.aspectRatio, contentMode: .fit)
+    }
+
+    /// The cover is an overlay on a flexible fill so a filled image can never
+    /// push past its cell into the gaps.
+    private func cell(_ index: Int) -> some View {
+        UniColor.surfaceWarm2
+            .overlay {
+                if index < paths.count {
+                    RecipeCoverImage(path: paths[index], refreshID: refreshID(paths[index]))
+                }
+            }
+            .clipped()
+    }
+}
+
+/// The tile at the end of Kitchen's strip that makes a new folder.
 struct NewFolderTile: View {
     let action: () -> Void
-
-    private let side: CGFloat = 108
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: UniSpace.s2) {
                 RoundedRectangle(cornerRadius: UniRadius.md)
                     .fill(UniColor.surfaceWarm)
-                    .frame(width: side, height: side)
+                    .aspectRatio(FolderTileShape.portrait.aspectRatio, contentMode: .fit)
                     .overlay {
                         Image(systemName: "plus")
                             .font(.system(size: 22, weight: .medium))
@@ -164,7 +209,7 @@ struct NewFolderTile: View {
                     .uniText(UniFont.label)
                     .lineLimit(1)
             }
-            .frame(width: side, alignment: .leading)
+            .frame(width: FolderTileShape.portraitWidth, alignment: .leading)
         }
         .buttonStyle(.uniPressable)
     }

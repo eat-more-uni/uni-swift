@@ -1030,14 +1030,14 @@ struct FolderPreviewTests {
         #expect(FolderPreview.coverPaths(of: folder, in: recipes) == ["inside.jpg"])
     }
 
-    @Test func tile_shows_at_most_four_covers() {
+    @Test func tile_shows_at_most_three_covers() {
         let folder = sampleFolder()
         let recipes = (0..<6).map { index in
             var recipe = sampleRecipe(id: UUID(), coverPath: "\(index).jpg", folderIDs: [folder.id])
             recipe.status = .published
             return recipe
         }
-        #expect(FolderPreview.coverPaths(of: folder, in: recipes).count == 4)
+        #expect(FolderPreview.coverPaths(of: folder, in: recipes).count == 3)
     }
 
     @Test func members_without_a_cover_are_skipped() {

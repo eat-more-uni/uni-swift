@@ -8,12 +8,10 @@ struct LibraryView: View {
     @State private var viewMode: RecipeViewMode = .list
     @State private var selectedFolderID: Folder.ID?
     @State private var showsTopBar = true
-    @State private var newRecipeTaps = 0
 
     let store: RecipeStore
     let onNewRecipe: () -> Void
 
-    private let topBarHeight: CGFloat = 52
     private let tagBarHeight: CGFloat = 40
     private let logoGlyphHeight: CGFloat = 24
     /// How far the cook scrolls before the top bar tucks away.
@@ -57,9 +55,14 @@ struct LibraryView: View {
             ZStack(alignment: .top) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        Color.clear.frame(height: topBarHeight + tagBarHeight)
+                        Color.clear.frame(height: UniTopBarMetrics.height + tagBarHeight)
 
                         folderStrip
+
+                        sectionHeading("Recipes")
+                            .padding(.horizontal, UniSpace.s4)
+                            .padding(.top, UniSpace.s4)
+                            .padding(.bottom, UniSpace.s3)
 
                         if visibleRecipes.isEmpty && activeFolderID != nil {
                             ContentUnavailableView(
@@ -139,30 +142,12 @@ struct LibraryView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: UniSpace.s3) {
+        UniTopBar {
             logo
-
-            Spacer(minLength: UniSpace.s2)
-
+        } trailing: {
             RecipeViewToggle(mode: $viewMode)
-
-            Button {
-                newRecipeTaps += 1
-                onNewRecipe()
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 26, weight: .regular))
-                    .foregroundStyle(UniColor.terracotta)
-                    .symbolEffect(.bounce, value: newRecipeTaps)
-                    .frame(width: logoGlyphHeight + 8, height: logoGlyphHeight + 8)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.uniPressable)
-            .sensoryFeedback(.impact(weight: .light), trigger: newRecipeTaps)
-            .accessibilityLabel("New recipe")
+            UniIconButton("New recipe", systemImage: "plus", action: onNewRecipe)
         }
-        .frame(height: topBarHeight)
-        .padding(.horizontal, UniSpace.s4)
     }
 
     /// The logo artwork sits inside wide margins; trim the layout box to
@@ -245,18 +230,25 @@ struct LibraryView: View {
         return published.filter { $0.folderIDs.contains(activeFolderID) }
     }
 
+    private func sectionHeading(_ title: String) -> some View {
+        Text(title)
+            .uniText(UniFont.section)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     /// Folders across the top of Kitchen. Each tile files a recipe dropped
     /// onto it; the strip ends with a tile that makes a new folder.
     private var folderStrip: some View {
         VStack(alignment: .leading, spacing: UniSpace.s3) {
-            HStack {
-                Text("Folders")
-                    .uniText(UniFont.overline)
+            HStack(alignment: .firstTextBaseline) {
+                sectionHeading("Folders")
                 Spacer()
                 NavigationLink(value: FolderListRoute()) {
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 15, weight: .medium))
-                        .frame(width: 32, height: 24, alignment: .trailing)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(UniColor.gray)
+                        .padding(.leading, UniSpace.s5)
+                        .padding(.vertical, UniSpace.s2)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("All folders")
@@ -264,7 +256,7 @@ struct LibraryView: View {
             .padding(.horizontal, UniSpace.s4)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: UniSpace.s3) {
+                HStack(alignment: .top, spacing: UniSpace.s4) {
                     ForEach(store.folders) { folder in
                         // Opened by tap rather than a NavigationLink: a
                         // button around the tile would swallow the drop.

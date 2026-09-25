@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct FolderListView: View {
-    @AppStorage("folderListViewMode") private var storedViewMode = "gallery"
     @State private var showsCreate = false
     @State private var folderToRename: Folder?
     @State private var folderToDelete: Folder?
@@ -13,23 +12,20 @@ struct FolderListView: View {
     let store: RecipeStore
 
     var body: some View {
-        Group {
-            if store.folders.isEmpty {
-                ProgressView("Loading folders")
-            } else if viewMode == .gallery {
-                gallery
-            } else {
-                list
+        VStack(spacing: 0) {
+            topBar
+
+            Group {
+                if store.folders.isEmpty {
+                    ProgressView("Loading folders")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    gallery
+                }
             }
         }
-        .navigationTitle("Folders")
         .uniCanvasBackground()
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                RecipeViewToggle(mode: viewModeBinding)
-                Button("New Folder", systemImage: "plus") { beginCreating() }
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .overlay {
             if isWorking {
                 ProgressView()
@@ -76,17 +72,29 @@ struct FolderListView: View {
         }
     }
 
+    private var topBar: some View {
+        UniTopBar {
+            HStack(spacing: UniSpace.s1) {
+                UniBackButton()
+                    .padding(.leading, -UniSpace.s2)
+                Text("Folders")
+                    .uniText(UniFont.title1)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        } trailing: {
+            UniIconButton("New Folder", systemImage: "plus") { beginCreating() }
+        }
+    }
+
     private var gallery: some View {
         ScrollView {
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 140), spacing: UniSpace.s4)],
-                spacing: UniSpace.s5
-            ) {
+            MasonryLayout(horizontalSpacing: UniSpace.s6, verticalSpacing: UniSpace.s5) {
                 ForEach(store.folders) { folder in
                     NavigationLink(value: folder) {
                         FolderTile(
                             folder: folder,
                             recipes: store.recipes,
+                            shape: .landscape,
                             coverRefreshID: store.coverRefreshID(for:)
                         ) { recipes in
                             file(recipes, into: folder)
@@ -96,37 +104,8 @@ struct FolderListView: View {
                     .contextMenu { actions(for: folder) }
                 }
             }
-            .padding(UniSpace.s4)
-        }
-        .refreshable { await load() }
-    }
-
-    private var list: some View {
-        List(store.folders) { folder in
-            NavigationLink(value: folder) {
-                Label {
-                    VStack(alignment: .leading) {
-                        Text(folder.name)
-                        Text(folderSummary(folder))
-                            .uniText(UniFont.meta)
-                    }
-                } icon: {
-                    Image(systemName: folder.permanentKind == .saved ? "bookmark" : "folder")
-                }
-            }
-            .swipeActions(edge: .leading) {
-                Button("Add") { selectionSheet = .init(folder: folder, mode: .add) }
-                    .tint(UniColor.teal)
-                Button("Edit") { selectionSheet = .init(folder: folder, mode: .edit) }
-                    .tint(UniColor.terracotta)
-            }
-            .swipeActions(edge: .trailing) {
-                if !folder.isPermanent {
-                    Button("Delete", role: .destructive) { folderToDelete = folder }
-                    Button("Rename") { beginRenaming(folder) }
-                        .tint(.blue)
-                }
-            }
+            .padding(.horizontal, UniSpace.s8)
+            .padding(.vertical, UniSpace.s4)
         }
         .refreshable { await load() }
     }
@@ -149,17 +128,6 @@ struct FolderListView: View {
         }
     }
 
-    private var viewMode: RecipeViewMode {
-        storedViewMode == "list" ? .list : .gallery
-    }
-
-    private var viewModeBinding: Binding<RecipeViewMode> {
-        Binding(
-            get: { viewMode },
-            set: { storedViewMode = $0 == .gallery ? "gallery" : "list" }
-        )
-    }
-
     private var showsRename: Binding<Bool> {
         Binding(
             get: { folderToRename != nil },
@@ -179,11 +147,6 @@ struct FolderListView: View {
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )
-    }
-
-    private func folderSummary(_ folder: Folder) -> String {
-        let count = FolderPreview.memberCount(of: folder, in: store.recipes)
-        return count == 1 ? "1 recipe" : "\(count) recipes"
     }
 
     private func beginCreating() {

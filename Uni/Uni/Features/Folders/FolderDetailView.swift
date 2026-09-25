@@ -23,38 +23,39 @@ struct FolderDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: UniSpace.s4) {
-                header
+        VStack(spacing: 0) {
+            header
 
-                if members.isEmpty {
-                    ContentUnavailableView {
-                        Label("Empty folder", systemImage: "folder")
-                    } description: {
-                        Text(emptyMessage)
+            ScrollView {
+                VStack(alignment: .leading, spacing: UniSpace.s4) {
+                    if members.isEmpty {
+                        ContentUnavailableView {
+                            Label("Empty folder", systemImage: "folder")
+                        } description: {
+                            Text(emptyMessage)
+                        }
+                        .padding(.top, UniSpace.s10)
+                    } else if viewMode == .gallery {
+                        RecipeGrid(
+                            recipes: members,
+                            store: store,
+                            foldersForRecipe: { _ in [currentFolder] },
+                            allowsDragging: false
+                        )
+                    } else {
+                        RecipeRows(
+                            recipes: members,
+                            store: store,
+                            foldersForRecipe: { _ in [currentFolder] },
+                            allowsDragging: false
+                        )
                     }
-                    .padding(.top, UniSpace.s10)
-                } else if viewMode == .gallery {
-                    RecipeGrid(
-                        recipes: members,
-                        store: store,
-                        foldersForRecipe: { _ in [currentFolder] },
-                        allowsDragging: false
-                    )
-                } else {
-                    RecipeRows(
-                        recipes: members,
-                        store: store,
-                        foldersForRecipe: { _ in [currentFolder] },
-                        allowsDragging: false
-                    )
                 }
             }
+            .refreshable { await store.load() }
+            .dockScrollTracking()
         }
-        .refreshable { await store.load() }
-        .dockScrollTracking()
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .uniCanvasBackground()
         .overlay {
             if isWorking {
@@ -90,22 +91,25 @@ struct FolderDetailView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: UniSpace.s3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(currentFolder.name)
-                    .uniText(UniFont.title1)
-                    .lineLimit(1)
-                Text(memberSummary)
-                    .uniText(UniFont.meta)
+        UniTopBar {
+            HStack(spacing: UniSpace.s1) {
+                UniBackButton()
+                    .padding(.leading, -UniSpace.s2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(currentFolder.name)
+                        .uniText(UniFont.title1)
+                        .lineLimit(1)
+                    Text(memberSummary)
+                        .uniText(UniFont.meta)
+                }
+                .contentShape(Rectangle())
+                .onLongPressGesture { beginRenaming() }
+                .accessibilityAddTraits(.isHeader)
             }
-            .contentShape(Rectangle())
-            .onLongPressGesture { beginRenaming() }
-
-            Spacer()
-
+        } trailing: {
             RecipeViewToggle(mode: viewModeBinding)
 
-            Menu {
+            UniIconMenu("Folder actions", systemImage: "ellipsis") {
                 Button { selectionMode = .edit } label: {
                     Label("Edit", systemImage: "checkmark.circle")
                 }
@@ -121,15 +125,8 @@ struct FolderDetailView: View {
                         Label("Delete", systemImage: "trash")
                     }
                 }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
             }
-            .accessibilityLabel("Folder actions")
         }
-        .padding(.horizontal, UniSpace.s4)
-        .padding(.top, UniSpace.s2)
     }
 
     private var currentFolder: Folder {
