@@ -110,15 +110,11 @@ struct RecipeDetailView: View {
         return RecipeCoverImage(
             path: recipe.coverPath,
             refreshID: store.coverRefreshID(for: recipe.id),
-            contentMode: .fill,
+            contentMode: .fit,
             placeholderTitle: recipe.displayTitle
         )
-        .frame(maxHeight: .infinity)
         .containerRelativeFrame(.horizontal) { length, _ in
             GalleryLayoutMetrics.contentWidth(for: length)
-        }
-        .containerRelativeFrame(.vertical) { length, _ in
-            max(0, length - topMargin - UniSpace.s3)
         }
         .overlay(alignment: .top) {
             LinearGradient(
