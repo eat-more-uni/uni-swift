@@ -23,6 +23,7 @@ struct FolderListView: View {
             }
         }
         .navigationTitle("Folders")
+        .uniCanvasBackground()
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 RecipeViewToggle(mode: viewModeBinding)

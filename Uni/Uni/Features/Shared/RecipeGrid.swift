@@ -9,7 +9,7 @@ enum RecipeViewMode: CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .gallery: "square.grid.2x2"
-        case .list: "list.bullet"
+        case .list: "rectangle.grid.1x2"
         }
     }
 

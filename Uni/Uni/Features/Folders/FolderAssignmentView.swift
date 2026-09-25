@@ -54,6 +54,7 @@ struct FolderAssignmentView: View {
             }
             .navigationTitle("Add to folder")
             .navigationBarTitleDisplayMode(.inline)
+            .uniCanvasBackground()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

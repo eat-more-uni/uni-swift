@@ -307,6 +307,7 @@ struct RecipeEditorView: View {
             instructionsSection
         }
         .environment(\.editMode, .constant(.active))
+        .uniCanvasBackground()
         .navigationTitle(editor.recipeID == nil ? "New Recipe" : "Edit Recipe")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {

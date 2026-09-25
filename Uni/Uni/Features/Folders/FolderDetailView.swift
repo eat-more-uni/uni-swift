@@ -55,6 +55,7 @@ struct FolderDetailView: View {
         .dockScrollTracking()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .uniCanvasBackground()
         .overlay {
             if isWorking {
                 ProgressView()

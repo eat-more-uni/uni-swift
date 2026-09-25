@@ -10,17 +10,18 @@ enum UniColor {
     // are this app's reading of it: the same warm hues, inverted in
     // lightness, so ink stays warm rather than turning blue-grey.
     static let white = Color(hex: 0xFFFFFF)
-    /// The page behind everything.
-    static let canvas = Color(light: Color(hex: 0xFFFFFF), dark: Color(hex: 0x121110))
-    static let surfaceWarm = Color(light: Color(hex: 0xFAF9F6), dark: Color(hex: 0x1C1A17))
-    static let surfaceWarm2 = Color(light: Color(hex: 0xF4F2EC), dark: Color(hex: 0x262320))
+    /// The page behind everything: warm off-white in light, near-black in
+    /// dark, so glass chrome has something to refract against.
+    static let canvas = Color(light: Color(hex: 0xEFECE5), dark: Color(hex: 0x121212))
+    static let surfaceWarm = Color(light: Color(hex: 0xF7F5F0), dark: Color(hex: 0x1D1C1A))
+    static let surfaceWarm2 = Color(light: Color(hex: 0xE5E2DA), dark: Color(hex: 0x282624))
 
     static let ink1 = Color(light: Color(hex: 0x1C1A17), dark: Color(hex: 0xF7F5F1))
     static let ink2 = Color(light: Color(hex: 0x3D3A35), dark: Color(hex: 0xE2DED7))
     static let ink3 = Color(light: Color(hex: 0x6B6A63), dark: Color(hex: 0xB3AFA6))
     static let gray = Color(light: Color(hex: 0x888780), dark: Color(hex: 0x918D85))
-    static let hairline = Color(light: Color(hex: 0xECEBE6), dark: Color(hex: 0x2E2B27))
-    static let hairlineStrong = Color(light: Color(hex: 0xDEDCD5), dark: Color(hex: 0x3A3733))
+    static let hairline = Color(light: Color(hex: 0xDEDAD2), dark: Color(hex: 0x2C2B29))
+    static let hairlineStrong = Color(light: Color(hex: 0xCFCBC2), dark: Color(hex: 0x3D3B38))
 
     static let terracotta = Color(hex: 0xD96B3C)
     static let terracottaBright = Color(hex: 0xF4742A)
@@ -56,6 +57,9 @@ enum UniColor {
         light: surfaceWarm2.opacity(0.7),
         dark: Color.black.opacity(0.35)
     )
+    /// Marks the selected item: the dock and view-toggle bubble, and the
+    /// selected tag.
+    static let selectionHighlight = Color(light: Color(hex: 0xDAD8D3), dark: Color(hex: 0x4A4A4A))
     /// Unselected dock icons.
     static let dockIcon = Color(light: ink3, dark: Color.white.opacity(0.72))
 }
@@ -120,6 +124,8 @@ enum UniMotion {
     static let exit = Animation.timingCurve(0.4, 0, 1, 1, duration: tap)
     /// Resets the dock's size when the cook changes destination.
     static let glide = Animation.smooth(duration: page)
+    /// Kitchen's top bar sliding and fading away or back on scroll.
+    static let reveal = Animation.smooth(duration: 0.45)
     /// Carries the dock's glass bubble between destinations with a slight
     /// liquid settle — the one place outside the pop that may overshoot.
     static let liquid = Animation.spring(duration: page, bounce: 0.18)
@@ -240,34 +246,19 @@ extension View {
 
     /// Floating chrome: system Liquid Glass on iOS 26, which reacts to touch;
     /// the frosted fallback with a float shadow before that.
-    func uniFloatingGlass<S: InsettableShape>(
-        in shape: S,
-        prominence: UniGlassProminence = .standard
-    ) -> some View {
-        modifier(UniFloatingGlass(shape: shape, prominence: prominence))
+    func uniFloatingGlass<S: InsettableShape>(in shape: S) -> some View {
+        modifier(UniFloatingGlass(shape: shape))
     }
 }
 
-enum UniGlassProminence: Equatable {
-    case standard
-    case subtle
-}
-
-/// One glass style for every piece of floating chrome, so the dock and the
-/// create button always match.
+/// One glass style for every piece of floating chrome.
 private struct UniFloatingGlass<S: InsettableShape>: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     let shape: S
-    let prominence: UniGlassProminence
 
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
             content.glassEffect(glass, in: shape)
-        } else if prominence == .subtle {
-            content
-                .background(.ultraThinMaterial, in: shape)
-                .background(UniColor.floatGlass.opacity(0.45), in: shape)
-                .uniShadow(.card)
         } else {
             content.uniGlass(in: shape).uniShadow(.floatSmall)
         }
@@ -275,64 +266,32 @@ private struct UniFloatingGlass<S: InsettableShape>: ViewModifier {
 
     @available(iOS 26, *)
     private var glass: Glass {
-        switch prominence {
-        case .standard:
-            let base: Glass = colorScheme == .dark ? .clear : .regular
-            return base.tint(UniColor.floatTint).interactive()
-        case .subtle:
-            return .clear.tint(UniColor.floatTint.opacity(0.45)).interactive()
+        let base: Glass = colorScheme == .dark ? .clear : .regular
+        return base.tint(UniColor.floatTint).interactive()
+    }
+}
+
+extension View {
+    /// Puts the Uni canvas behind a screen, lists and forms included. On
+    /// iOS 18 it also replaces the navigation container's own background so
+    /// pushes keep the colour.
+    @ViewBuilder
+    func uniCanvasBackground() -> some View {
+        let screen = scrollContentBackground(.hidden)
+            .background(UniColor.canvas.ignoresSafeArea())
+        if #available(iOS 18, *) {
+            screen.containerBackground(UniColor.canvas, for: .navigation)
+        } else {
+            screen
         }
     }
 }
 
-/// The raised surface behind a selected item inside floating navigation chrome.
+/// The translucent pill behind a selected item in the dock and view toggle.
 struct UniSelectionBubble: View {
-    @Environment(\.colorScheme) private var colorScheme
-    var prominence: UniGlassProminence = .standard
-
     var body: some View {
-        if #available(iOS 26, *) {
-            Capsule()
-                .fill(.clear)
-                .glassEffect(glass, in: Capsule())
-                .uniShadow(
-                    prominence == .subtle || colorScheme == .dark ? .none : .card
-                )
-        } else if prominence == .subtle {
-            Capsule()
-                .fill(tint.opacity(0.7))
-        } else {
-            Capsule()
-                .fill(tint)
-                .overlay {
-                    Capsule().strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                UniColor.white.opacity(colorScheme == .dark ? 0.3 : 1),
-                                UniColor.white.opacity(0.2)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 1
-                    )
-                }
-                .uniShadow(colorScheme == .dark ? .none : .card)
-        }
-    }
-
-    private var tint: Color {
-        UniColor.white.opacity(colorScheme == .dark ? 0.18 : 0.9)
-    }
-
-    @available(iOS 26, *)
-    private var glass: Glass {
-        switch prominence {
-        case .standard:
-            return .regular.tint(tint).interactive()
-        case .subtle:
-            return .clear.tint(tint.opacity(0.65)).interactive()
-        }
+        Capsule()
+            .fill(UniColor.selectionHighlight.opacity(0.55))
     }
 }
 
