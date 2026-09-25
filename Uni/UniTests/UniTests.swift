@@ -79,6 +79,68 @@ struct UniTests {
 
 }
 
+struct GalleryLayoutTests {
+    @Test func leaves_a_thin_bezel_around_gallery_content() {
+        #expect(GalleryLayoutMetrics.contentWidth(for: 393) == 385)
+    }
+
+    @Test func keeps_two_columns_on_narrow_phones() {
+        #expect(GalleryLayoutMetrics.columnCount(for: 320) == 2)
+    }
+
+    @Test func adds_columns_on_wider_screens() {
+        #expect(GalleryLayoutMetrics.columnCount(for: 768) == 4)
+    }
+}
+
+@MainActor
+struct CoverPresentationTests {
+    @Test func justifies_each_placeholder_line_to_available_width() {
+        let layout = PlaceholderCoverTitleLayout(
+            title: "Roast chicken with lemon garlic and herbs",
+            width: 180
+        )
+        let fontWeight = UIFont.Weight.semibold
+        let expectedWidth: CGFloat = 144
+
+        for line in layout.lines {
+            let font = UIFont.systemFont(ofSize: line.fontSize, weight: fontWeight)
+            let width = (line.text as NSString).size(withAttributes: [.font: font]).width
+            #expect(abs(width - expectedWidth) < 1)
+        }
+    }
+
+    @Test func preserves_every_word_in_placeholder_title() {
+        let title = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen"
+        let layout = PlaceholderCoverTitleLayout(
+            title: title,
+            width: 180
+        )
+
+        #expect(layout.lines.map(\.text).joined(separator: " ") == title)
+    }
+
+    @Test func fits_single_word_within_placeholder_height() {
+        let layout = PlaceholderCoverTitleLayout(title: "I", width: 180)
+        let lineHeight = UIFont.systemFont(
+            ofSize: layout.lines[0].fontSize,
+            weight: .semibold
+        ).lineHeight
+
+        #expect(lineHeight <= 144)
+    }
+
+    @Test func reuses_loaded_cover_for_same_request() {
+        let cache = CoverImageCache()
+        let request = CoverImageRequest(path: "covers/recipe.jpg", refreshID: UUID())
+        let image = UIImage()
+
+        cache.insert(image, for: request)
+
+        #expect(cache.image(for: request) === image)
+    }
+}
+
 @MainActor
 struct RecipeStoreTests {
     @Test func retries_timed_out_network_operation() async throws {

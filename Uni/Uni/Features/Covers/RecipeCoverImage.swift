@@ -1,61 +1,280 @@
 import Supabase
 import SwiftUI
+import UIKit
 
 struct RecipeCoverImage: View {
     let path: String?
     let refreshID: UUID
+    let contentMode: ContentMode
+    let placeholderTitle: String?
+    let placeholderAspectRatio: CGFloat
+    private let request: CoverImageRequest?
 
-    @State private var signedURL: URL?
+    @State private var loadedImage: UIImage?
+
+    init(
+        path: String?,
+        refreshID: UUID,
+        contentMode: ContentMode = .fill,
+        placeholderTitle: String? = nil,
+        placeholderAspectRatio: CGFloat = 4 / 3
+    ) {
+        self.path = path
+        self.refreshID = refreshID
+        self.contentMode = contentMode
+        self.placeholderTitle = placeholderTitle
+        self.placeholderAspectRatio = placeholderAspectRatio
+        let request = path.map { CoverImageRequest(path: $0, refreshID: refreshID) }
+        self.request = request
+        _loadedImage = State(initialValue: request.flatMap(CoverImageCache.shared.image(for:)))
+    }
 
     var body: some View {
-        ZStack {
-            placeholder
-
-            if let signedURL {
-                AsyncImage(url: signedURL) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    case .empty:
-                        ProgressView()
-                    case .failure:
-                        placeholder
-                    @unknown default:
-                        placeholder
-                    }
-                }
+        Group {
+            if let loadedImage {
+                cover(Image(uiImage: loadedImage))
             } else if path != nil {
-                ProgressView()
+                placeholder
+                    .overlay {
+                        ProgressView()
+                    }
+            } else {
+                placeholder
             }
         }
         .clipped()
-        .task(id: Request(path: path, refreshID: refreshID)) {
-            signedURL = nil
-            guard let path else { return }
-            signedURL = try? await supabase.storage
+        .task(id: request) {
+            guard let request else {
+                loadedImage = nil
+                return
+            }
+            if let cached = CoverImageCache.shared.image(for: request) {
+                loadedImage = cached
+                return
+            }
+
+            loadedImage = nil
+            guard let signedURL = try? await supabase.storage
                 .from("recipe-covers")
                 .createSignedURL(
-                    path: path,
+                    path: request.path,
                     expiresIn: 3_600,
-                    cacheNonce: refreshID.uuidString
-                )
+                    cacheNonce: request.refreshID.uuidString
+                ),
+                let (data, _) = try? await URLSession.shared.data(from: signedURL),
+                let image = UIImage(data: data) else { return }
+
+            CoverImageCache.shared.insert(image, for: request)
+            loadedImage = image
         }
         .accessibilityLabel(path == nil ? "Cover image placeholder" : "Recipe cover image")
     }
 
+    @ViewBuilder
     private var placeholder: some View {
-        ZStack {
-            Color.secondary.opacity(0.12)
-            Image(systemName: "fork.knife")
-                .font(.largeTitle)
-                .foregroundStyle(.secondary)
+        let image = ZStack {
+            UniColor.surfaceWarm2
+            UniColor.terracottaWash.opacity(0.72)
+
+            if let placeholderTitle,
+               !placeholderTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                PlaceholderCoverTitle(title: placeholderTitle)
+            }
+        }
+
+        switch contentMode {
+        case .fit:
+            image
+                .aspectRatio(placeholderAspectRatio, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+        case .fill:
+            image
+        }
+    }
+
+    @ViewBuilder
+    private func cover(_ image: Image) -> some View {
+        switch contentMode {
+        case .fit:
+            image.resizable().scaledToFit()
+        case .fill:
+            image.resizable().scaledToFill()
         }
     }
 }
 
-private struct Request: Equatable {
-    let path: String?
+private struct PlaceholderCoverTitle: View {
+    let title: String
+
+    var body: some View {
+        GeometryReader { geometry in
+            let layout = PlaceholderCoverTitleLayout(
+                title: title,
+                width: geometry.size.width,
+                height: geometry.size.height
+            )
+
+            VStack(alignment: .leading, spacing: geometry.size.width * 0.025) {
+                ForEach(Array(layout.lines.enumerated()), id: \.offset) { _, line in
+                    Text(line.text)
+                        .font(.system(size: line.fontSize, weight: .semibold))
+                        .foregroundStyle(UniColor.ink1.opacity(0.82))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .padding(geometry.size.width * 0.1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        }
+    }
+}
+
+struct PlaceholderCoverTitleLayout {
+    struct Line {
+        let text: String
+        let fontSize: CGFloat
+    }
+
+    let lines: [Line]
+
+    init(title: String, width: CGFloat, height: CGFloat? = nil) {
+        let words = title.split(whereSeparator: \Character.isWhitespace).map(String.init)
+        guard !words.isEmpty else {
+            lines = []
+            return
+        }
+
+        let availableWidth = width * 0.8
+        let availableHeight = (height ?? width) * 0.8
+        let spacing = width * 0.025
+        var bestLines: [Line] = []
+        var bestHeight = CGFloat.zero
+
+        for count in 1...words.count {
+            let candidate = Self.fittedLines(
+                Self.balancedLines(words: words, count: count),
+                availableWidth: availableWidth
+            )
+            let candidateHeight = Self.totalHeight(candidate, spacing: spacing)
+            if candidateHeight <= availableHeight, candidateHeight > bestHeight {
+                bestLines = candidate
+                bestHeight = candidateHeight
+            }
+        }
+
+        if bestLines.isEmpty {
+            let singleLine = Self.fittedLines(
+                [words.joined(separator: " ")],
+                availableWidth: availableWidth
+            )
+            let scale = availableHeight / Self.totalHeight(singleLine, spacing: spacing)
+            lines = singleLine.map { Line(text: $0.text, fontSize: $0.fontSize * scale) }
+        } else {
+            lines = bestLines
+        }
+    }
+
+    private static func balancedLines(words: [String], count: Int) -> [String] {
+        var result: [String] = []
+        var start = 0
+
+        for lineIndex in 0..<count {
+            let remainingLines = count - lineIndex
+            if remainingLines == 1 {
+                result.append(words[start...].joined(separator: " "))
+                break
+            }
+
+            let maximumEnd = words.count - remainingLines + 1
+            let remainingText = words[start...].joined(separator: " ")
+            let targetWidth = measuredWidth(of: remainingText) / CGFloat(remainingLines)
+            var bestEnd = start + 1
+            var bestDifference = CGFloat.greatestFiniteMagnitude
+
+            for end in (start + 1)...maximumEnd {
+                let text = words[start..<end].joined(separator: " ")
+                let difference = abs(measuredWidth(of: text) - targetWidth)
+                if difference < bestDifference {
+                    bestDifference = difference
+                    bestEnd = end
+                }
+            }
+
+            result.append(words[start..<bestEnd].joined(separator: " "))
+            start = bestEnd
+        }
+
+        return result
+    }
+
+    private static func fittedLines(
+        _ textLines: [String],
+        availableWidth: CGFloat
+    ) -> [Line] {
+        textLines.map { text in
+            Line(
+                text: text,
+                fontSize: fittedFontSize(for: text, width: availableWidth)
+            )
+        }
+    }
+
+    private static func fittedFontSize(for text: String, width: CGFloat) -> CGFloat {
+        var lowerBound = CGFloat.zero
+        var upperBound = max(width * 2, 1)
+
+        while measuredWidth(of: text, fontSize: upperBound) < width {
+            upperBound *= 2
+        }
+
+        for _ in 0..<20 {
+            let candidate = (lowerBound + upperBound) / 2
+            if measuredWidth(of: text, fontSize: candidate) < width {
+                lowerBound = candidate
+            } else {
+                upperBound = candidate
+            }
+        }
+        return lowerBound
+    }
+
+    private static func totalHeight(_ lines: [Line], spacing: CGFloat) -> CGFloat {
+        let textHeight = lines.reduce(CGFloat.zero) { result, line in
+            result + UIFont.systemFont(ofSize: line.fontSize, weight: .semibold).lineHeight
+        }
+        return textHeight + spacing * CGFloat(max(0, lines.count - 1))
+    }
+
+    private static func measuredWidth(of text: String) -> CGFloat {
+        measuredWidth(of: text, fontSize: 100)
+    }
+
+    private static func measuredWidth(of text: String, fontSize: CGFloat) -> CGFloat {
+        let font = UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+        return (text as NSString).size(withAttributes: [.font: font]).width
+    }
+}
+
+struct CoverImageRequest: Hashable {
+    let path: String
     let refreshID: UUID
+}
+
+@MainActor
+final class CoverImageCache {
+    static let shared = CoverImageCache()
+
+    private let images = NSCache<NSString, UIImage>()
+
+    func image(for request: CoverImageRequest) -> UIImage? {
+        images.object(forKey: key(for: request))
+    }
+
+    func insert(_ image: UIImage, for request: CoverImageRequest) {
+        images.setObject(image, forKey: key(for: request))
+    }
+
+    private func key(for request: CoverImageRequest) -> NSString {
+        "\(request.path)|\(request.refreshID.uuidString)" as NSString
+    }
 }
