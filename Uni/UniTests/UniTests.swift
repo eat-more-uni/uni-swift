@@ -91,6 +91,10 @@ struct GalleryLayoutTests {
     @Test func adds_columns_on_wider_screens() {
         #expect(GalleryLayoutMetrics.columnCount(for: 768) == 4)
     }
+
+    @Test func places_only_frames_available_during_subview_changes() {
+        #expect(MasonryLayout.placementCount(frameCount: 2, subviewCount: 3) == 2)
+    }
 }
 
 @MainActor
@@ -981,10 +985,46 @@ private func sampleFolder(
 }
 
 struct FolderPreviewTests {
+    @Test func saved_folder_uses_memberships() {
+        let folder = sampleFolder(name: "Saved")
+        var saved = sampleRecipe(id: UUID(), folderIDs: [folder.id])
+        saved.status = .published
+        let unsaved = sampleRecipe(id: UUID())
+
+        #expect(FolderPreview.members(of: folder, in: [saved, unsaved]).map(\.id) == [saved.id])
+    }
+
+    @Test func only_saved_folder_is_permanent() {
+        #expect(sampleFolder(name: "saved").isPermanent)
+        #expect(!sampleFolder(name: "DRAFT").isPermanent)
+        #expect(!sampleFolder(name: "Weeknights").isPermanent)
+    }
+
+    @Test func saved_folder_sorts_after_user_folders() {
+        let folders = [
+            sampleFolder(id: UUID(), name: "Weeknights"),
+            sampleFolder(id: UUID(), name: "Saved"),
+            sampleFolder(id: UUID(), name: "Baking")
+        ]
+
+        #expect(FolderOrdering.sorted(folders).map(\.name) == ["Baking", "Weeknights", "Saved"])
+    }
+
+    @Test func legacy_draft_folder_is_hidden() {
+        let folders = [
+            sampleFolder(id: UUID(), name: "Draft"),
+            sampleFolder(id: UUID(), name: "Saved")
+        ]
+
+        #expect(FolderOrdering.visible(folders).map(\.name) == ["Saved"])
+    }
+
     @Test func tile_shows_covers_of_member_recipes_only() {
         let folder = sampleFolder()
+        var inside = sampleRecipe(id: UUID(), coverPath: "inside.jpg", folderIDs: [folder.id])
+        inside.status = .published
         let recipes = [
-            sampleRecipe(id: UUID(), coverPath: "inside.jpg", folderIDs: [folder.id]),
+            inside,
             sampleRecipe(id: UUID(), coverPath: "outside.jpg")
         ]
         #expect(FolderPreview.coverPaths(of: folder, in: recipes) == ["inside.jpg"])
@@ -992,17 +1032,23 @@ struct FolderPreviewTests {
 
     @Test func tile_shows_at_most_four_covers() {
         let folder = sampleFolder()
-        let recipes = (0..<6).map {
-            sampleRecipe(id: UUID(), coverPath: "\($0).jpg", folderIDs: [folder.id])
+        let recipes = (0..<6).map { index in
+            var recipe = sampleRecipe(id: UUID(), coverPath: "\(index).jpg", folderIDs: [folder.id])
+            recipe.status = .published
+            return recipe
         }
         #expect(FolderPreview.coverPaths(of: folder, in: recipes).count == 4)
     }
 
     @Test func members_without_a_cover_are_skipped() {
         let folder = sampleFolder()
+        var withoutCover = sampleRecipe(id: UUID(), folderIDs: [folder.id])
+        withoutCover.status = .published
+        var withCover = sampleRecipe(id: UUID(), coverPath: "one.jpg", folderIDs: [folder.id])
+        withCover.status = .published
         let recipes = [
-            sampleRecipe(id: UUID(), folderIDs: [folder.id]),
-            sampleRecipe(id: UUID(), coverPath: "one.jpg", folderIDs: [folder.id])
+            withoutCover,
+            withCover
         ]
         #expect(FolderPreview.coverPaths(of: folder, in: recipes) == ["one.jpg"])
     }
@@ -1013,12 +1059,22 @@ struct FolderPreviewTests {
 
     @Test func counts_only_its_own_members() {
         let folder = sampleFolder()
-        let recipes = [
-            sampleRecipe(id: UUID(), folderIDs: [folder.id]),
-            sampleRecipe(id: UUID(), folderIDs: [folder.id]),
-            sampleRecipe(id: UUID())
-        ]
+        let recipes = (0..<3).map { index in
+            var recipe = sampleRecipe(
+                id: UUID(),
+                folderIDs: index < 2 ? [folder.id] : []
+            )
+            recipe.status = .published
+            return recipe
+        }
         #expect(FolderPreview.memberCount(of: folder, in: recipes) == 2)
+    }
+
+    @Test func draft_members_are_hidden_from_folders() {
+        let folder = sampleFolder()
+        let draft = sampleRecipe(id: UUID(), folderIDs: [folder.id])
+
+        #expect(FolderPreview.members(of: folder, in: [draft]).isEmpty)
     }
 
     @Test func dropping_a_recipe_already_in_the_folder_files_nothing() {
@@ -1034,8 +1090,10 @@ struct FolderPreviewTests {
 
     @Test func dropping_a_mixed_batch_files_only_the_unfiled_ones() {
         let folder = sampleFolder()
-        let filed = sampleRecipe(id: UUID(), folderIDs: [folder.id])
-        let unfiled = sampleRecipe(id: UUID())
+        var filed = sampleRecipe(id: UUID(), folderIDs: [folder.id])
+        filed.status = .published
+        var unfiled = sampleRecipe(id: UUID())
+        unfiled.status = .published
         let filing = FolderPreview.recipesToFile(
             ids: [filed.id.uuidString, unfiled.id.uuidString],
             from: [filed, unfiled],

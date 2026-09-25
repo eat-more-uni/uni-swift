@@ -53,7 +53,7 @@ struct LibraryView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     folderStrip
 
-                    if store.recipes.isEmpty {
+                    if publishedRecipes.isEmpty {
                         ContentUnavailableView {
                             Label("No recipes yet", systemImage: "book.closed")
                         } description: {
@@ -67,14 +67,14 @@ struct LibraryView: View {
                         switch viewMode {
                         case .gallery:
                             RecipeGrid(
-                                recipes: store.recipes,
+                                recipes: publishedRecipes,
                                 store: store,
                                 foldersForRecipe: folders(for:),
                                 allowsDragging: true
                             )
                         case .list:
                             RecipeRows(
-                                recipes: store.recipes,
+                                recipes: publishedRecipes,
                                 store: store,
                                 foldersForRecipe: folders(for:),
                                 allowsDragging: true
@@ -153,6 +153,10 @@ struct LibraryView: View {
 
     private func folders(for recipe: Recipe) -> [Folder] {
         store.folders.filter { recipe.folderIDs.contains($0.id) }
+    }
+
+    private var publishedRecipes: [Recipe] {
+        store.recipes.filter { $0.status == .published }
     }
 
     private func file(_ recipes: [Recipe], into folder: Folder) {

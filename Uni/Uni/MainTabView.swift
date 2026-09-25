@@ -81,6 +81,7 @@ struct MainTabView: View {
 private struct NewSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showsImport = false
+    @State private var showsDrafts = false
     @State private var showsFolderPrompt = false
     @State private var folderName = ""
     @State private var folderError: String?
@@ -109,6 +110,15 @@ private struct NewSheet: View {
                     Label("New folder", systemImage: "folder.badge.plus")
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                DraftPreviewButton(
+                    drafts: drafts,
+                    coverRefreshID: store.coverRefreshID(for:)
+                ) {
+                    showsDrafts = true
+                }
+                .padding(UniSpace.s5)
+            }
             .navigationTitle("New")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -121,6 +131,9 @@ private struct NewSheet: View {
                     showsImport = false
                     dismiss()
                 }
+            }
+            .sheet(isPresented: $showsDrafts) {
+                DraftsView(store: store)
             }
             .alert("New folder", isPresented: $showsFolderPrompt) {
                 TextField("Name", text: $folderName)
@@ -135,6 +148,10 @@ private struct NewSheet: View {
                 Text(folderError ?? "")
             }
         }
+    }
+
+    private var drafts: [Recipe] {
+        store.recipes.filter { $0.status == .draft }
     }
 
     private var showsFolderError: Binding<Bool> {

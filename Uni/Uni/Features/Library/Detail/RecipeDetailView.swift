@@ -242,6 +242,18 @@ struct RecipeDetailView: View {
 
             Spacer()
 
+            Button { showsFolders = true } label: {
+                Image(systemName: selectedFolders.contains { $0.permanentKind == .saved }
+                    ? "bookmark.fill" : "bookmark")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.uniPressable)
+            .uniFloatingGlass(in: Circle())
+            .accessibilityLabel("Add to folder")
+            .disabled(isDeleting || isChangingCover)
+
             Menu {
                 recipeActions
             } label: {
@@ -268,10 +280,6 @@ struct RecipeDetailView: View {
             }
         } label: {
             Label("Edit recipe", systemImage: "pencil")
-        }
-
-        Button { showsFolders = true } label: {
-            Label("Choose folders", systemImage: "folder")
         }
 
         Button { showsPhotoPicker = true } label: {

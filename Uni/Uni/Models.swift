@@ -150,4 +150,34 @@ nonisolated struct Folder: Codable, Identifiable, Hashable {
         case name
         case createdAt = "created_at"
     }
+
+    var permanentKind: PermanentFolderKind? {
+        PermanentFolderKind(rawValue: name.lowercased())
+    }
+
+    var isPermanent: Bool { permanentKind != nil }
+}
+
+nonisolated enum PermanentFolderKind: String, CaseIterable {
+    case saved
+
+    var name: String { rawValue.capitalized }
+}
+
+nonisolated enum FolderOrdering {
+    static func visible(_ folders: [Folder]) -> [Folder] {
+        sorted(folders.filter { $0.name.caseInsensitiveCompare("Draft") != .orderedSame })
+    }
+
+    static func sorted(_ folders: [Folder]) -> [Folder] {
+        folders.sorted { left, right in
+            if left.permanentKind == .saved, right.permanentKind != .saved {
+                return false
+            }
+            if left.permanentKind != .saved, right.permanentKind == .saved {
+                return true
+            }
+            return left.name.localizedCaseInsensitiveCompare(right.name) == .orderedAscending
+        }
+    }
 }

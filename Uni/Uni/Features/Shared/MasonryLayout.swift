@@ -50,7 +50,12 @@ struct MasonryLayout: Layout {
             updateCache(&cache, width: bounds.width, subviews: subviews)
         }
 
-        for (index, subview) in subviews.enumerated() {
+        let placementCount = Self.placementCount(
+            frameCount: cache.frames.count,
+            subviewCount: subviews.count
+        )
+        for index in 0..<placementCount {
+            let subview = subviews[index]
             let frame = cache.frames[index]
             subview.place(
                 at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
@@ -58,6 +63,10 @@ struct MasonryLayout: Layout {
                 proposal: ProposedViewSize(width: frame.width, height: frame.height)
             )
         }
+    }
+
+    static func placementCount(frameCount: Int, subviewCount: Int) -> Int {
+        min(frameCount, subviewCount)
     }
 
     private func updateCache(

@@ -11,15 +11,18 @@ enum FolderPreview {
         in recipes: [Recipe],
         limit: Int = mosaicCount
     ) -> [String] {
-        recipes
-            .filter { $0.folderIDs.contains(folder.id) }
+        members(of: folder, in: recipes)
             .compactMap(\.coverPath)
             .prefix(limit)
             .map { $0 }
     }
 
     static func memberCount(of folder: Folder, in recipes: [Recipe]) -> Int {
-        recipes.count { $0.folderIDs.contains(folder.id) }
+        members(of: folder, in: recipes).count
+    }
+
+    static func members(of folder: Folder, in recipes: [Recipe]) -> [Recipe] {
+        recipes.filter { $0.status == .published && $0.folderIDs.contains(folder.id) }
     }
 
     /// Recipes a drop would actually file. Drags carry recipe ids as plain
@@ -32,7 +35,7 @@ enum FolderPreview {
         let dropped = ids.compactMap { id in
             recipes.first { $0.id.uuidString == id }
         }
-        return dropped.filter { !$0.folderIDs.contains(folder.id) }
+        return dropped.filter { $0.status == .published && !$0.folderIDs.contains(folder.id) }
     }
 }
 
