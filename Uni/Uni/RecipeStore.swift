@@ -278,19 +278,31 @@ final class RecipeStore {
         }
     }
 
+    /// Moves recipes out of `source` and into `destination`, leaving any
+    /// that are already in `destination` there.
+    func move(_ moving: [Recipe], from source: Folder, to destination: Folder) async throws {
+        for step in FolderMove.steps(moving: moving, from: source, to: destination) {
+            try await setFolder(step.folderID, for: step.recipeID, assigned: step.assigned)
+        }
+    }
+
     func setFolder(_ folderID: UUID, for recipeID: UUID, assigned: Bool) async throws {
         do {
             if assigned {
-                try await supabase
-                    .from("recipe_folders")
-                    .insert(
-                        RecipeFolderWrite(
-                            recipeID: recipeID,
-                            folderID: folderID,
-                            userID: try userID()
+                do {
+                    try await supabase
+                        .from("recipe_folders")
+                        .insert(
+                            RecipeFolderWrite(
+                                recipeID: recipeID,
+                                folderID: folderID,
+                                userID: try userID()
+                            )
                         )
-                    )
-                    .execute()
+                        .execute()
+                } catch let error as PostgrestError where error.code == "23505" {
+                    // Already filed there, perhaps from another device.
+                }
             } else {
                 try await supabase
                     .from("recipe_folders")
@@ -364,6 +376,26 @@ final class RecipeStore {
 
     private func userID() async throws -> UUID {
         try await supabase.auth.session.user.id
+    }
+}
+
+/// The membership changes that move recipes between folders.
+nonisolated enum FolderMove {
+    struct Step: Equatable {
+        let recipeID: UUID
+        let folderID: UUID
+        let assigned: Bool
+    }
+
+    static func steps(moving recipes: [Recipe], from source: Folder, to destination: Folder) -> [Step] {
+        recipes.flatMap { recipe in
+            var steps: [Step] = []
+            if !recipe.folderIDs.contains(destination.id) {
+                steps.append(Step(recipeID: recipe.id, folderID: destination.id, assigned: true))
+            }
+            steps.append(Step(recipeID: recipe.id, folderID: source.id, assigned: false))
+            return steps
+        }
     }
 }
 

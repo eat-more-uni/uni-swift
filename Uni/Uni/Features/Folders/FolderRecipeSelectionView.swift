@@ -220,12 +220,8 @@ struct FolderRecipeSelectionView: View {
     }
 
     private func move(to destination: Folder) async {
-        await perform {
-            for recipeID in selectedIDs {
-                try await store.setFolder(destination.id, for: recipeID, assigned: true)
-                try await store.setFolder(folder.id, for: recipeID, assigned: false)
-            }
-        }
+        let moving = recipes.filter { selectedIDs.contains($0.id) }
+        await perform { try await store.move(moving, from: folder, to: destination) }
     }
 
     private func perform(_ operation: () async throws -> Void) async {

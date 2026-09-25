@@ -1113,6 +1113,34 @@ struct FolderPreviewTests {
     }
 }
 
+struct FolderMoveTests {
+    private let source = sampleFolder(id: UUID(), name: "Weeknights")
+    private let destination = sampleFolder(id: UUID(), name: "Saved")
+
+    @Test func move_adds_to_the_destination_and_leaves_the_source() {
+        let recipe = sampleRecipe(id: UUID(), folderIDs: [source.id])
+
+        let steps = FolderMove.steps(moving: [recipe], from: source, to: destination)
+
+        #expect(steps == [
+            .init(recipeID: recipe.id, folderID: destination.id, assigned: true),
+            .init(recipeID: recipe.id, folderID: source.id, assigned: false),
+        ])
+    }
+
+    @Test func move_skips_adding_a_recipe_already_in_the_destination() {
+        let recipe = sampleRecipe(id: UUID(), folderIDs: [source.id, destination.id])
+
+        let steps = FolderMove.steps(moving: [recipe], from: source, to: destination)
+
+        #expect(steps == [.init(recipeID: recipe.id, folderID: source.id, assigned: false)])
+    }
+
+    @Test func move_of_nothing_has_no_steps() {
+        #expect(FolderMove.steps(moving: [], from: source, to: destination).isEmpty)
+    }
+}
+
 @MainActor
 struct RecipeEditorDirtyTests {
     @Test func an_untouched_recipe_is_not_dirty() {
