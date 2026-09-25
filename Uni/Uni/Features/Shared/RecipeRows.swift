@@ -5,11 +5,24 @@ struct RecipeRows: View {
     let store: RecipeStore
     let foldersForRecipe: (Recipe) -> [Folder]
     let allowsDragging: Bool
+    /// While set, tapping a row selects it instead of opening it.
+    var selection: Binding<Set<Recipe.ID>>? = nil
 
     var body: some View {
         LazyVStack(spacing: 0) {
             ForEach(recipes) { recipe in
-                rowLink(for: recipe)
+                if let selection {
+                    RecipeSelectionButton(recipeID: recipe.id, selection: selection) { isSelected in
+                        RecipeRow(
+                            recipe: recipe,
+                            folders: foldersForRecipe(recipe),
+                            coverRefreshID: store.coverRefreshID(for: recipe.id),
+                            isSelected: isSelected
+                        )
+                    }
+                } else {
+                    rowLink(for: recipe)
+                }
             }
         }
     }
@@ -50,12 +63,28 @@ struct RecipeRow: View {
     let recipe: Recipe
     let folders: [Folder]
     let coverRefreshID: UUID
+    /// Non-nil while the row is selectable.
+    var isSelected: Bool? = nil
 
     var body: some View {
         HStack(spacing: 14) {
             RecipeCoverImage(path: recipe.coverPath, refreshID: coverRefreshID)
                 .frame(width: 56, height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
+                .overlay {
+                    if isSelected == true {
+                        RoundedRectangle(cornerRadius: UniRadius.md)
+                            .strokeBorder(UniColor.teal, lineWidth: 2)
+                            .transition(.opacity)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if let isSelected {
+                        RecipeSelectionMark(isSelected: isSelected, size: 20)
+                            .offset(x: 4, y: 4)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
 
             VStack(alignment: .leading, spacing: UniSpace.s1) {
                 Text(recipe.displayTitle)

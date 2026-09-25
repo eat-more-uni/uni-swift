@@ -286,6 +286,13 @@ final class RecipeStore {
         }
     }
 
+    /// Files recipes into `destination` as well as wherever they already are.
+    func add(_ adding: [Recipe], to destination: Folder) async throws {
+        for step in FolderMove.steps(adding: adding, to: destination) {
+            try await setFolder(step.folderID, for: step.recipeID, assigned: step.assigned)
+        }
+    }
+
     func setFolder(_ folderID: UUID, for recipeID: UUID, assigned: Bool) async throws {
         do {
             if assigned {
@@ -379,7 +386,7 @@ final class RecipeStore {
     }
 }
 
-/// The membership changes that move recipes between folders.
+/// The membership changes that move or copy recipes between folders.
 nonisolated enum FolderMove {
     struct Step: Equatable {
         let recipeID: UUID
@@ -396,6 +403,12 @@ nonisolated enum FolderMove {
             steps.append(Step(recipeID: recipe.id, folderID: source.id, assigned: false))
             return steps
         }
+    }
+
+    static func steps(adding recipes: [Recipe], to destination: Folder) -> [Step] {
+        recipes
+            .filter { !$0.folderIDs.contains(destination.id) }
+            .map { Step(recipeID: $0.id, folderID: destination.id, assigned: true) }
     }
 }
 

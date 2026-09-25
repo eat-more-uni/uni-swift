@@ -7,6 +7,7 @@ struct MainTabView: View {
     @State private var showsNewSheet = false
     @State private var store = RecipeStore()
     @State private var dockScroll = DockScrollState()
+    @State private var dockOverride = UniDockOverride()
 
     /// Height the dock occupies, so lists can scroll clear of it.
     private let dockInset: CGFloat = 54
@@ -17,11 +18,18 @@ struct MainTabView: View {
                 .background(UniColor.canvas.ignoresSafeArea())
                 .contentMargins(.bottom, dockInset, for: .scrollContent)
                 .environment(dockScroll)
+                .environment(dockOverride)
 
-            UniDock(
-                selection: $selectedItem,
-                compactness: dockScroll.compactness
-            )
+            if let actions = dockOverride.actions {
+                UniActionDock(actions: actions)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
+                UniDock(
+                    selection: $selectedItem,
+                    compactness: dockScroll.compactness
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .tint(UniColor.terracotta)
         .onChange(of: selectedItem) {

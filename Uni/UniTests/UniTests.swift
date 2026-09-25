@@ -1139,6 +1139,20 @@ struct FolderMoveTests {
     @Test func move_of_nothing_has_no_steps() {
         #expect(FolderMove.steps(moving: [], from: source, to: destination).isEmpty)
     }
+
+    @Test func add_files_into_the_destination_and_keeps_the_source() {
+        let recipe = sampleRecipe(id: UUID(), folderIDs: [source.id])
+
+        let steps = FolderMove.steps(adding: [recipe], to: destination)
+
+        #expect(steps == [.init(recipeID: recipe.id, folderID: destination.id, assigned: true)])
+    }
+
+    @Test func add_skips_a_recipe_already_in_the_destination() {
+        let recipe = sampleRecipe(id: UUID(), folderIDs: [source.id, destination.id])
+
+        #expect(FolderMove.steps(adding: [recipe], to: destination).isEmpty)
+    }
 }
 
 @MainActor

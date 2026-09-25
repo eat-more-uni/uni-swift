@@ -146,19 +146,31 @@ struct UniIconMenu<Content: View>: View {
     }
 }
 
-/// A word-labelled toolbar action with no glass behind it, for actions that
-/// have no natural icon, like Save and Publish.
+/// A word-labelled toolbar action for actions that have no natural icon,
+/// like Save and Publish. Plain by default; `filled` sits it in a pill.
 struct UniTextButton: View {
+    enum Style {
+        case plain
+        case filled
+    }
+
     @Environment(\.isEnabled) private var isEnabled
     @State private var taps = 0
 
     private let title: String
     private let tint: Color
+    private let style: Style
     private let action: () -> Void
 
-    init(_ title: String, tint: Color = UniColor.terracotta, action: @escaping () -> Void) {
+    init(
+        _ title: String,
+        tint: Color = UniColor.terracotta,
+        style: Style = .plain,
+        action: @escaping () -> Void
+    ) {
         self.title = title
         self.tint = tint
+        self.style = style
         self.action = action
     }
 
@@ -168,12 +180,18 @@ struct UniTextButton: View {
             action()
         } label: {
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(tint)
+                .font(.system(size: style == .filled ? 14 : 16, weight: .semibold))
+                .foregroundStyle(style == .filled ? UniColor.white : tint)
+                .padding(.horizontal, style == .filled ? UniSpace.s3 : UniSpace.s1)
+                .frame(minHeight: style == .filled ? 30 : 32)
+                .background {
+                    if style == .filled {
+                        Capsule().fill(tint)
+                    }
+                }
                 .opacity(isEnabled ? 1 : 0.4)
-                .padding(.horizontal, UniSpace.s1)
-                .frame(minHeight: 32)
-                .contentShape(Rectangle())
+                .contentShape(Capsule())
+                .animation(UniMotion.standard, value: title)
         }
         .buttonStyle(.uniGrow)
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
