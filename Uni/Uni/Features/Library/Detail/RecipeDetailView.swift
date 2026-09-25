@@ -105,8 +105,6 @@ struct RecipeDetailView: View {
     }
 
     private func hero(topInset: CGFloat) -> some View {
-        let topMargin = topInset + UniSpace.s2
-
         return RecipeCoverImage(
             path: recipe.coverPath,
             refreshID: store.coverRefreshID(for: recipe.id),
@@ -116,10 +114,22 @@ struct RecipeDetailView: View {
         .containerRelativeFrame(.horizontal) { length, _ in
             GalleryLayoutMetrics.contentWidth(for: length)
         }
+        .overlay(alignment: .top) {
+            LinearGradient(
+                colors: [.black.opacity(0.28), .clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 6)
+        }
         .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
         .padding(.horizontal, GalleryLayoutMetrics.bezel)
-        .padding(.top, topMargin)
+        .padding(.top, detailTopMargin(for: topInset))
         .padding(.bottom, UniSpace.s3)
+    }
+
+    private func detailTopMargin(for topInset: CGFloat) -> CGFloat {
+        topInset + 10
     }
 
     private var deviceTopSafeAreaInset: CGFloat {
@@ -239,7 +249,7 @@ struct RecipeDetailView: View {
         }
         .foregroundStyle(UniColor.ink1)
         .padding(.horizontal, UniSpace.s3)
-        .padding(.top, topInset + UniSpace.s2)
+        .padding(.top, detailTopMargin(for: topInset))
     }
 
     @ViewBuilder
