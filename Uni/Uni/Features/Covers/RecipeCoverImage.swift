@@ -123,8 +123,8 @@ private struct PlaceholderCoverTitle: View {
                         .fixedSize()
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .padding(geometry.size.width * 0.1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 }
