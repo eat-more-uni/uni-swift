@@ -36,8 +36,8 @@ enum FolderPreview {
     }
 }
 
-/// A folder in Kitchen's top strip: its name over a mosaic of member covers,
-/// and a drop target for filing a recipe by dragging it here.
+/// A folder in Kitchen's top strip: a mosaic of member covers with the
+/// recipe count over it, the name beneath, and a drop target for filing a recipe by dragging it here.
 struct FolderTile: View {
     let folder: Folder
     let recipes: [Recipe]
@@ -52,6 +52,7 @@ struct FolderTile: View {
         VStack(alignment: .leading, spacing: UniSpace.s2) {
             mosaic
                 .frame(width: side, height: side)
+                .overlay { countBadge }
                 .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
                 .overlay {
                     RoundedRectangle(cornerRadius: UniRadius.md)
@@ -63,13 +64,9 @@ struct FolderTile: View {
                 .scaleEffect(isTargeted ? 1.04 : 1)
                 .animation(UniMotion.standard, value: isTargeted)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(folder.name)
-                    .uniText(UniFont.label)
-                    .lineLimit(1)
-                Text(memberSummary)
-                    .uniText(UniFont.meta)
-            }
+            Text(folder.name)
+                .uniText(UniFont.label)
+                .lineLimit(1)
         }
         .frame(width: side, alignment: .leading)
         .dropDestination(for: String.self) { ids, _ in
@@ -86,9 +83,23 @@ struct FolderTile: View {
         .accessibilityLabel("\(folder.name), \(memberSummary)")
     }
 
+    private var memberCount: Int {
+        FolderPreview.memberCount(of: folder, in: recipes)
+    }
+
     private var memberSummary: String {
-        let count = FolderPreview.memberCount(of: folder, in: recipes)
-        return count == 1 ? "1 recipe" : "\(count) recipes"
+        memberCount == 1 ? "1 recipe" : "\(memberCount) recipes"
+    }
+
+    /// The count in the tile's bottom-right corner.
+    private var countBadge: some View {
+        Text("\(memberCount)")
+            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(UniColor.white)
+            .padding(UniSpace.s2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .accessibilityHidden(true)
     }
 
     private var mosaic: some View {
