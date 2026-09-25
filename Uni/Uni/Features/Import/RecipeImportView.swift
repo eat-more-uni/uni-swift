@@ -234,6 +234,7 @@ struct RecipeImportView: View {
         NavigationStack {
             content
                 .navigationTitle("Import")
+                .uniCanvasBackground()
                 .toolbar {
                     if importer.failure != nil {
                         Button("New URL") { importer.reset() }

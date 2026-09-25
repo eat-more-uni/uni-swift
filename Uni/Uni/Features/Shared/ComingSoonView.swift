@@ -16,5 +16,6 @@ struct ComingSoonView: View {
             Text(goal)
         }
         .navigationTitle(title)
+        .uniCanvasBackground()
     }
 }
