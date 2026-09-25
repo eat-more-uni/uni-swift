@@ -23,32 +23,34 @@ struct RecipeDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                hero(topInset: deviceTopSafeAreaInset)
+        ZStack(alignment: .top) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    hero(topInset: deviceTopSafeAreaInset)
 
-                if isLoading {
-                    ProgressView("Loading recipe")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, UniSpace.s8)
-                } else {
-                    VStack(alignment: .leading, spacing: UniSpace.s6) {
-                        header
-                        folderChips
-                        ingredients
-                        instructions
-                        notes
+                    if isLoading {
+                        ProgressView("Loading recipe")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, UniSpace.s8)
+                    } else {
+                        VStack(alignment: .leading, spacing: UniSpace.s6) {
+                            header
+                            folderChips
+                            ingredients
+                            instructions
+                            notes
+                        }
+                        .padding(UniSpace.s4)
                     }
-                    .padding(UniSpace.s4)
                 }
             }
+
+            topFade(topInset: deviceTopSafeAreaInset)
+            floatingControls(topInset: deviceTopSafeAreaInset)
         }
         .ignoresSafeArea(edges: .top)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
-        .overlay(alignment: .top) {
-            floatingControls(topInset: deviceTopSafeAreaInset)
-        }
         .overlay {
             if isDeleting || isChangingCover {
                 ProgressView(progressLabel)
@@ -114,14 +116,6 @@ struct RecipeDetailView: View {
         .containerRelativeFrame(.horizontal) { length, _ in
             GalleryLayoutMetrics.contentWidth(for: length)
         }
-        .overlay(alignment: .top) {
-            LinearGradient(
-                colors: [.black.opacity(0.28), .clear],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 6)
-        }
         .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
         .padding(.horizontal, GalleryLayoutMetrics.bezel)
         .padding(.top, detailTopMargin(for: topInset))
@@ -130,6 +124,21 @@ struct RecipeDetailView: View {
 
     private func detailTopMargin(for topInset: CGFloat) -> CGFloat {
         topInset + 10
+    }
+
+    private func topFade(topInset: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            UniColor.canvas
+                .frame(height: topInset)
+
+            LinearGradient(
+                colors: [UniColor.canvas, UniColor.canvas.opacity(0)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 6)
+        }
+        .allowsHitTesting(false)
     }
 
     private var deviceTopSafeAreaInset: CGFloat {
@@ -249,7 +258,7 @@ struct RecipeDetailView: View {
         }
         .foregroundStyle(UniColor.ink1)
         .padding(.horizontal, UniSpace.s3)
-        .padding(.top, detailTopMargin(for: topInset))
+        .padding(.top, detailTopMargin(for: topInset) + 10)
     }
 
     @ViewBuilder
