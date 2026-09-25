@@ -44,11 +44,11 @@ struct RecipeDetailView: View {
             }
         }
         .ignoresSafeArea(edges: .top)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
-        .toolbar { toolbar }
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .overlay(alignment: .top) {
+            floatingControls(topInset: deviceTopSafeAreaInset)
+        }
         .overlay {
             if isDeleting || isChangingCover {
                 ProgressView(progressLabel)
@@ -115,14 +115,6 @@ struct RecipeDetailView: View {
         )
         .containerRelativeFrame(.horizontal) { length, _ in
             GalleryLayoutMetrics.contentWidth(for: length)
-        }
-        .overlay(alignment: .top) {
-            LinearGradient(
-                colors: [.black.opacity(0.4), .clear],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 150)
         }
         .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
         .padding(.horizontal, GalleryLayoutMetrics.bezel)
@@ -218,48 +210,73 @@ struct RecipeDetailView: View {
         }
     }
 
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                NavigationLink {
-                    RecipeEditorView(store: store, recipe: recipe) {
-                        Task { await load() }
-                    }
-                } label: {
-                    Label("Edit recipe", systemImage: "pencil")
-                }
-
-                Button { showsFolders = true } label: {
-                    Label("Choose folders", systemImage: "folder")
-                }
-
-                Button { showsPhotoPicker = true } label: {
-                    Label(
-                        recipe.coverPath == nil ? "Add Cover Image" : "Replace Cover Image",
-                        systemImage: "photo.badge.plus"
-                    )
-                }
-
-                if recipe.coverPath != nil {
-                    Button(role: .destructive) {
-                        showsRemoveCoverConfirmation = true
-                    } label: {
-                        Label("Remove Cover Image", systemImage: "photo.badge.minus")
-                    }
-                }
-
-                Divider()
-
-                Button(role: .destructive) {
-                    showsDeleteConfirmation = true
-                } label: {
-                    Label("Delete recipe", systemImage: "trash")
-                }
-            } label: {
-                Label("Recipe actions", systemImage: "ellipsis")
+    private func floatingControls(topInset: CGFloat) -> some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
             }
+            .buttonStyle(.uniPressable)
+            .uniFloatingGlass(in: Circle())
+            .accessibilityLabel("Back")
+
+            Spacer()
+
+            Menu {
+                recipeActions
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.uniPressable)
+            .uniFloatingGlass(in: Circle())
+            .accessibilityLabel("Recipe actions")
             .disabled(isDeleting || isChangingCover)
+        }
+        .foregroundStyle(UniColor.ink1)
+        .padding(.horizontal, UniSpace.s3)
+        .padding(.top, topInset + UniSpace.s2)
+    }
+
+    @ViewBuilder
+    private var recipeActions: some View {
+        NavigationLink {
+            RecipeEditorView(store: store, recipe: recipe) {
+                Task { await load() }
+            }
+        } label: {
+            Label("Edit recipe", systemImage: "pencil")
+        }
+
+        Button { showsFolders = true } label: {
+            Label("Choose folders", systemImage: "folder")
+        }
+
+        Button { showsPhotoPicker = true } label: {
+            Label(
+                recipe.coverPath == nil ? "Add Cover Image" : "Replace Cover Image",
+                systemImage: "photo.badge.plus"
+            )
+        }
+
+        if recipe.coverPath != nil {
+            Button(role: .destructive) {
+                showsRemoveCoverConfirmation = true
+            } label: {
+                Label("Remove Cover Image", systemImage: "photo.badge.minus")
+            }
+        }
+
+        Divider()
+
+        Button(role: .destructive) {
+            showsDeleteConfirmation = true
+        } label: {
+            Label("Delete recipe", systemImage: "trash")
         }
     }
 

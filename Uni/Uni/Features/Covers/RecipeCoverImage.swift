@@ -124,7 +124,7 @@ private struct PlaceholderCoverTitle: View {
                 }
             }
             .padding(geometry.size.width * 0.1)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
     }
 }
