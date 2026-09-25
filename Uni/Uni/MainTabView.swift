@@ -124,8 +124,8 @@ private struct NewSheet: View {
             .uniCanvasBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                UniToolbarItem(placement: .cancellationAction) {
+                    UniCloseButton("Cancel") { dismiss() }
                 }
             }
             .sheet(isPresented: $showsImport) {

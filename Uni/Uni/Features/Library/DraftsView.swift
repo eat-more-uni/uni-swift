@@ -101,11 +101,15 @@ struct DraftsView: View {
             .navigationTitle("Drafts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "chevron.down")
+                UniToolbarItem(placement: .cancellationAction) {
+                    UniIconButton(
+                        "Close drafts",
+                        systemImage: "chevron.down",
+                        size: .navigation,
+                        tint: UniColor.ink1
+                    ) {
+                        dismiss()
                     }
-                    .accessibilityLabel("Close drafts")
                 }
             }
             .overlay {

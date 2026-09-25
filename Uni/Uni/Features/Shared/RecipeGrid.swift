@@ -25,13 +25,18 @@ struct RecipeViewToggle: View {
     @Binding var mode: RecipeViewMode
 
     var body: some View {
-        UniFloatingPicker(
-            selection: $mode,
-            items: RecipeViewMode.allCases,
-            appearance: .compact,
-            systemImage: { $0.systemImage },
-            title: { $0.title }
-        )
+        HStack(spacing: 2) {
+            ForEach(RecipeViewMode.allCases) { item in
+                UniIconButton(
+                    item.title,
+                    systemImage: item.systemImage,
+                    size: .compact,
+                    isSelected: mode == item
+                ) {
+                    withAnimation(UniMotion.liquid) { mode = item }
+                }
+            }
+        }
     }
 }
 

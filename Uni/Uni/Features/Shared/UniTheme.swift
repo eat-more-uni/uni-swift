@@ -13,6 +13,8 @@ enum UniColor {
     /// The page behind everything: warm off-white in light, near-black in
     /// dark, so glass chrome has something to refract against.
     static let canvas = Color(light: Color(hex: 0xEFECE5), dark: Color(hex: 0x121212))
+    /// The other mode's canvas, for text that should read as the page's opposite.
+    static let canvasInverse = Color(light: Color(hex: 0x121212), dark: Color(hex: 0xEFECE5))
     static let surfaceWarm = Color(light: Color(hex: 0xF7F5F0), dark: Color(hex: 0x1D1C1A))
     static let surfaceWarm2 = Color(light: Color(hex: 0xE5E2DA), dark: Color(hex: 0x282624))
 
@@ -133,6 +135,7 @@ enum UniMotion {
     static let pop = Animation.timingCurve(0.34, 1.56, 0.64, 1, duration: state)
 
     static let pressScale: CGFloat = 0.98
+    static let growScale: CGFloat = 1.08
     static let popScale: CGFloat = 1.15
 }
 
@@ -177,6 +180,10 @@ enum UniFont {
     )
     static let title1 = UniTextStyle(
         size: 21, weight: .semibold, tracking: 21 * tight, color: UniColor.ink1
+    )
+    /// Headings that divide a page into sections, like Folders and Recipes.
+    static let section = UniTextStyle(
+        size: 22.5, weight: .bold, tracking: 22.5 * tight, color: UniColor.canvasInverse
     )
     static let title2 = UniTextStyle(
         size: 17, weight: .semibold, color: UniColor.ink1

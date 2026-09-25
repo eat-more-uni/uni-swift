@@ -56,12 +56,12 @@ struct FolderAssignmentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .uniCanvasBackground()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                UniToolbarItem(placement: .cancellationAction) {
+                    UniCloseButton("Cancel") { dismiss() }
                         .disabled(isSaving)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Task { await save() } }
+                UniToolbarItem(placement: .confirmationAction) {
+                    UniTextButton("Save") { Task { await save() } }
                         .disabled(isLoading || isSaving)
                 }
             }

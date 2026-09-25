@@ -37,16 +37,18 @@ struct FolderRecipeSelectionView: View {
             .navigationTitle(mode == .add ? "Add to \(folder.name)" : "Edit \(folder.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                UniToolbarItem(placement: .cancellationAction) {
+                    UniCloseButton("Cancel") { dismiss() }
                         .disabled(isSaving)
                 }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    if mode == .edit, !recipes.isEmpty {
-                        Button(selectionButtonTitle) { toggleAll() }
-                            .disabled(isSaving)
+                UniToolbarItem(placement: .primaryAction) {
+                    HStack(spacing: UniSpace.s3) {
+                        if mode == .edit, !recipes.isEmpty {
+                            UniTextButton(selectionButtonTitle) { toggleAll() }
+                                .disabled(isSaving)
+                        }
+                        RecipeViewToggle(mode: $viewMode)
                     }
-                    RecipeViewToggle(mode: $viewMode)
                 }
             }
             .safeAreaInset(edge: .bottom) {
