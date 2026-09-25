@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct LibraryView: View {
+    @Environment(DockScrollState.self) private var dockScroll
     @State private var path = NavigationPath()
     @State private var showsNewFolder = false
     @State private var newFolderName = ""
@@ -10,16 +11,12 @@ struct LibraryView: View {
     let store: RecipeStore
     let onNewRecipe: () -> Void
 
+    private let headerHeight: CGFloat = 52
+
     var body: some View {
         NavigationStack(path: $path) {
             content
-                .navigationTitle("Kitchen")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        RecipeViewToggle(mode: $viewMode)
-                    }
-                }
+                .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: FolderListRoute.self) { _ in
                     FolderListView(store: store)
                 }
@@ -49,42 +46,50 @@ struct LibraryView: View {
             ProgressView("Loading recipes")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loaded:
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    folderStrip
+            ZStack(alignment: .top) {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        Color.clear.frame(height: headerHeight)
 
-                    if store.recipes.isEmpty {
-                        ContentUnavailableView {
-                            Label("No recipes yet", systemImage: "book.closed")
-                        } description: {
-                            Text("Create a recipe to start your kitchen.")
-                        } actions: {
-                            Button("New recipe", action: onNewRecipe)
-                                .buttonStyle(.borderedProminent)
-                        }
-                        .padding(.top, UniSpace.s10)
-                    } else {
-                        switch viewMode {
-                        case .gallery:
-                            RecipeGrid(
-                                recipes: store.recipes,
-                                store: store,
-                                foldersForRecipe: folders(for:),
-                                allowsDragging: true
-                            )
-                        case .list:
-                            RecipeRows(
-                                recipes: store.recipes,
-                                store: store,
-                                foldersForRecipe: folders(for:),
-                                allowsDragging: true
-                            )
+                        folderStrip
+
+                        if store.recipes.isEmpty {
+                            ContentUnavailableView {
+                                Label("No recipes yet", systemImage: "book.closed")
+                            } description: {
+                                Text("Create a recipe to start your kitchen.")
+                            } actions: {
+                                Button("New recipe", action: onNewRecipe)
+                                    .buttonStyle(.borderedProminent)
+                            }
+                            .padding(.top, UniSpace.s10)
+                        } else {
+                            switch viewMode {
+                            case .gallery:
+                                RecipeGrid(
+                                    recipes: store.recipes,
+                                    store: store,
+                                    foldersForRecipe: folders(for:),
+                                    allowsDragging: true
+                                )
+                            case .list:
+                                RecipeRows(
+                                    recipes: store.recipes,
+                                    store: store,
+                                    foldersForRecipe: folders(for:),
+                                    allowsDragging: true
+                                )
+                            }
                         }
                     }
                 }
+                .refreshable { await store.load() }
+                .dockScrollTracking()
+
+                libraryHeader
+                    .offset(y: -headerHeight * dockScroll.compactness)
+                    .animation(UniMotion.standard, value: dockScroll.compactness)
             }
-            .refreshable { await store.load() }
-            .dockScrollTracking()
         case .offline:
             unavailable(
                 title: "You're offline",
@@ -98,6 +103,34 @@ struct LibraryView: View {
                 description: error.localizedDescription
             )
         }
+    }
+
+    private var libraryHeader: some View {
+        HStack(spacing: UniSpace.s3) {
+            Image("UniLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 52, height: 32)
+                .accessibilityLabel("Uni")
+
+            Spacer(minLength: UniSpace.s2)
+
+            RecipeViewToggle(mode: $viewMode)
+
+            Button(action: onNewRecipe) {
+                Image(systemName: "plus")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(UniColor.terracotta)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.uniPressable)
+            .uniFloatingGlass(in: Circle(), prominence: .subtle)
+            .accessibilityLabel("New recipe")
+        }
+        .frame(height: headerHeight)
+        .padding(.horizontal, UniSpace.s3)
+        .background(UniColor.canvas)
     }
 
     /// Folders across the top of Kitchen. Each tile files a recipe dropped
