@@ -1113,6 +1113,26 @@ struct FolderPreviewTests {
     }
 }
 
+struct ProfilePhotoTests {
+    @Test func uses_the_avatar_url() {
+        #expect(ProfilePhoto.url(avatarURL: "https://a.test/me.jpg", picture: "https://b.test/me.jpg")
+            == URL(string: "https://a.test/me.jpg"))
+    }
+
+    @Test func falls_back_to_the_picture() {
+        #expect(ProfilePhoto.url(avatarURL: nil, picture: "https://b.test/me.jpg")
+            == URL(string: "https://b.test/me.jpg"))
+    }
+
+    @Test func has_no_photo_without_either() {
+        #expect(ProfilePhoto.url(avatarURL: nil, picture: nil) == nil)
+    }
+
+    @Test func ignores_an_empty_avatar_url() {
+        #expect(ProfilePhoto.url(avatarURL: "", picture: nil) == nil)
+    }
+}
+
 struct RecipeSourceHostTests {
     @Test func source_host_drops_www() {
         var recipe = sampleRecipe()

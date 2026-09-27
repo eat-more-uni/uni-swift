@@ -8,6 +8,7 @@ struct MainTabView: View {
     @State private var store = RecipeStore()
     @State private var dockScroll = DockScrollState()
     @State private var dockOverride = UniDockOverride()
+    @State private var profilePhoto: URL?
 
     /// Height the dock occupies, so lists can scroll clear of it.
     private let dockInset: CGFloat = 54
@@ -27,7 +28,8 @@ struct MainTabView: View {
             } else {
                 UniDock(
                     selection: $selectedItem,
-                    compactness: dockScroll.compactness
+                    compactness: dockScroll.compactness,
+                    profilePhoto: profilePhoto
                 )
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -39,6 +41,13 @@ struct MainTabView: View {
         }
         .sheet(isPresented: $showsNewSheet) {
             NewSheet(store: store)
+        }
+        .task {
+            guard let metadata = try? await supabase.auth.session.user.userMetadata else { return }
+            profilePhoto = ProfilePhoto.url(
+                avatarURL: metadata["avatar_url"]?.stringValue,
+                picture: metadata["picture"]?.stringValue
+            )
         }
     }
 
@@ -69,17 +78,6 @@ struct MainTabView: View {
 
             destination(.kitchen) {
                 LibraryView(store: store) { showsNewSheet = true }
-            }
-
-            destination(.pantry) {
-                NavigationStack {
-                    ComingSoonView(
-                        title: "Pantry",
-                        systemImage: "basket",
-                        goal: "What you cook with most, and what a single ingredient would unlock."
-                    )
-                    .dockSwipeNavigation()
-                }
             }
 
             destination(.profile) {
@@ -208,6 +206,17 @@ private struct NewSheet: View {
                 folderError = error.localizedDescription
             }
         }
+    }
+}
+
+/// Where a cook's profile photo lives in their sign-in details. Google
+/// sign-in supplies one; Apple doesn't.
+nonisolated enum ProfilePhoto {
+    static func url(avatarURL: String?, picture: String?) -> URL? {
+        [avatarURL, picture]
+            .compactMap { $0 }
+            .first { !$0.isEmpty }
+            .flatMap(URL.init(string:))
     }
 }
 

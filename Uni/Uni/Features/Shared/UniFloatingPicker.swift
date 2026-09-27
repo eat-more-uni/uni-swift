@@ -56,19 +56,22 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
     private let appearance: UniFloatingPickerAppearance
     private let systemImage: (Item) -> String
     private let title: (Item) -> String
+    private let photo: (Item) -> URL?
 
     init(
         selection: Binding<Item>,
         items: [Item],
         appearance: UniFloatingPickerAppearance = .dock,
         systemImage: @escaping (Item) -> String,
-        title: @escaping (Item) -> String
+        title: @escaping (Item) -> String,
+        photo: @escaping (Item) -> URL? = { _ in nil }
     ) {
         _selection = selection
         self.items = items
         self.appearance = appearance
         self.systemImage = systemImage
         self.title = title
+        self.photo = photo
     }
 
     var body: some View {
@@ -131,10 +134,7 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
 
     @ViewBuilder
     private func pickerItem(_ item: Item) -> some View {
-        let icon = Image(systemName: systemImage(item))
-            .font(.system(size: appearance.iconSize, weight: .regular))
-            .symbolVariant(appearance.floats || item == target ? .fill : .none)
-            .foregroundStyle(iconColor(for: item))
+        let icon = glyph(for: item)
             .frame(width: appearance.itemWidth)
             .frame(maxWidth: appearance.itemWidth == nil ? .infinity : nil)
             .frame(height: appearance.itemHeight)
@@ -148,6 +148,36 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
                 },
                 item: item
             )
+        }
+    }
+
+    /// An item's photo when it has one, such as the cook's profile picture,
+    /// in a white ring that turns terracotta while selected; otherwise its
+    /// symbol.
+    @ViewBuilder
+    private func glyph(for item: Item) -> some View {
+        let symbol = Image(systemName: systemImage(item))
+            .font(.system(size: appearance.iconSize, weight: .regular))
+            .symbolVariant(appearance.floats || item == target ? .fill : .none)
+            .foregroundStyle(iconColor(for: item))
+
+        if let url = photo(item) {
+            let side = appearance.iconSize + 5
+            AsyncImage(url: url) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                symbol
+            }
+            .frame(width: side, height: side)
+            .clipShape(Circle())
+            .overlay {
+                Circle().strokeBorder(
+                    item == target ? UniColor.terracotta : UniColor.white,
+                    lineWidth: 2
+                )
+            }
+        } else {
+            symbol
         }
     }
 

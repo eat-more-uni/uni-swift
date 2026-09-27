@@ -15,7 +15,8 @@ enum UniColor {
     static let canvas = Color(light: Color(hex: 0xEFECE5), dark: Color(hex: 0x121212))
     /// The other mode's canvas, for text that should read as the page's opposite.
     static let canvasInverse = Color(light: Color(hex: 0x121212), dark: Color(hex: 0xEFECE5))
-    static let surfaceWarm = Color(light: Color(hex: 0xF7F5F0), dark: Color(hex: 0x1D1C1A))
+    static let surfaceWarmLight = Color(hex: 0xF7F5F0)
+    static let surfaceWarm = Color(light: surfaceWarmLight, dark: Color(hex: 0x1D1C1A))
     static let surfaceWarm2 = Color(light: Color(hex: 0xE5E2DA), dark: Color(hex: 0x282624))
 
     static let ink1 = Color(light: Color(hex: 0x1C1A17), dark: Color(hex: 0xF7F5F1))
@@ -68,10 +69,7 @@ enum UniColor {
     static let dockIconSolid = Color(light: ink1, dark: white)
     /// Tints the docks' glass toward frost so it reads as a solid bar
     /// rather than a clear lens.
-    static let dockFrost = Color(
-        light: surfaceWarm.opacity(0.78),
-        dark: Color(hex: 0x1D1C1A).opacity(0.78)
-    )
+    static let dockFrostOpacity: Double = 0.73
 }
 
 /// The three sanctioned gradients. There is no fourth.
@@ -295,18 +293,26 @@ extension View {
 }
 
 private struct UniDockGlass<S: InsettableShape>: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
     let shape: S
 
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
-            content.glassEffect(.regular.tint(UniColor.dockFrost).interactive(), in: shape)
+            content.glassEffect(.regular.tint(frost).interactive(), in: shape)
         } else {
             content
-                .background(UniColor.dockFrost, in: shape)
+                .background(frost, in: shape)
                 .background(.regularMaterial, in: shape)
                 .overlay(shape.strokeBorder(UniColor.floatGlassEdge, lineWidth: 1))
                 .uniShadow(.floatSmall)
         }
+    }
+
+    /// Resolved per scheme, for the same reason as `UniSelectionBubble`.
+    private var frost: Color {
+        colorScheme == .dark
+            ? Color(hex: 0x1D1C1A).opacity(UniColor.dockFrostOpacity)
+            : UniColor.surfaceWarmLight.opacity(UniColor.dockFrostOpacity)
     }
 }
 
@@ -346,11 +352,15 @@ extension View {
     }
 }
 
-/// The translucent pill behind a selected item in the dock and view toggle.
+/// The pill behind a selected item in the docks. Resolved from the color
+/// scheme directly: a dynamic color inside the dock's glass keeps its old
+/// value until something else redraws the dock.
 struct UniSelectionBubble: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         Capsule()
-            .fill(UniColor.selectionHighlight.opacity(0.55))
+            .fill(colorScheme == .dark ? Color.white.opacity(0.18) : Color(hex: 0x1C1A17).opacity(0.10))
     }
 }
 

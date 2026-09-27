@@ -9,6 +9,8 @@ struct UniDock: View {
     @Binding var selection: UniDockItem
     /// 0 is full size; 1 is fully shrunk while the cook scrolls down.
     var compactness: CGFloat = 0
+    /// Shown in place of the profile icon when the cook has one.
+    var profilePhoto: URL?
 
     /// The smallest the dock gets, as a fraction of full size.
     private let minimumScale: CGFloat = 0.9
@@ -18,7 +20,8 @@ struct UniDock: View {
             selection: $selection,
             items: UniDockItem.allCases,
             systemImage: { $0.systemImage },
-            title: { $0.title }
+            title: { $0.title },
+            photo: { $0 == .profile ? profilePhoto : nil }
         )
         .padding(.horizontal, UniSpace.s4)
         .scaleEffect(1 - (1 - minimumScale) * compactness, anchor: .bottom)
@@ -121,7 +124,6 @@ private struct UniDockActionStyle: ButtonStyle {
 enum UniDockItem: String, CaseIterable, Identifiable {
     case kitchen
     case feed
-    case pantry
     case profile
 
     var id: String { rawValue }
@@ -130,7 +132,6 @@ enum UniDockItem: String, CaseIterable, Identifiable {
         switch self {
         case .kitchen: "Kitchen"
         case .feed: "Feed"
-        case .pantry: "Pantry"
         case .profile: "Profile"
         }
     }
@@ -139,7 +140,6 @@ enum UniDockItem: String, CaseIterable, Identifiable {
         switch self {
         case .kitchen: "house"
         case .feed: "magnifyingglass"
-        case .pantry: "basket"
         case .profile: "person.crop.circle"
         }
     }
