@@ -20,7 +20,7 @@ enum UniFloatingPickerAppearance {
 
     fileprivate var iconSize: CGFloat {
         switch self {
-        case .dock: 17
+        case .dock: 21
         case .compact: 13
         }
     }
@@ -133,8 +133,8 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
     private func pickerItem(_ item: Item) -> some View {
         let icon = Image(systemName: systemImage(item))
             .font(.system(size: appearance.iconSize, weight: .regular))
-            .symbolVariant(item == target ? .fill : .none)
-            .foregroundStyle(item == target ? UniColor.terracottaBright : UniColor.dockIcon)
+            .symbolVariant(appearance.floats || item == target ? .fill : .none)
+            .foregroundStyle(iconColor(for: item))
             .frame(width: appearance.itemWidth)
             .frame(maxWidth: appearance.itemWidth == nil ? .infinity : nil)
             .frame(height: appearance.itemHeight)
@@ -149,6 +149,12 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
                 item: item
             )
         }
+    }
+
+    /// The dock's icons are all solid; its bubble marks the selection.
+    private func iconColor(for item: Item) -> Color {
+        if appearance.floats { return UniColor.dockIconSolid }
+        return item == target ? UniColor.terracottaBright : UniColor.dockIcon
     }
 
     private func accessible(_ view: some View, item: Item) -> some View {
@@ -174,7 +180,7 @@ private struct FloatingChrome<Scrub: Gesture>: ViewModifier {
             content
                 .contentShape(Capsule())
                 .gesture(scrub)
-                .uniFloatingGlass(in: Capsule())
+                .uniDockGlass(in: Capsule())
         } else {
             content
         }

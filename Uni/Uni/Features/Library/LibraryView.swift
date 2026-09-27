@@ -5,9 +5,10 @@ struct LibraryView: View {
     @State private var showsNewFolder = false
     @State private var newFolderName = ""
     @State private var folderError: String?
-    @State private var viewMode: RecipeViewMode = .list
+    @State private var viewMode: RecipeViewMode = .gallery
     @State private var selectedFolderID: Folder.ID?
     @State private var showsTopBar = true
+    @Namespace private var folderZoom
 
     let store: RecipeStore
     let onNewRecipe: () -> Void
@@ -21,13 +22,24 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack(path: $path) {
             content
+                .dockSwipeNavigation()
                 .toolbar(.hidden, for: .navigationBar)
                 .uniCanvasBackground()
                 .navigationDestination(for: FolderListRoute.self) { _ in
-                    FolderListView(store: store)
+                    FolderListView(store: store, zoomNamespace: folderZoom) { route in
+                        path.append(route)
+                    }
                 }
                 .navigationDestination(for: Folder.self) { folder in
                     FolderDetailView(store: store, folder: folder)
+                }
+                .navigationDestination(for: FolderZoomRoute.self) { route in
+                    FolderDetailView(
+                        store: store,
+                        folder: route.folder,
+                        opensFrom: zoomsFolders ? route.coverShape : nil
+                    )
+                    .zoomDestination(id: route.sourceID, in: folderZoom)
                 }
         }
         .alert("New folder", isPresented: $showsNewFolder) {
@@ -61,8 +73,8 @@ struct LibraryView: View {
 
                         sectionHeading("Recipes")
                             .padding(.horizontal, UniSpace.s4)
-                            .padding(.top, UniSpace.s4)
-                            .padding(.bottom, UniSpace.s3)
+                            .padding(.top, UniSpace.s8)
+                            .padding(.bottom, UniSpace.s4)
 
                         if visibleRecipes.isEmpty && activeFolderID != nil {
                             ContentUnavailableView(
@@ -181,6 +193,7 @@ struct LibraryView: View {
         // The dock's bottom margin is meant for the page, not this strip.
         .contentMargins(.bottom, 0, for: .scrollContent)
         .frame(height: tagBarHeight)
+        .dockSwipeExcluded()
     }
 
     private func tag(_ title: String, folderID: Folder.ID?) -> some View {
@@ -230,6 +243,11 @@ struct LibraryView: View {
         return published.filter { $0.folderIDs.contains(activeFolderID) }
     }
 
+    /// Zoom navigation, and so the gathered opening, needs iOS 18.
+    private var zoomsFolders: Bool {
+        if #available(iOS 18, *) { true } else { false }
+    }
+
     private func sectionHeading(_ title: String) -> some View {
         Text(title)
             .uniText(UniFont.section)
@@ -239,7 +257,7 @@ struct LibraryView: View {
     /// Folders across the top of Kitchen. Each tile files a recipe dropped
     /// onto it; the strip ends with a tile that makes a new folder.
     private var folderStrip: some View {
-        VStack(alignment: .leading, spacing: UniSpace.s3) {
+        VStack(alignment: .leading, spacing: UniSpace.s4) {
             HStack(alignment: .firstTextBaseline) {
                 sectionHeading("Folders")
                 Spacer()
@@ -263,11 +281,14 @@ struct LibraryView: View {
                         FolderTile(
                             folder: folder,
                             recipes: store.recipes,
+                            zoomNamespace: folderZoom,
                             coverRefreshID: store.coverRefreshID(for:)
                         ) { recipes in
                             file(recipes, into: folder)
                         }
-                        .onTapGesture { path.append(folder) }
+                        .contractExpandTap {
+                            path.append(FolderZoomRoute(folder: folder, coverShape: .portrait))
+                        }
                     }
 
                     NewFolderTile {
@@ -280,8 +301,9 @@ struct LibraryView: View {
                 // scroll view would otherwise clip the highlight.
                 .padding(.vertical, UniSpace.s1)
             }
+            .dockSwipeExcluded()
         }
-        .padding(.vertical, UniSpace.s3)
+        .padding(.top, UniSpace.s5)
     }
 
     private var showsFolderError: Binding<Bool> {
@@ -338,3 +360,14 @@ struct LibraryView: View {
 
 /// Pushes the full folder screen from Kitchen's strip.
 struct FolderListRoute: Hashable {}
+
+/// Opens a folder by zooming out of its cover, in Kitchen's folder row
+/// (upright) or in all folders (on its side).
+struct FolderZoomRoute: Hashable {
+    let folder: Folder
+    let coverShape: FolderTileShape
+
+    /// Each cover is its own zoom source, so a folder showing in both places
+    /// zooms from the one that was tapped.
+    var sourceID: String { "\(folder.id.uuidString)-\(coverShape)" }
+}

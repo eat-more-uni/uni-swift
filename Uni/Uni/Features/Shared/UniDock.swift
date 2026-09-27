@@ -56,7 +56,7 @@ struct UniActionDock: View {
             }
         }
         .padding(UniSpace.s1)
-        .uniFloatingGlass(in: Capsule())
+        .uniDockGlass(in: Capsule())
         .padding(.horizontal, UniSpace.s4)
     }
 }
@@ -73,16 +73,18 @@ private struct UniDockActionButton: View {
             flash()
             action.action()
         } label: {
-            HStack(spacing: UniSpace.s2) {
+            VStack(spacing: 2) {
                 Image(systemName: action.systemImage)
-                    .font(.system(size: 17, weight: .regular))
+                    .font(.system(size: 21, weight: .regular))
+                    .symbolVariant(.fill)
+                    .frame(height: 24)
                 Text(action.title)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
             }
-            .foregroundStyle(UniColor.tealInk)
+            .foregroundStyle(UniColor.dockIconSolid)
             .opacity(action.isEnabled ? 1 : 0.4)
             .frame(maxWidth: .infinity)
-            .frame(height: 34)
+            .frame(height: 46)
             .contentShape(Capsule())
         }
         .buttonStyle(UniDockActionStyle(isFlashing: isFlashing))
@@ -221,4 +223,68 @@ struct UniPressableButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == UniPressableButtonStyle {
     static var uniPressable: UniPressableButtonStyle { UniPressableButtonStyle() }
+}
+
+// MARK: - Swiping between dock destinations
+
+extension EnvironmentValues {
+    /// Moves the dock one destination along: +1 for the next, -1 for the
+    /// previous. Nil where there is no dock.
+    @Entry var dockStep: ((Int) -> Void)? = nil
+}
+
+/// Frames, in global space, of horizontal scrollers that keep their own
+/// swipes.
+private struct DockSwipeExclusionsKey: PreferenceKey {
+    static let defaultValue: [CGRect] = []
+
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) {
+        value.append(contentsOf: nextValue())
+    }
+}
+
+private struct DockSwipeNavigation: ViewModifier {
+    @Environment(\.dockStep) private var dockStep
+    @State private var exclusions: [CGRect] = []
+
+    /// How far, in points, a mostly-sideways swipe travels before it counts.
+    private let threshold: CGFloat = 70
+
+    func body(content: Content) -> some View {
+        content
+            .onPreferenceChange(DockSwipeExclusionsKey.self) { exclusions = $0 }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 24, coordinateSpace: .global)
+                    .onEnded { value in
+                        guard let dockStep,
+                              !exclusions.contains(where: { $0.contains(value.startLocation) })
+                        else { return }
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        guard abs(dx) > threshold, abs(dx) > abs(dy) * 2 else { return }
+                        dockStep(dx < 0 ? 1 : -1)
+                    }
+            )
+    }
+}
+
+extension View {
+    /// Lets a sideways swipe on this screen move to the neighbouring dock
+    /// destination. Put it on a destination's root screen only, so pushed
+    /// screens keep the system back swipe.
+    func dockSwipeNavigation() -> some View {
+        modifier(DockSwipeNavigation())
+    }
+
+    /// Keeps sideways swipes inside this horizontal scroller for scrolling.
+    func dockSwipeExcluded() -> some View {
+        background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: DockSwipeExclusionsKey.self,
+                    value: [proxy.frame(in: .global)]
+                )
+            }
+        }
+    }
 }

@@ -23,6 +23,13 @@ nonisolated struct Recipe: Codable, Identifiable {
 
     var folderCount: Int { folderIDs.count }
 
+    /// The site a recipe came from, without "www.", or nil when it has no
+    /// usable source link.
+    var sourceHost: String? {
+        guard let sourceURL, let host = URL(string: sourceURL)?.host() else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
     var displayTitle: String {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmedTitle.isEmpty ? "Untitled draft" : trimmedTitle

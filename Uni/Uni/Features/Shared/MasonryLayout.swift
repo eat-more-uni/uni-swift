@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum GalleryLayoutMetrics {
-    static let bezel = UniSpace.s1
+    static let bezel = UniSpace.s2
     static let targetColumnWidth: CGFloat = 180
     static let columnSpacing = UniSpace.s3
 
@@ -18,7 +18,7 @@ enum GalleryLayoutMetrics {
 /// measured height at the proposed column width.
 struct MasonryLayout: Layout {
     var horizontalSpacing: CGFloat = GalleryLayoutMetrics.columnSpacing
-    var verticalSpacing: CGFloat = UniSpace.s3
+    var verticalSpacing: CGFloat = UniSpace.s4
 
     struct Cache {
         var width: CGFloat = 0

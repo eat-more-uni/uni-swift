@@ -60,6 +60,8 @@ struct RecipeRows: View {
 }
 
 struct RecipeRow: View {
+    @Environment(\.recipeGathering) private var gathering
+
     let recipe: Recipe
     let folders: [Folder]
     let coverRefreshID: UUID
@@ -71,6 +73,7 @@ struct RecipeRow: View {
             RecipeCoverImage(path: recipe.coverPath, refreshID: coverRefreshID)
                 .frame(width: 56, height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
+                .gatherLanding(recipe.id, in: gathering)
                 .overlay {
                     if isSelected == true {
                         RoundedRectangle(cornerRadius: UniRadius.md)
@@ -88,18 +91,22 @@ struct RecipeRow: View {
 
             VStack(alignment: .leading, spacing: UniSpace.s1) {
                 Text(recipe.displayTitle)
-                    .font(.system(size: 16, weight: recipe.status == .draft ? .regular : .medium))
+                    .font(.system(size: 15, weight: recipe.status == .draft ? .regular : .medium))
                     .foregroundStyle(UniColor.ink1)
                     .lineLimit(1)
 
-                Text(metadata)
-                    .uniText(UniFont.meta)
-                    .lineLimit(1)
+                if let sourceHost = recipe.sourceHost {
+                    Text(sourceHost)
+                        .uniText(UniFont.meta)
+                        .lineLimit(1)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(gathering?.hidesSurroundings == true ? 0 : 1)
         }
         .opacity(recipe.status == .draft ? 0.62 : 1)
-        .padding(.vertical, UniSpace.s3)
+        .opacity(gathering?.hidesSurroundings == true && gathering?.isFlying(recipe.id) == false ? 0 : 1)
+        .padding(.vertical, UniSpace.s4)
         .padding(.horizontal, UniSpace.s5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -109,19 +116,8 @@ struct RecipeRow: View {
                 .frame(height: 1)
                 .padding(.leading, UniSpace.s5 + 56 + 14)
                 .padding(.trailing, UniSpace.s5)
+                .opacity(gathering?.hidesSurroundings == true ? 0 : 1)
         }
     }
 
-    private var metadata: String {
-        if recipe.status == .draft {
-            return "Draft"
-        }
-
-        if let sourceURL = recipe.sourceURL,
-           let host = URL(string: sourceURL)?.host {
-            return host.replacingOccurrences(of: "www.", with: "")
-        }
-
-        return folders.first?.name ?? "Unfiled"
-    }
 }

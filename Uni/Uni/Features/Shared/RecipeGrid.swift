@@ -112,7 +112,7 @@ struct RecipeGrid: View {
     @ViewBuilder
     private func destination(for recipe: Recipe) -> some View {
         if #available(iOS 18.0, *) {
-            RecipeDetailView(store: store, recipe: recipe)
+            RecipeDetailView(store: store, recipe: recipe, revealsAfterZoom: true)
                 .navigationTransition(.zoom(sourceID: recipe.id, in: transitionNamespace))
         } else {
             RecipeDetailView(store: store, recipe: recipe)
@@ -121,6 +121,8 @@ struct RecipeGrid: View {
 }
 
 private struct RecipeTile: View {
+    @Environment(\.recipeGathering) private var gathering
+
     let recipe: Recipe
     let folders: [Folder]
     let coverRefreshID: UUID
@@ -135,18 +137,23 @@ private struct RecipeTile: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(recipe.displayTitle)
-                    .font(.system(size: 14, weight: recipe.status == .draft ? .regular : .medium))
+                    .font(.system(size: 13, weight: recipe.status == .draft ? .regular : .medium))
                     .foregroundStyle(UniColor.ink1)
                     .lineLimit(2)
 
-                Text(metadata)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(UniColor.gray)
-                    .lineLimit(1)
+                if let sourceHost = recipe.sourceHost {
+                    Text(sourceHost)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(UniColor.gray)
+                        .lineLimit(1)
+                }
             }
-            .padding(.top, 7)
+            .padding(.top, UniSpace.s2)
+            .padding(.horizontal, UniSpace.s1)
+            .opacity(gathering?.hidesSurroundings == true ? 0 : 1)
         }
         .opacity(recipe.status == .draft ? 0.62 : 1)
+        .opacity(gathering?.hidesSurroundings == true && gathering?.isFlying(recipe.id) == false ? 0 : 1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -163,6 +170,7 @@ private struct RecipeTile: View {
         .aspectRatio(preservesCoverRatio ? nil : 4 / 3, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
+        .gatherLanding(recipe.id, in: gathering)
         .overlay {
             if isSelected == true {
                 RoundedRectangle(cornerRadius: UniRadius.md)
@@ -185,18 +193,6 @@ private struct RecipeTile: View {
         }
     }
 
-    private var metadata: String {
-        if recipe.status == .draft {
-            return "Draft"
-        }
-
-        if let sourceURL = recipe.sourceURL,
-           let host = URL(string: sourceURL)?.host {
-            return host.replacingOccurrences(of: "www.", with: "")
-        }
-
-        return folders.first?.name ?? "Unfiled"
-    }
 }
 
 /// Toggles a recipe in or out of a selection, with a selection tick.

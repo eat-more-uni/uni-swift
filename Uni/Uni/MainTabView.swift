@@ -19,6 +19,7 @@ struct MainTabView: View {
                 .contentMargins(.bottom, dockInset, for: .scrollContent)
                 .environment(dockScroll)
                 .environment(dockOverride)
+                .environment(\.dockStep, stepDock)
 
             if let actions = dockOverride.actions {
                 UniActionDock(actions: actions)
@@ -32,12 +33,23 @@ struct MainTabView: View {
             }
         }
         .tint(UniColor.terracotta)
+        .scrollIndicators(.hidden)
         .onChange(of: selectedItem) {
             withAnimation(UniMotion.glide) { dockScroll.reset() }
         }
         .sheet(isPresented: $showsNewSheet) {
             NewSheet(store: store)
         }
+    }
+
+    /// A swipe slides to the neighbouring destination; dock taps switch
+    /// straight away.
+    private func stepDock(_ step: Int) {
+        let items = UniDockItem.allCases
+        guard let index = items.firstIndex(of: selectedItem),
+              items.indices.contains(index + step)
+        else { return }
+        withAnimation(UniMotion.glide) { selectedItem = items[index + step] }
     }
 
     /// Every destination stays alive so switching away and back keeps its
@@ -51,6 +63,7 @@ struct MainTabView: View {
                         systemImage: "square.stack",
                         goal: "Recipes from everyone else."
                     )
+                    .dockSwipeNavigation()
                 }
             }
 
@@ -65,13 +78,26 @@ struct MainTabView: View {
                         systemImage: "basket",
                         goal: "What you cook with most, and what a single ingredient would unlock."
                     )
+                    .dockSwipeNavigation()
                 }
             }
 
             destination(.profile) {
                 ProfileView()
+                    .dockSwipeNavigation()
             }
         }
+    }
+
+    /// Destinations wait just off to the side they sit on in the dock, so an
+    /// animated switch slides the new one in and the old one out.
+    private func slideOffset(for item: UniDockItem) -> CGFloat {
+        let items = UniDockItem.allCases
+        guard let index = items.firstIndex(of: item),
+              let selected = items.firstIndex(of: selectedItem),
+              index != selected
+        else { return 0 }
+        return index < selected ? -UniSpace.s12 : UniSpace.s12
     }
 
     @ViewBuilder
@@ -81,6 +107,7 @@ struct MainTabView: View {
     ) -> some View {
         let isActive = selectedItem == item
         content()
+            .offset(x: slideOffset(for: item))
             .opacity(isActive ? 1 : 0)
             .allowsHitTesting(isActive)
             .accessibilityHidden(!isActive)

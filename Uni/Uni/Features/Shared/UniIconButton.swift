@@ -160,17 +160,20 @@ struct UniTextButton: View {
     private let title: String
     private let tint: Color
     private let style: Style
+    private let widestTitle: String?
     private let action: () -> Void
 
     init(
         _ title: String,
         tint: Color = UniColor.terracotta,
         style: Style = .plain,
+        widestTitle: String? = nil,
         action: @escaping () -> Void
     ) {
         self.title = title
         self.tint = tint
         self.style = style
+        self.widestTitle = widestTitle
         self.action = action
     }
 
@@ -179,7 +182,14 @@ struct UniTextButton: View {
             taps += 1
             action()
         } label: {
-            Text(title)
+            // Sized to the widest title it can show, so a title that
+            // toggles doesn't resize the button.
+            ZStack {
+                if let widestTitle {
+                    Text(widestTitle).hidden()
+                }
+                Text(title)
+            }
                 .font(.system(size: style == .filled ? 14 : 16, weight: .semibold))
                 .foregroundStyle(style == .filled ? UniColor.white : tint)
                 .padding(.horizontal, style == .filled ? UniSpace.s3 : UniSpace.s1)
@@ -285,4 +295,50 @@ struct UniGrowButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == UniGrowButtonStyle {
     static var uniGrow: UniGrowButtonStyle { UniGrowButtonStyle() }
+}
+
+/// A full-width pill for the choices in a confirmation, like Delete or
+/// Cancel. `filled` for the choice being confirmed, `plain` for the rest.
+struct UniWideButton: View {
+    enum Style {
+        case filled
+        case plain
+    }
+
+    @State private var taps = 0
+
+    private let title: String
+    private let tint: Color
+    private let style: Style
+    private let action: () -> Void
+
+    init(_ title: String, tint: Color, style: Style = .filled, action: @escaping () -> Void) {
+        self.title = title
+        self.tint = tint
+        self.style = style
+        self.action = action
+    }
+
+    var body: some View {
+        Button {
+            taps += 1
+            action()
+        } label: {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(style == .filled ? UniColor.white : tint)
+                .frame(maxWidth: .infinity)
+                .frame(height: 40)
+                .background {
+                    if style == .filled {
+                        Capsule().fill(tint)
+                    } else {
+                        Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
+                    }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.uniGrow)
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+    }
 }

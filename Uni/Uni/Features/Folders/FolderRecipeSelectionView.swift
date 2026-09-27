@@ -8,7 +8,7 @@ enum FolderRecipeSelectionMode: Equatable {
 struct FolderRecipeSelectionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedIDs: Set<UUID> = []
-    @State private var viewMode: RecipeViewMode = .list
+    @State private var viewMode: RecipeViewMode = .gallery
     @State private var isSaving = false
     @State private var errorMessage: String?
 

@@ -11,10 +11,16 @@ enum FolderPreview {
         in recipes: [Recipe],
         limit: Int = mosaicCount
     ) -> [String] {
-        members(of: folder, in: recipes)
-            .compactMap(\.coverPath)
-            .prefix(limit)
-            .map { $0 }
+        coverRecipes(of: folder, in: recipes, limit: limit).compactMap(\.coverPath)
+    }
+
+    /// The members whose covers fill the mosaic, in mosaic order.
+    static func coverRecipes(
+        of folder: Folder,
+        in recipes: [Recipe],
+        limit: Int = mosaicCount
+    ) -> [Recipe] {
+        Array(members(of: folder, in: recipes).filter { $0.coverPath != nil }.prefix(limit))
     }
 
     static func memberCount(of folder: Folder, in recipes: [Recipe]) -> Int {
@@ -39,20 +45,24 @@ enum FolderPreview {
     }
 }
 
-/// Folder covers are golden rectangles. Kitchen's strip stands them upright;
+/// Folder covers are near-golden rectangles. Kitchen's strip stands them upright;
 /// the all folders grid lays them on their side.
-enum FolderTileShape {
+enum FolderTileShape: Hashable {
     case portrait
     case landscape
 
     static let goldenRatio: CGFloat = (1 + 5.squareRoot()) / 2
+    /// Long edge over short edge: a touch squatter than golden, so covers
+    /// don't read as strips. The mosaic inside still splits on the golden
+    /// ratio.
+    static let edgeRatio: CGFloat = goldenRatio * 0.9
     static let portraitWidth: CGFloat = 86
 
     /// Width over height.
     var aspectRatio: CGFloat {
         switch self {
-        case .portrait: 1 / Self.goldenRatio
-        case .landscape: Self.goldenRatio
+        case .portrait: 1 / Self.edgeRatio
+        case .landscape: Self.edgeRatio
         }
     }
 }
@@ -63,6 +73,8 @@ struct FolderTile: View {
     let folder: Folder
     let recipes: [Recipe]
     var shape: FolderTileShape = .portrait
+    /// Makes the cover the source of a zoom into this folder.
+    var zoomNamespace: Namespace.ID? = nil
     let coverRefreshID: (UUID) -> UUID
     let onDrop: ([Recipe]) -> Void
 
@@ -84,6 +96,7 @@ struct FolderTile: View {
                         lineWidth: isTargeted ? 2 : 1
                     )
             }
+            .zoomSource(id: FolderZoomRoute(folder: folder, coverShape: shape).sourceID, in: zoomNamespace)
             .scaleEffect(isTargeted ? 1.04 : 1)
             .animation(UniMotion.standard, value: isTargeted)
 
@@ -212,5 +225,32 @@ struct NewFolderTile: View {
             .frame(width: FolderTileShape.portraitWidth, alignment: .leading)
         }
         .buttonStyle(.uniPressable)
+    }
+}
+
+/// The golden mosaic's cell frames, as a layout other views can pin to.
+/// Cell `index` of a portrait or landscape golden rectangle of `size`.
+enum FolderMosaicGeometry {
+    static let gap: CGFloat = 1
+
+    static func cell(_ index: Int, of shape: FolderTileShape, in size: CGSize) -> CGRect {
+        switch shape {
+        case .portrait:
+            let lead = (size.height - gap) / FolderTileShape.goldenRatio
+            let half = (size.width - gap) / 2
+            switch index {
+            case 0: return CGRect(x: 0, y: 0, width: size.width, height: lead)
+            case 1: return CGRect(x: 0, y: lead + gap, width: half, height: size.height - lead - gap)
+            default: return CGRect(x: half + gap, y: lead + gap, width: half, height: size.height - lead - gap)
+            }
+        case .landscape:
+            let lead = (size.width - gap) / FolderTileShape.goldenRatio
+            let half = (size.height - gap) / 2
+            switch index {
+            case 0: return CGRect(x: 0, y: 0, width: lead, height: size.height)
+            case 1: return CGRect(x: lead + gap, y: 0, width: size.width - lead - gap, height: half)
+            default: return CGRect(x: lead + gap, y: half + gap, width: size.width - lead - gap, height: half)
+            }
+        }
     }
 }

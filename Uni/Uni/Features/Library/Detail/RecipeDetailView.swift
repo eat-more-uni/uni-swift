@@ -14,12 +14,19 @@ struct RecipeDetailView: View {
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var errorTitle = "Recipe Error"
     @State private var errorMessage: String?
+    @State private var isRevealed: Bool
 
     let store: RecipeStore
+    private let revealsAfterZoom: Bool
 
-    init(store: RecipeStore, recipe: Recipe) {
+    /// - Parameter revealsAfterZoom: holds everything but the cover back until
+    ///   a zoom transition has carried the cover into place, then brings the
+    ///   rest of the recipe in.
+    init(store: RecipeStore, recipe: Recipe, revealsAfterZoom: Bool = false) {
         self.store = store
+        self.revealsAfterZoom = revealsAfterZoom
         _recipe = State(initialValue: recipe)
+        _isRevealed = State(initialValue: !revealsAfterZoom)
     }
 
     var body: some View {
@@ -32,6 +39,7 @@ struct RecipeDetailView: View {
                         ProgressView("Loading recipe")
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, UniSpace.s8)
+                            .opacity(isRevealed ? 1 : 0)
                     } else {
                         VStack(alignment: .leading, spacing: UniSpace.s6) {
                             header
@@ -41,12 +49,17 @@ struct RecipeDetailView: View {
                             notes
                         }
                         .padding(UniSpace.s4)
+                        .opacity(isRevealed ? 1 : 0)
+                        .offset(y: isRevealed ? 0 : UniSpace.s8)
                     }
                 }
             }
 
-            topFade(topInset: deviceTopSafeAreaInset)
-            floatingControls(topInset: deviceTopSafeAreaInset)
+            Group {
+                topFade(topInset: deviceTopSafeAreaInset)
+                floatingControls(topInset: deviceTopSafeAreaInset)
+            }
+            .opacity(isRevealed ? 1 : 0)
         }
         .ignoresSafeArea(edges: .top)
         .navigationBarBackButtonHidden(true)
@@ -59,6 +72,11 @@ struct RecipeDetailView: View {
             }
         }
         .task { await load() }
+        .task {
+            guard !isRevealed else { return }
+            try? await Task.sleep(for: UniMotion.zoomSettle)
+            withAnimation(UniMotion.unfold) { isRevealed = true }
+        }
         .photosPicker(
             isPresented: $showsPhotoPicker,
             selection: $selectedPhoto,

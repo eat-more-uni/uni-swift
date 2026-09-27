@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct FolderDetailView: View {
+    @Environment(\.dismiss) private var dismiss
     @Environment(UniDockOverride.self) private var dockOverride: UniDockOverride?
     @AppStorage private var storedViewMode: String
     @State private var addSheet: FolderRecipeSelectionMode?
@@ -9,17 +10,26 @@ struct FolderDetailView: View {
     @State private var draftName = ""
     @State private var filing: FolderFiling?
     @State private var showsTrashOptions = false
+    @State private var showsDeleteFolder = false
+    @FocusState private var isNameFocused: Bool
     @State private var isWorking = false
     @State private var errorMessage: String?
+    @State private var gatherPhase: RecipeGatherPhase
+    private let coverShape: FolderTileShape
 
     let store: RecipeStore
     let folder: Folder
 
-    init(store: RecipeStore, folder: Folder) {
+    /// - Parameter opensFrom: the shape of the cover a zoom opened this folder
+    ///   from. The page starts with the cover recipes in that mosaic, then
+    ///   scatters them to their places.
+    init(store: RecipeStore, folder: Folder, opensFrom coverShape: FolderTileShape? = nil) {
         self.store = store
         self.folder = folder
+        self.coverShape = coverShape ?? .landscape
+        _gatherPhase = State(initialValue: coverShape == nil ? .settled : .gathered)
         _storedViewMode = AppStorage(
-            wrappedValue: "list",
+            wrappedValue: "gallery",
             "folderViewMode.\(folder.id.uuidString)"
         )
     }
@@ -55,9 +65,16 @@ struct FolderDetailView: View {
                         )
                     }
                 }
+                .padding(.top, UniSpace.s4)
             }
             .refreshable { await store.load() }
             .dockScrollTracking()
+            .overlayPreferenceValue(RecipeCoverAnchorsKey.self) { landings in
+                if gatherPhase != .settled {
+                    flyingCovers(to: landings)
+                }
+            }
+            .environment(\.recipeGathering, gathering)
         }
         .toolbar(.hidden, for: .navigationBar)
         .uniCanvasBackground()
@@ -82,16 +99,19 @@ struct FolderDetailView: View {
                 Task { await file(into: destination, by: filing) }
             }
         }
-        .confirmationDialog(
-            trashTitle,
-            isPresented: $showsTrashOptions,
-            titleVisibility: .visible
-        ) {
-            Button("Remove from \(currentFolder.name)") { Task { await removeSelected() } }
-            Button(deleteTitle, role: .destructive) { Task { await deleteSelected() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Removing keeps the recipes in your kitchen. Deleting cannot be undone.")
+        .sheet(isPresented: $showsTrashOptions) {
+            RemoveRecipesSheet(
+                recipeCount: selectedIDs.count,
+                onRemove: { Task { await removeSelected() } }
+            )
+        }
+        .topSheet(isPresented: $showsDeleteFolder) { dismiss in
+            DeleteFolderPanel {
+                dismiss()
+            } onDelete: {
+                dismiss()
+                Task { await deleteFolder() }
+            }
         }
         .alert("Folder Error", isPresented: showsError) {
             Button("OK", role: .cancel) {}
@@ -102,6 +122,13 @@ struct FolderDetailView: View {
             selectedIDs.formIntersection(memberIDs)
         }
         .onChange(of: selectedIDs) { publishDockActions() }
+        .task {
+            guard gatherPhase == .gathered else { return }
+            try? await Task.sleep(for: UniMotion.scatterDelay)
+            withAnimation(UniMotion.scatter) { gatherPhase = .scattering }
+            try? await Task.sleep(for: UniMotion.scatterDuration)
+            gatherPhase = .settled
+        }
         .onDisappear {
             isEditing = false
             selectedIDs.removeAll()
@@ -132,7 +159,7 @@ struct FolderDetailView: View {
                     .padding(.leading, -UniSpace.s2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(currentFolder.name)
-                        .uniText(UniFont.title1)
+                        .uniText(UniFont.section)
                         .lineLimit(1)
                     Text(memberSummary)
                         .uniText(UniFont.meta)
@@ -156,14 +183,22 @@ struct FolderDetailView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if currentFolder.isPermanent {
                         Text(currentFolder.name)
-                            .uniText(UniFont.title1)
+                            .uniText(UniFont.section)
                             .lineLimit(1)
                     } else {
                         TextField("Folder name", text: $draftName)
-                            .font(UniFont.title1.font)
+                            .font(UniFont.section.font)
                             .foregroundStyle(UniColor.ink1)
                             .submitLabel(.done)
+                            .focused($isNameFocused)
                             .onSubmit { Task { await commitRename() } }
+                            .padding(.bottom, 2)
+                            .overlay(alignment: .bottom) {
+                                Rectangle()
+                                    .fill(isNameFocused ? UniColor.teal : UniColor.hairlineStrong)
+                                    .frame(height: isNameFocused ? 2 : 1.5)
+                                    .animation(UniMotion.standard, value: isNameFocused)
+                            }
                     }
                     Text(selectionSummary)
                         .uniText(UniFont.meta)
@@ -172,9 +207,62 @@ struct FolderDetailView: View {
                 .accessibilityAddTraits(.isHeader)
             }
         } trailing: {
-            UniTextButton(selectAllTitle, tint: UniColor.teal, style: .filled) { toggleAll() }
+            if !currentFolder.isPermanent {
+                UniTextButton("Delete", tint: .red) { showsDeleteFolder = true }
+            }
+            UniTextButton(
+                selectAllTitle,
+                tint: UniColor.teal,
+                style: .filled,
+                widestTitle: "Deselect All"
+            ) { toggleAll() }
                 .disabled(members.isEmpty)
         }
+    }
+
+    private var coverRecipes: [Recipe] {
+        FolderPreview.coverRecipes(of: currentFolder, in: store.recipes)
+    }
+
+    private var gathering: RecipeGathering? {
+        guard gatherPhase != .settled else { return nil }
+        return RecipeGathering(flyingIDs: coverRecipes.map(\.id), phase: gatherPhase)
+    }
+
+    /// Copies of the cover recipes that start in the folder's mosaic at the
+    /// top of the page, filled and clipped as they were on the cover, and fly
+    /// to where each recipe sits in the page.
+    private func flyingCovers(to landings: [Recipe.ID: Anchor<CGRect>]) -> some View {
+        GeometryReader { proxy in
+            let mosaic = mosaicFrame(in: proxy.size)
+            ForEach(Array(coverRecipes.enumerated()), id: \.element.id) { index, recipe in
+                let cell = FolderMosaicGeometry.cell(index, of: coverShape, in: mosaic.size)
+                    .offsetBy(dx: mosaic.minX, dy: mosaic.minY)
+                let landing = landings[recipe.id].map { proxy[$0] } ?? cell
+                let frame = gatherPhase == .gathered ? cell : landing
+                RecipeCoverImage(
+                    path: recipe.coverPath,
+                    refreshID: store.coverRefreshID(for: recipe.id)
+                )
+                .frame(width: frame.width, height: frame.height)
+                .clipShape(RoundedRectangle(cornerRadius: gatherPhase == .gathered ? 0 : UniRadius.md))
+                .position(x: frame.midX, y: frame.midY)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// The mosaic at the top of the page, as wide as the page allows but no
+    /// taller than it, so an upright cover still fits on screen.
+    private func mosaicFrame(in size: CGSize) -> CGRect {
+        let available = CGSize(width: size.width - UniSpace.s4 * 2, height: size.height - UniSpace.s4)
+        let width = min(available.width, available.height * coverShape.aspectRatio)
+        return CGRect(
+            x: (size.width - width) / 2,
+            y: UniSpace.s2 + UniSpace.s4,
+            width: width,
+            height: width / coverShape.aspectRatio
+        )
     }
 
     private var currentFolder: Folder {
@@ -205,20 +293,12 @@ struct FolderDetailView: View {
         !members.isEmpty && selectedIDs.count == members.count ? "Deselect All" : "Select All"
     }
 
-    private var trashTitle: String {
-        selectedIDs.count == 1 ? "1 recipe selected" : "\(selectedIDs.count) recipes selected"
-    }
-
-    private var deleteTitle: String {
-        selectedIDs.count == 1 ? "Delete Recipe" : "Delete \(selectedIDs.count) Recipes"
-    }
-
     private var emptyMessage: String {
         "Add recipes to start filling this folder."
     }
 
     private var viewMode: RecipeViewMode {
-        storedViewMode == "gallery" ? .gallery : .list
+        storedViewMode == "list" ? .list : .gallery
     }
 
     private var viewModeBinding: Binding<RecipeViewMode> {
@@ -265,7 +345,7 @@ struct FolderDetailView: View {
                 isEnabled: !selectedIDs.isEmpty && !destinations.isEmpty
             ) { filing = .add },
             UniDockAction(
-                title: "Relocate",
+                title: "Move to",
                 systemImage: "arrow.forward.folder",
                 isEnabled: !selectedIDs.isEmpty && !destinations.isEmpty
             ) { filing = .move },
@@ -286,19 +366,22 @@ struct FolderDetailView: View {
         await perform { try await store.renameFolder(currentFolder, to: name) }
     }
 
+    private func deleteFolder() async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await store.deleteFolder(currentFolder)
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private func removeSelected() async {
         let folderID = currentFolder.id
         await perform {
             for recipe in selectedRecipes {
                 try await store.setFolder(folderID, for: recipe.id, assigned: false)
-            }
-        }
-    }
-
-    private func deleteSelected() async {
-        await perform {
-            for recipe in selectedRecipes {
-                try await store.delete(recipe)
             }
         }
     }
@@ -322,6 +405,66 @@ struct FolderDetailView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+/// Confirms taking selected recipes out of this folder. Comes up from the
+/// bottom like the other recipe actions.
+private struct RemoveRecipesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let recipeCount: Int
+    let onRemove: () -> Void
+
+    var body: some View {
+        FittedSheet("Remove from this folder?") {
+            VStack(alignment: .leading, spacing: UniSpace.s4) {
+                Text(recipeCount == 1
+                    ? "The recipe will stay in your collection."
+                    : "The recipes will stay in your collection.")
+                    .uniText(UniFont.bodySmall)
+                    .foregroundStyle(UniColor.ink3)
+
+                HStack(spacing: UniSpace.s3) {
+                    UniWideButton("Remove", tint: UniColor.teal) {
+                        dismiss()
+                        onRemove()
+                    }
+                    UniWideButton("Cancel", tint: UniColor.gray, style: .plain) {
+                        dismiss()
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, UniSpace.s5)
+            .padding(.bottom, UniSpace.s4)
+        }
+    }
+}
+
+/// Confirms deleting the folder itself. Drops from the top, so it reads as
+/// weightier than the recipe actions that rise from the bottom.
+private struct DeleteFolderPanel: View {
+    let onCancel: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: UniSpace.s2) {
+            Text("Delete this folder?")
+                .uniText(UniFont.section)
+                .padding(.top, UniSpace.s2)
+
+            Text("Recipes will not be deleted.")
+                .uniText(UniFont.bodySmall)
+                .foregroundStyle(UniColor.ink3)
+
+            HStack(spacing: UniSpace.s3) {
+                UniWideButton("Cancel", tint: UniColor.ink1, style: .plain, action: onCancel)
+                UniWideButton("Delete", tint: .red, style: .plain, action: onDelete)
+            }
+            .padding(.top, UniSpace.s2)
+        }
+        .padding(.horizontal, UniSpace.s5)
     }
 }
 
@@ -353,35 +496,26 @@ private struct FolderPickerSheet: View {
     let onPick: (Folder) -> Void
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                MasonryLayout(horizontalSpacing: UniSpace.s6, verticalSpacing: UniSpace.s5) {
-                    ForEach(destinations) { destination in
-                        Button {
-                            onPick(destination)
-                            dismiss()
-                        } label: {
-                            FolderTile(
-                                folder: destination,
-                                recipes: recipes,
-                                shape: .landscape,
-                                coverRefreshID: coverRefreshID
-                            ) { _ in }
-                        }
-                        .buttonStyle(.uniPressable)
+        FittedSheet(filing.title(count: recipeCount)) {
+            MasonryLayout(horizontalSpacing: UniSpace.s6, verticalSpacing: UniSpace.s5) {
+                ForEach(destinations) { destination in
+                    Button {
+                        onPick(destination)
+                        dismiss()
+                    } label: {
+                        FolderTile(
+                            folder: destination,
+                            recipes: recipes,
+                            shape: .landscape,
+                            coverRefreshID: coverRefreshID
+                        ) { _ in }
                     }
-                }
-                .padding(.horizontal, UniSpace.s8)
-                .padding(.vertical, UniSpace.s4)
-            }
-            .navigationTitle(filing.title(count: recipeCount))
-            .navigationBarTitleDisplayMode(.inline)
-            .uniCanvasBackground()
-            .toolbar {
-                UniToolbarItem(placement: .cancellationAction) {
-                    UniCloseButton("Cancel") { dismiss() }
+                    .buttonStyle(.uniPressable)
                 }
             }
+            .padding(.horizontal, UniSpace.s8)
+            .padding(.top, UniSpace.s2)
+            .padding(.bottom, UniSpace.s6)
         }
     }
 }

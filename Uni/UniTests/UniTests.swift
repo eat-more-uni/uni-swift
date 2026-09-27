@@ -80,8 +80,8 @@ struct UniTests {
 }
 
 struct GalleryLayoutTests {
-    @Test func leaves_a_thin_bezel_around_gallery_content() {
-        #expect(GalleryLayoutMetrics.contentWidth(for: 393) == 385)
+    @Test func leaves_a_bezel_around_gallery_content() {
+        #expect(GalleryLayoutMetrics.contentWidth(for: 393) == 377)
     }
 
     @Test func keeps_two_columns_on_narrow_phones() {
@@ -1110,6 +1110,24 @@ struct FolderPreviewTests {
             into: folder
         )
         #expect(filing.isEmpty)
+    }
+}
+
+struct RecipeSourceHostTests {
+    @Test func source_host_drops_www() {
+        var recipe = sampleRecipe()
+        recipe.sourceURL = "https://www.thewoksoflife.com/mapo-tofu"
+        #expect(recipe.sourceHost == "thewoksoflife.com")
+    }
+
+    @Test func recipe_without_a_source_has_no_host() {
+        #expect(sampleRecipe().sourceHost == nil)
+    }
+
+    @Test func malformed_source_has_no_host() {
+        var recipe = sampleRecipe()
+        recipe.sourceURL = "not a url"
+        #expect(recipe.sourceHost == nil)
     }
 }
 

@@ -10,6 +10,9 @@ struct FolderListView: View {
     @State private var errorMessage: String?
 
     let store: RecipeStore
+    /// Where each folder's cover zooms from when it opens.
+    var zoomNamespace: Namespace.ID? = nil
+    let open: (FolderZoomRoute) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -78,7 +81,7 @@ struct FolderListView: View {
                 UniBackButton()
                     .padding(.leading, -UniSpace.s2)
                 Text("Folders")
-                    .uniText(UniFont.title1)
+                    .uniText(UniFont.section)
                     .accessibilityAddTraits(.isHeader)
             }
         } trailing: {
@@ -90,18 +93,19 @@ struct FolderListView: View {
         ScrollView {
             MasonryLayout(horizontalSpacing: UniSpace.s6, verticalSpacing: UniSpace.s5) {
                 ForEach(store.folders) { folder in
-                    NavigationLink(value: folder) {
-                        FolderTile(
-                            folder: folder,
-                            recipes: store.recipes,
-                            shape: .landscape,
-                            coverRefreshID: store.coverRefreshID(for:)
-                        ) { recipes in
-                            file(recipes, into: folder)
-                        }
+                    FolderTile(
+                        folder: folder,
+                        recipes: store.recipes,
+                        shape: .landscape,
+                        zoomNamespace: zoomNamespace,
+                        coverRefreshID: store.coverRefreshID(for:)
+                    ) { recipes in
+                        file(recipes, into: folder)
                     }
-                    .buttonStyle(.plain)
                     .contextMenu { actions(for: folder) }
+                    .contractExpandTap {
+                        open(FolderZoomRoute(folder: folder, coverShape: .landscape))
+                    }
                 }
             }
             .padding(.horizontal, UniSpace.s8)
