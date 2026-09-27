@@ -310,23 +310,24 @@ struct RecipeEditorView: View {
         .uniCanvasBackground()
         .navigationTitle(editor.recipeID == nil ? "New Recipe" : "Edit Recipe")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { close() }
+            UniToolbarItem(placement: .cancellationAction) {
+                UniCloseButton { close() }
                     .accessibilityIdentifier("recipe-close")
             }
 
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button("Save") {
-                    submit(as: .draft)
-                }
-                .disabled(editor.isSaving || editor.isLoading)
-                .accessibilityIdentifier("recipe-save")
+            UniToolbarItem(placement: .primaryAction) {
+                HStack(spacing: UniSpace.s3) {
+                    UniTextButton("Save", tint: UniColor.ink2) {
+                        submit(as: .draft)
+                    }
+                    .accessibilityIdentifier("recipe-save")
 
-                Button("Publish") {
-                    submit(as: .published)
+                    UniTextButton("Publish") {
+                        submit(as: .published)
+                    }
+                    .accessibilityIdentifier("recipe-publish")
                 }
                 .disabled(editor.isSaving || editor.isLoading)
-                .accessibilityIdentifier("recipe-publish")
             }
         }
         .overlay {

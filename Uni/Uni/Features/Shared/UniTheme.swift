@@ -13,7 +13,10 @@ enum UniColor {
     /// The page behind everything: warm off-white in light, near-black in
     /// dark, so glass chrome has something to refract against.
     static let canvas = Color(light: Color(hex: 0xEFECE5), dark: Color(hex: 0x121212))
-    static let surfaceWarm = Color(light: Color(hex: 0xF7F5F0), dark: Color(hex: 0x1D1C1A))
+    /// The other mode's canvas, for text that should read as the page's opposite.
+    static let canvasInverse = Color(light: Color(hex: 0x121212), dark: Color(hex: 0xEFECE5))
+    static let surfaceWarmLight = Color(hex: 0xF7F5F0)
+    static let surfaceWarm = Color(light: surfaceWarmLight, dark: Color(hex: 0x1D1C1A))
     static let surfaceWarm2 = Color(light: Color(hex: 0xE5E2DA), dark: Color(hex: 0x282624))
 
     static let ink1 = Color(light: Color(hex: 0x1C1A17), dark: Color(hex: 0xF7F5F1))
@@ -62,6 +65,11 @@ enum UniColor {
     static let selectionHighlight = Color(light: Color(hex: 0xDAD8D3), dark: Color(hex: 0x4A4A4A))
     /// Unselected dock icons.
     static let dockIcon = Color(light: ink3, dark: Color.white.opacity(0.72))
+    /// Dock icons: solid white on the dark frost, ink on the light one.
+    static let dockIconSolid = Color(light: ink1, dark: white)
+    /// Tints the docks' glass toward frost so it reads as a solid bar
+    /// rather than a clear lens.
+    static let dockFrostOpacity: Double = 0.73
 }
 
 /// The three sanctioned gradients. There is no fourth.
@@ -129,10 +137,33 @@ enum UniMotion {
     /// Carries the dock's glass bubble between destinations with a slight
     /// liquid settle — the one place outside the pop that may overshoot.
     static let liquid = Animation.spring(duration: page, bounce: 0.18)
+    /// How long a zoom navigation takes to carry its source into place, so
+    /// what follows can wait for it.
+    static let zoomSettle: Duration = .milliseconds(380)
+    /// The rest of a page arriving once a zoom has landed.
+    static let unfold = Animation.smooth(duration: page)
+    /// A folder's cover recipes flying from the mosaic to their places. The
+    /// flight starts while the zoom is still opening, so the two read as one
+    /// motion.
+    static let scatter = Animation.spring(duration: 0.42, bounce: 0.16)
+    /// A folder cover squeezing in when tapped, then springing a little past
+    /// full size as its zoom begins.
+    static let contract = Animation.easeOut(duration: 0.08)
+    static let contractDuration: Duration = .milliseconds(80)
+    static let contractScale: CGFloat = 0.93
+    static let expand = Animation.spring(duration: 0.26, bounce: 0.45)
+    static let expandScale: CGFloat = 1.03
+    static let expandLead: Duration = .milliseconds(90)
+    static let scatterDelay: Duration = .milliseconds(90)
+    static let scatterDuration: Duration = .milliseconds(460)
+    /// A top sheet dropping into place, and lifting away.
+    static let drop = Animation.spring(duration: 0.38, bounce: 0.12)
+    static let lift = Animation.easeIn(duration: 0.24)
     /// Reserved for the like / save / cooked fill. Nothing else overshoots.
     static let pop = Animation.timingCurve(0.34, 1.56, 0.64, 1, duration: state)
 
     static let pressScale: CGFloat = 0.98
+    static let growScale: CGFloat = 1.08
     static let popScale: CGFloat = 1.15
 }
 
@@ -177,6 +208,10 @@ enum UniFont {
     )
     static let title1 = UniTextStyle(
         size: 21, weight: .semibold, tracking: 21 * tight, color: UniColor.ink1
+    )
+    /// Headings that divide a page into sections, like Folders and Recipes.
+    static let section = UniTextStyle(
+        size: 26, weight: .bold, tracking: 26 * tight, color: UniColor.canvasInverse
     )
     static let title2 = UniTextStyle(
         size: 17, weight: .semibold, color: UniColor.ink1
@@ -249,6 +284,36 @@ extension View {
     func uniFloatingGlass<S: InsettableShape>(in shape: S) -> some View {
         modifier(UniFloatingGlass(shape: shape))
     }
+
+    /// The docks' glass: frosted and mostly opaque, so icons stay crisp over
+    /// busy photos.
+    func uniDockGlass<S: InsettableShape>(in shape: S) -> some View {
+        modifier(UniDockGlass(shape: shape))
+    }
+}
+
+private struct UniDockGlass<S: InsettableShape>: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let shape: S
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(.regular.tint(frost).interactive(), in: shape)
+        } else {
+            content
+                .background(frost, in: shape)
+                .background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(UniColor.floatGlassEdge, lineWidth: 1))
+                .uniShadow(.floatSmall)
+        }
+    }
+
+    /// Resolved per scheme, for the same reason as `UniSelectionBubble`.
+    private var frost: Color {
+        colorScheme == .dark
+            ? Color(hex: 0x1D1C1A).opacity(UniColor.dockFrostOpacity)
+            : UniColor.surfaceWarmLight.opacity(UniColor.dockFrostOpacity)
+    }
 }
 
 /// One glass style for every piece of floating chrome.
@@ -287,11 +352,15 @@ extension View {
     }
 }
 
-/// The translucent pill behind a selected item in the dock and view toggle.
+/// The pill behind a selected item in the docks. Resolved from the color
+/// scheme directly: a dynamic color inside the dock's glass keeps its old
+/// value until something else redraws the dock.
 struct UniSelectionBubble: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         Capsule()
-            .fill(UniColor.selectionHighlight.opacity(0.55))
+            .fill(colorScheme == .dark ? Color.white.opacity(0.18) : Color(hex: 0x1C1A17).opacity(0.10))
     }
 }
 

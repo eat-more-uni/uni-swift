@@ -5,15 +5,14 @@ struct LibraryView: View {
     @State private var showsNewFolder = false
     @State private var newFolderName = ""
     @State private var folderError: String?
-    @State private var viewMode: RecipeViewMode = .list
+    @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
     @State private var selectedFolderID: Folder.ID?
     @State private var showsTopBar = true
-    @State private var newRecipeTaps = 0
+    @Namespace private var folderZoom
 
     let store: RecipeStore
     let onNewRecipe: () -> Void
 
-    private let topBarHeight: CGFloat = 52
     private let tagBarHeight: CGFloat = 40
     private let logoGlyphHeight: CGFloat = 24
     /// How far the cook scrolls before the top bar tucks away.
@@ -23,13 +22,24 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack(path: $path) {
             content
+                .dockSwipeNavigation()
                 .toolbar(.hidden, for: .navigationBar)
                 .uniCanvasBackground()
                 .navigationDestination(for: FolderListRoute.self) { _ in
-                    FolderListView(store: store)
+                    FolderListView(store: store, zoomNamespace: folderZoom) { route in
+                        path.append(route)
+                    }
                 }
                 .navigationDestination(for: Folder.self) { folder in
                     FolderDetailView(store: store, folder: folder)
+                }
+                .navigationDestination(for: FolderZoomRoute.self) { route in
+                    FolderDetailView(
+                        store: store,
+                        folder: route.folder,
+                        opensFrom: zoomsFolders ? route.coverShape : nil
+                    )
+                    .zoomDestination(id: route.sourceID, in: folderZoom)
                 }
         }
         .alert("New folder", isPresented: $showsNewFolder) {
@@ -57,9 +67,14 @@ struct LibraryView: View {
             ZStack(alignment: .top) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        Color.clear.frame(height: topBarHeight + tagBarHeight)
+                        Color.clear.frame(height: UniTopBarMetrics.height + tagBarHeight)
 
                         folderStrip
+
+                        sectionHeading("Recipes")
+                            .padding(.horizontal, UniSpace.s4)
+                            .padding(.top, UniSpace.s8)
+                            .padding(.bottom, UniSpace.s4)
 
                         if visibleRecipes.isEmpty && activeFolderID != nil {
                             ContentUnavailableView(
@@ -139,30 +154,11 @@ struct LibraryView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: UniSpace.s3) {
+        UniTopBar {
             logo
-
-            Spacer(minLength: UniSpace.s2)
-
-            RecipeViewToggle(mode: $viewMode)
-
-            Button {
-                newRecipeTaps += 1
-                onNewRecipe()
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 26, weight: .regular))
-                    .foregroundStyle(UniColor.terracotta)
-                    .symbolEffect(.bounce, value: newRecipeTaps)
-                    .frame(width: logoGlyphHeight + 8, height: logoGlyphHeight + 8)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.uniPressable)
-            .sensoryFeedback(.impact(weight: .light), trigger: newRecipeTaps)
-            .accessibilityLabel("New recipe")
+        } trailing: {
+            UniIconButton("New recipe", systemImage: "plus", tint: UniColor.ink1, action: onNewRecipe)
         }
-        .frame(height: topBarHeight)
-        .padding(.horizontal, UniSpace.s4)
     }
 
     /// The logo artwork sits inside wide margins; trim the layout box to
@@ -196,6 +192,7 @@ struct LibraryView: View {
         // The dock's bottom margin is meant for the page, not this strip.
         .contentMargins(.bottom, 0, for: .scrollContent)
         .frame(height: tagBarHeight)
+        .dockSwipeExcluded()
     }
 
     private func tag(_ title: String, folderID: Folder.ID?) -> some View {
@@ -240,22 +237,35 @@ struct LibraryView: View {
     }
 
     private var visibleRecipes: [Recipe] {
-        guard let activeFolderID else { return store.recipes }
-        return store.recipes.filter { $0.folderIDs.contains(activeFolderID) }
+        let published = store.recipes.filter { $0.status == .published }
+        guard let activeFolderID else { return published }
+        return published.filter { $0.folderIDs.contains(activeFolderID) }
+    }
+
+    /// Zoom navigation, and so the gathered opening, needs iOS 18.
+    private var zoomsFolders: Bool {
+        if #available(iOS 18, *) { true } else { false }
+    }
+
+    private func sectionHeading(_ title: String) -> some View {
+        Text(title)
+            .uniText(UniFont.section)
+            .accessibilityAddTraits(.isHeader)
     }
 
     /// Folders across the top of Kitchen. Each tile files a recipe dropped
     /// onto it; the strip ends with a tile that makes a new folder.
     private var folderStrip: some View {
-        VStack(alignment: .leading, spacing: UniSpace.s3) {
-            HStack {
-                Text("Folders")
-                    .uniText(UniFont.overline)
+        VStack(alignment: .leading, spacing: UniSpace.s4) {
+            HStack(alignment: .firstTextBaseline) {
+                sectionHeading("Folders")
                 Spacer()
                 NavigationLink(value: FolderListRoute()) {
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 15, weight: .medium))
-                        .frame(width: 32, height: 24, alignment: .trailing)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(UniColor.gray)
+                        .padding(.leading, UniSpace.s5)
+                        .padding(.vertical, UniSpace.s2)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("All folders")
@@ -263,18 +273,21 @@ struct LibraryView: View {
             .padding(.horizontal, UniSpace.s4)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: UniSpace.s3) {
+                HStack(alignment: .top, spacing: UniSpace.s4) {
                     ForEach(store.folders) { folder in
                         // Opened by tap rather than a NavigationLink: a
                         // button around the tile would swallow the drop.
                         FolderTile(
                             folder: folder,
                             recipes: store.recipes,
+                            zoomNamespace: folderZoom,
                             coverRefreshID: store.coverRefreshID(for:)
                         ) { recipes in
                             file(recipes, into: folder)
                         }
-                        .onTapGesture { path.append(folder) }
+                        .contractExpandTap {
+                            path.append(FolderZoomRoute(folder: folder, coverShape: .portrait))
+                        }
                     }
 
                     NewFolderTile {
@@ -287,8 +300,9 @@ struct LibraryView: View {
                 // scroll view would otherwise clip the highlight.
                 .padding(.vertical, UniSpace.s1)
             }
+            .dockSwipeExcluded()
         }
-        .padding(.vertical, UniSpace.s3)
+        .padding(.top, UniSpace.s5)
     }
 
     private var showsFolderError: Binding<Bool> {
@@ -345,3 +359,14 @@ struct LibraryView: View {
 
 /// Pushes the full folder screen from Kitchen's strip.
 struct FolderListRoute: Hashable {}
+
+/// Opens a folder by zooming out of its cover, in Kitchen's folder row
+/// (upright) or in all folders (on its side).
+struct FolderZoomRoute: Hashable {
+    let folder: Folder
+    let coverShape: FolderTileShape
+
+    /// Each cover is its own zoom source, so a folder showing in both places
+    /// zooms from the one that was tapped.
+    var sourceID: String { "\(folder.id.uuidString)-\(coverShape)" }
+}

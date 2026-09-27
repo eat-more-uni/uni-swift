@@ -237,7 +237,9 @@ struct RecipeImportView: View {
                 .uniCanvasBackground()
                 .toolbar {
                     if importer.failure != nil {
-                        Button("New URL") { importer.reset() }
+                        UniToolbarItem(placement: .primaryAction) {
+                            UniTextButton("New URL") { importer.reset() }
+                        }
                     }
                 }
         }
@@ -256,8 +258,8 @@ struct RecipeImportView: View {
                     editorSession.saved()
                 }
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { editorSession.isPresented = false }
+                    UniToolbarItem(placement: .cancellationAction) {
+                        UniCloseButton("Cancel") { editorSession.isPresented = false }
                     }
                 }
             }
@@ -290,7 +292,7 @@ struct RecipeImportView: View {
                         .onSubmit(startImport)
                         .accessibilityIdentifier("import-url")
 
-                    Button("Paste") {
+                    UniTextButton("Paste") {
                         importer.url = UIPasteboard.general.string ?? ""
                     }
                     .accessibilityIdentifier("import-paste")

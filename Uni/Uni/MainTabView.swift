@@ -7,6 +7,8 @@ struct MainTabView: View {
     @State private var showsNewSheet = false
     @State private var store = RecipeStore()
     @State private var dockScroll = DockScrollState()
+    @State private var dockOverride = UniDockOverride()
+    @State private var profilePhoto: URL?
 
     /// Height the dock occupies, so lists can scroll clear of it.
     private let dockInset: CGFloat = 54
@@ -17,19 +19,46 @@ struct MainTabView: View {
                 .background(UniColor.canvas.ignoresSafeArea())
                 .contentMargins(.bottom, dockInset, for: .scrollContent)
                 .environment(dockScroll)
+                .environment(dockOverride)
+                .environment(\.dockStep, stepDock)
 
-            UniDock(
-                selection: $selectedItem,
-                compactness: dockScroll.compactness
-            )
+            if let actions = dockOverride.actions {
+                UniActionDock(actions: actions)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
+                UniDock(
+                    selection: $selectedItem,
+                    compactness: dockScroll.compactness,
+                    profilePhoto: profilePhoto
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .tint(UniColor.terracotta)
+        .scrollIndicators(.hidden)
         .onChange(of: selectedItem) {
             withAnimation(UniMotion.glide) { dockScroll.reset() }
         }
         .sheet(isPresented: $showsNewSheet) {
             NewSheet(store: store)
         }
+        .task {
+            guard let metadata = try? await supabase.auth.session.user.userMetadata else { return }
+            profilePhoto = ProfilePhoto.url(
+                avatarURL: metadata["avatar_url"]?.stringValue,
+                picture: metadata["picture"]?.stringValue
+            )
+        }
+    }
+
+    /// A swipe slides to the neighbouring destination; dock taps switch
+    /// straight away.
+    private func stepDock(_ step: Int) {
+        let items = UniDockItem.allCases
+        guard let index = items.firstIndex(of: selectedItem),
+              items.indices.contains(index + step)
+        else { return }
+        withAnimation(UniMotion.glide) { selectedItem = items[index + step] }
     }
 
     /// Every destination stays alive so switching away and back keeps its
@@ -43,6 +72,7 @@ struct MainTabView: View {
                         systemImage: "square.stack",
                         goal: "Recipes from everyone else."
                     )
+                    .dockSwipeNavigation()
                 }
             }
 
@@ -50,20 +80,22 @@ struct MainTabView: View {
                 LibraryView(store: store) { showsNewSheet = true }
             }
 
-            destination(.pantry) {
-                NavigationStack {
-                    ComingSoonView(
-                        title: "Pantry",
-                        systemImage: "basket",
-                        goal: "What you cook with most, and what a single ingredient would unlock."
-                    )
-                }
-            }
-
             destination(.profile) {
                 ProfileView()
+                    .dockSwipeNavigation()
             }
         }
+    }
+
+    /// Destinations wait just off to the side they sit on in the dock, so an
+    /// animated switch slides the new one in and the old one out.
+    private func slideOffset(for item: UniDockItem) -> CGFloat {
+        let items = UniDockItem.allCases
+        guard let index = items.firstIndex(of: item),
+              let selected = items.firstIndex(of: selectedItem),
+              index != selected
+        else { return 0 }
+        return index < selected ? -UniSpace.s12 : UniSpace.s12
     }
 
     @ViewBuilder
@@ -73,6 +105,7 @@ struct MainTabView: View {
     ) -> some View {
         let isActive = selectedItem == item
         content()
+            .offset(x: slideOffset(for: item))
             .opacity(isActive ? 1 : 0)
             .allowsHitTesting(isActive)
             .accessibilityHidden(!isActive)
@@ -82,6 +115,7 @@ struct MainTabView: View {
 private struct NewSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showsImport = false
+    @State private var showsDrafts = false
     @State private var showsFolderPrompt = false
     @State private var folderName = ""
     @State private var folderError: String?
@@ -110,12 +144,21 @@ private struct NewSheet: View {
                     Label("New folder", systemImage: "folder.badge.plus")
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                DraftPreviewButton(
+                    drafts: drafts,
+                    coverRefreshID: store.coverRefreshID(for:)
+                ) {
+                    showsDrafts = true
+                }
+                .padding(UniSpace.s5)
+            }
             .navigationTitle("New")
             .uniCanvasBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                UniToolbarItem(placement: .cancellationAction) {
+                    UniCloseButton("Cancel") { dismiss() }
                 }
             }
             .sheet(isPresented: $showsImport) {
@@ -123,6 +166,9 @@ private struct NewSheet: View {
                     showsImport = false
                     dismiss()
                 }
+            }
+            .sheet(isPresented: $showsDrafts) {
+                DraftsView(store: store)
             }
             .alert("New folder", isPresented: $showsFolderPrompt) {
                 TextField("Name", text: $folderName)
@@ -137,6 +183,10 @@ private struct NewSheet: View {
                 Text(folderError ?? "")
             }
         }
+    }
+
+    private var drafts: [Recipe] {
+        store.recipes.filter { $0.status == .draft }
     }
 
     private var showsFolderError: Binding<Bool> {
@@ -159,7 +209,19 @@ private struct NewSheet: View {
     }
 }
 
+/// Where a cook's profile photo lives in their sign-in details. Google
+/// sign-in supplies one; Apple doesn't.
+nonisolated enum ProfilePhoto {
+    static func url(avatarURL: String?, picture: String?) -> URL? {
+        [avatarURL, picture]
+            .compactMap { $0 }
+            .first { !$0.isEmpty }
+            .flatMap(URL.init(string:))
+    }
+}
+
 private struct ProfileView: View {
+    @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
     @State private var showsDeleteConfirmation = false
     @State private var isDeleting = false
     @State private var errorMessage: String?
@@ -167,6 +229,14 @@ private struct ProfileView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("Recipes") {
+                    Picker("Layout", selection: $viewMode) {
+                        ForEach(RecipeViewMode.allCases) { mode in
+                            Label(mode.title, systemImage: mode.systemImage).tag(mode)
+                        }
+                    }
+                }
+
                 Button("Sign out", role: .destructive) {
                     Task {
                         GIDSignIn.sharedInstance.signOut()

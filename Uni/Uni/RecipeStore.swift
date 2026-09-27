@@ -20,11 +20,13 @@ final class RecipeStore {
     private let apiClient: APIClient
     private let loadLibrary: () async throws -> ([Recipe], [Folder])
     private let sleep: (Duration) async throws -> Void
+    private let ensuresPermanentFolders: Bool
 
     init() {
         apiClient = APIClient(baseURL: Secrets.apiBaseURL)
         loadLibrary = RecipeStore.fetchLibrary
         sleep = { try await Task.sleep(for: $0) }
+        ensuresPermanentFolders = true
     }
 
     init(
@@ -39,6 +41,7 @@ final class RecipeStore {
         self.folders = folders
         self.loadLibrary = loadLibrary
         self.sleep = sleep
+        ensuresPermanentFolders = false
     }
 
     func load() async {
@@ -50,7 +53,12 @@ final class RecipeStore {
         }
 
         do {
-            (recipes, folders) = try await loadLibraryWithRetry()
+            let loaded = try await loadLibraryWithRetry()
+            recipes = loaded.0
+            folders = FolderOrdering.visible(loaded.1)
+            if ensuresPermanentFolders {
+                try await createMissingPermanentFolders()
+            }
             loadState = .loaded
         } catch is CancellationError {
             loadState = previousLoadState
@@ -199,13 +207,20 @@ final class RecipeStore {
                 .order("name")
                 .execute()
                 .value
-            folders = loaded
+            folders = FolderOrdering.visible(loaded)
+            try await createMissingPermanentFolders()
         } catch {
             throw FolderError.wrapping(error)
         }
     }
 
     func createFolder(named name: String) async throws {
+        guard name.trimmed.caseInsensitiveCompare("Draft") != .orderedSame else {
+            throw FolderError.reservedName
+        }
+        guard PermanentFolderKind(rawValue: name.trimmed.lowercased()) == nil else {
+            throw FolderError.permanentFolder
+        }
         do {
             let folder: Folder = try await supabase
                 .from("folders")
@@ -222,6 +237,13 @@ final class RecipeStore {
     }
 
     func renameFolder(_ folder: Folder, to name: String) async throws {
+        guard !folder.isPermanent else { throw FolderError.permanentFolder }
+        guard name.trimmed.caseInsensitiveCompare("Draft") != .orderedSame else {
+            throw FolderError.reservedName
+        }
+        guard PermanentFolderKind(rawValue: name.trimmed.lowercased()) == nil else {
+            throw FolderError.permanentFolder
+        }
         do {
             let renamed: Folder = try await supabase
                 .from("folders")
@@ -240,6 +262,7 @@ final class RecipeStore {
     }
 
     func deleteFolder(_ folder: Folder) async throws {
+        guard !folder.isPermanent else { throw FolderError.permanentFolder }
         do {
             try await supabase
                 .from("folders")
@@ -255,19 +278,38 @@ final class RecipeStore {
         }
     }
 
+    /// Moves recipes out of `source` and into `destination`, leaving any
+    /// that are already in `destination` there.
+    func move(_ moving: [Recipe], from source: Folder, to destination: Folder) async throws {
+        for step in FolderMove.steps(moving: moving, from: source, to: destination) {
+            try await setFolder(step.folderID, for: step.recipeID, assigned: step.assigned)
+        }
+    }
+
+    /// Files recipes into `destination` as well as wherever they already are.
+    func add(_ adding: [Recipe], to destination: Folder) async throws {
+        for step in FolderMove.steps(adding: adding, to: destination) {
+            try await setFolder(step.folderID, for: step.recipeID, assigned: step.assigned)
+        }
+    }
+
     func setFolder(_ folderID: UUID, for recipeID: UUID, assigned: Bool) async throws {
         do {
             if assigned {
-                try await supabase
-                    .from("recipe_folders")
-                    .insert(
-                        RecipeFolderWrite(
-                            recipeID: recipeID,
-                            folderID: folderID,
-                            userID: try userID()
+                do {
+                    try await supabase
+                        .from("recipe_folders")
+                        .insert(
+                            RecipeFolderWrite(
+                                recipeID: recipeID,
+                                folderID: folderID,
+                                userID: try userID()
+                            )
                         )
-                    )
-                    .execute()
+                        .execute()
+                } catch let error as PostgrestError where error.code == "23505" {
+                    // Already filed there, perhaps from another device.
+                }
             } else {
                 try await supabase
                     .from("recipe_folders")
@@ -299,7 +341,29 @@ final class RecipeStore {
     }
 
     private func sortFolders() {
-        folders.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        folders = FolderOrdering.sorted(folders)
+    }
+
+    private func createMissingPermanentFolders() async throws {
+        let missing = PermanentFolderKind.allCases.filter { kind in
+            !folders.contains { $0.permanentKind == kind }
+        }
+        guard !missing.isEmpty else {
+            sortFolders()
+            return
+        }
+
+        for kind in missing {
+            let folder: Folder = try await supabase
+                .from("folders")
+                .insert(FolderWrite(userID: try userID(), name: kind.name))
+                .select()
+                .single()
+                .execute()
+                .value
+            folders.append(folder)
+        }
+        sortFolders()
     }
 
     private func updateCoverPath(_ path: String?, recipeID: UUID) async throws {
@@ -322,8 +386,36 @@ final class RecipeStore {
     }
 }
 
+/// The membership changes that move or copy recipes between folders.
+nonisolated enum FolderMove {
+    struct Step: Equatable {
+        let recipeID: UUID
+        let folderID: UUID
+        let assigned: Bool
+    }
+
+    static func steps(moving recipes: [Recipe], from source: Folder, to destination: Folder) -> [Step] {
+        recipes.flatMap { recipe in
+            var steps: [Step] = []
+            if !recipe.folderIDs.contains(destination.id) {
+                steps.append(Step(recipeID: recipe.id, folderID: destination.id, assigned: true))
+            }
+            steps.append(Step(recipeID: recipe.id, folderID: source.id, assigned: false))
+            return steps
+        }
+    }
+
+    static func steps(adding recipes: [Recipe], to destination: Folder) -> [Step] {
+        recipes
+            .filter { !$0.folderIDs.contains(destination.id) }
+            .map { Step(recipeID: $0.id, folderID: destination.id, assigned: true) }
+    }
+}
+
 nonisolated enum FolderError: Error {
     case duplicateName
+    case permanentFolder
+    case reservedName
     case unknown(Error)
 
     static func wrapping(_ error: Error) -> FolderError {
@@ -342,6 +434,10 @@ extension FolderError: LocalizedError {
         switch self {
         case .duplicateName:
             "You already have a folder with that name."
+        case .permanentFolder:
+            "Saved is a permanent folder."
+        case .reservedName:
+            "Drafts are managed from the New menu."
         case .unknown(let error):
             error.localizedDescription
         }
