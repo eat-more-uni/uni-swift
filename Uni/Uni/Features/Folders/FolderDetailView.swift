@@ -3,7 +3,7 @@ import SwiftUI
 struct FolderDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(UniDockOverride.self) private var dockOverride: UniDockOverride?
-    @AppStorage private var storedViewMode: String
+    @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
     @State private var addSheet: FolderRecipeSelectionMode?
     @State private var isEditing = false
     @State private var selectedIDs: Set<Recipe.ID> = []
@@ -28,10 +28,6 @@ struct FolderDetailView: View {
         self.folder = folder
         self.coverShape = coverShape ?? .landscape
         _gatherPhase = State(initialValue: coverShape == nil ? .settled : .gathered)
-        _storedViewMode = AppStorage(
-            wrappedValue: "gallery",
-            "folderViewMode.\(folder.id.uuidString)"
-        )
     }
 
     var body: some View {
@@ -167,11 +163,10 @@ struct FolderDetailView: View {
                 .accessibilityAddTraits(.isHeader)
             }
         } trailing: {
-            RecipeViewToggle(mode: viewModeBinding)
-            UniIconButton("Edit", systemImage: "checkmark.circle", size: .navigation, isSelected: false) {
+            UniIconButton("Edit", systemImage: "checkmark.circle", size: .navigation, tint: UniColor.ink1) {
                 toggleEditing()
             }
-            UniIconButton("Add recipes", systemImage: "plus") { addSheet = .add }
+            UniIconButton("Add recipes", systemImage: "plus", tint: UniColor.ink1) { addSheet = .add }
         }
     }
 
@@ -295,17 +290,6 @@ struct FolderDetailView: View {
 
     private var emptyMessage: String {
         "Add recipes to start filling this folder."
-    }
-
-    private var viewMode: RecipeViewMode {
-        storedViewMode == "list" ? .list : .gallery
-    }
-
-    private var viewModeBinding: Binding<RecipeViewMode> {
-        Binding(
-            get: { viewMode },
-            set: { storedViewMode = $0 == .gallery ? "gallery" : "list" }
-        )
     }
 
     private var showsError: Binding<Bool> {

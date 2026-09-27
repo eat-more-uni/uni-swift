@@ -1,8 +1,12 @@
 import SwiftUI
 
-enum RecipeViewMode: CaseIterable, Identifiable {
+/// How recipes are laid out everywhere. A profile setting, stored under
+/// `storageKey`.
+enum RecipeViewMode: String, CaseIterable, Identifiable {
     case gallery
     case list
+
+    static let storageKey = "recipeViewMode"
 
     var id: Self { self }
 
@@ -17,25 +21,6 @@ enum RecipeViewMode: CaseIterable, Identifiable {
         switch self {
         case .gallery: "Gallery"
         case .list: "List"
-        }
-    }
-}
-
-struct RecipeViewToggle: View {
-    @Binding var mode: RecipeViewMode
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(RecipeViewMode.allCases) { item in
-                UniIconButton(
-                    item.title,
-                    systemImage: item.systemImage,
-                    size: .compact,
-                    isSelected: mode == item
-                ) {
-                    withAnimation(UniMotion.liquid) { mode = item }
-                }
-            }
         }
     }
 }

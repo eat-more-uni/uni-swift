@@ -5,7 +5,7 @@ struct LibraryView: View {
     @State private var showsNewFolder = false
     @State private var newFolderName = ""
     @State private var folderError: String?
-    @State private var viewMode: RecipeViewMode = .gallery
+    @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
     @State private var selectedFolderID: Folder.ID?
     @State private var showsTopBar = true
     @Namespace private var folderZoom
@@ -157,8 +157,7 @@ struct LibraryView: View {
         UniTopBar {
             logo
         } trailing: {
-            RecipeViewToggle(mode: $viewMode)
-            UniIconButton("New recipe", systemImage: "plus", action: onNewRecipe)
+            UniIconButton("New recipe", systemImage: "plus", tint: UniColor.ink1, action: onNewRecipe)
         }
     }
 

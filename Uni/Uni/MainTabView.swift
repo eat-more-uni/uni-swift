@@ -212,6 +212,7 @@ private struct NewSheet: View {
 }
 
 private struct ProfileView: View {
+    @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
     @State private var showsDeleteConfirmation = false
     @State private var isDeleting = false
     @State private var errorMessage: String?
@@ -219,6 +220,14 @@ private struct ProfileView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("Recipes") {
+                    Picker("Layout", selection: $viewMode) {
+                        ForEach(RecipeViewMode.allCases) { mode in
+                            Label(mode.title, systemImage: mode.systemImage).tag(mode)
+                        }
+                    }
+                }
+
                 Button("Sign out", role: .destructive) {
                     Task {
                         GIDSignIn.sharedInstance.signOut()

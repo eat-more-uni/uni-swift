@@ -8,7 +8,7 @@ enum FolderRecipeSelectionMode: Equatable {
 struct FolderRecipeSelectionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedIDs: Set<UUID> = []
-    @State private var viewMode: RecipeViewMode = .gallery
+    @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
     @State private var isSaving = false
     @State private var errorMessage: String?
 
@@ -42,12 +42,9 @@ struct FolderRecipeSelectionView: View {
                         .disabled(isSaving)
                 }
                 UniToolbarItem(placement: .primaryAction) {
-                    HStack(spacing: UniSpace.s3) {
-                        if mode == .edit, !recipes.isEmpty {
-                            UniTextButton(selectionButtonTitle) { toggleAll() }
-                                .disabled(isSaving)
-                        }
-                        RecipeViewToggle(mode: $viewMode)
+                    if mode == .edit, !recipes.isEmpty {
+                        UniTextButton(selectionButtonTitle) { toggleAll() }
+                            .disabled(isSaving)
                     }
                 }
             }
