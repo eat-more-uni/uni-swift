@@ -567,6 +567,50 @@ struct RecipeStoreTests {
         #expect(editor.hasConflict)
     }
 
+    @Test func editor_starts_with_the_saved_cover() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe(coverPath: "cover.jpg"))
+
+        #expect(editor.showsSavedCover)
+        #expect(!editor.isDirty)
+    }
+
+    @Test func removing_the_saved_cover_is_a_change() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe(coverPath: "cover.jpg"))
+
+        editor.removeCover()
+
+        #expect(!editor.showsSavedCover)
+        #expect(editor.isDirty)
+    }
+
+    @Test func choosing_a_cover_replaces_the_saved_one() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe(coverPath: "cover.jpg"))
+
+        editor.chooseCover(Data([1]))
+
+        #expect(!editor.showsSavedCover)
+        #expect(editor.pendingCoverData == Data([1]))
+        #expect(editor.isDirty)
+    }
+
+    @Test func removing_a_chosen_cover_leaves_no_cover() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe(coverPath: "cover.jpg"))
+        editor.chooseCover(Data([1]))
+
+        editor.removeCover()
+
+        #expect(editor.pendingCoverData == nil)
+        #expect(!editor.showsSavedCover)
+    }
+
+    @Test func removing_a_cover_from_a_recipe_without_one_changes_nothing() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe())
+
+        editor.removeCover()
+
+        #expect(!editor.isDirty)
+    }
+
     @Test func editor_marks_server_reported_missing_fields() async {
         let store = RecipeStore(
             apiClient: apiClient(protocolClass: IncompleteURLProtocol.self),

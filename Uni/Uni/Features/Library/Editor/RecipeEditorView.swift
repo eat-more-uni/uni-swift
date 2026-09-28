@@ -1,4 +1,5 @@
 import Observation
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -54,7 +55,12 @@ final class RecipeEditorViewModel {
     private(set) var isLoading = false
     private(set) var isSaving = false
     private(set) var errorMessage: String?
+    /// A new cover, uploaded when the recipe saves.
     private(set) var pendingCoverData: Data?
+    /// The cover the recipe has now.
+    private(set) var coverPath: String?
+    /// The saved cover goes when the recipe saves.
+    private(set) var removesSavedCover = false
 
     private var needsInitialLoad: Bool
     private var loadedSnapshot: RecipeSnapshot?
@@ -85,7 +91,7 @@ final class RecipeEditorViewModel {
     /// Whether anything has changed since the recipe loaded, so leaving can
     /// ask before throwing the work away.
     var isDirty: Bool {
-        if pendingCoverData != nil { return true }
+        if pendingCoverData != nil || removesSavedCover { return true }
 
         guard let loadedSnapshot else { return hasTypedContent }
 
@@ -143,15 +149,19 @@ final class RecipeEditorViewModel {
                 values: writeValues(status: status)
             )
             apply(saved)
-            if let pendingCoverData {
-                do {
-                    _ = try await store.uploadCover(pendingCoverData, for: saved)
+            do {
+                if let pendingCoverData {
+                    coverPath = try await store.uploadCover(pendingCoverData, for: saved)
                     self.pendingCoverData = nil
-                } catch {
-                    errorMessage = "The recipe was saved, but the cover upload failed. "
-                        + "Tap Save or Publish to retry."
-                    return false
+                } else if removesSavedCover {
+                    try await store.removeCover(from: saved)
+                    coverPath = nil
                 }
+                removesSavedCover = false
+            } catch {
+                errorMessage = "The recipe was saved, but its cover didn't change. "
+                    + "Tap Save or Publish to retry."
+                return false
             }
             return true
         } catch RecipeError.conflict {
@@ -196,13 +206,25 @@ final class RecipeEditorViewModel {
         }
     }
 
-    func removePendingCover() {
+    /// Whether the cover to show is the one already saved.
+    var showsSavedCover: Bool {
+        coverPath != nil && pendingCoverData == nil && !removesSavedCover
+    }
+
+    func chooseCover(_ jpeg: Data) {
+        pendingCoverData = jpeg
+    }
+
+    /// Clears whichever cover shows: a new one, and the saved one with it.
+    func removeCover() {
         pendingCoverData = nil
+        removesSavedCover = coverPath != nil
     }
 
     private func apply(_ recipe: Recipe) {
         recipeID = recipe.id
         expectedVersion = recipe.version
+        coverPath = recipe.coverPath
         title = recipe.title
         sourceURL = recipe.sourceURL ?? ""
         sourceName = recipe.sourceName
@@ -239,6 +261,8 @@ struct RecipeEditorView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var editor: RecipeEditorViewModel
     @State private var showsExitConfirmation = false
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var coverError: String?
 
     let store: RecipeStore
     let showsImportSummary: Bool
@@ -277,7 +301,7 @@ struct RecipeEditorView: View {
 
         Form {
             importSummary
-            pendingCover
+            coverSection
             feedback
 
             Section {
@@ -352,27 +376,69 @@ struct RecipeEditorView: View {
         }
         .hidesDock()
         .task { await editor.load(using: store) }
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item else { return }
+            Task { await loadCover(from: item) }
+        }
+    }
+
+    private var coverSection: some View {
+        let hasCover = editor.pendingCoverData != nil || editor.showsSavedCover
+
+        return Section {
+            coverPreview
+
+            PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                Label(hasCover ? "Replace photo" : "Choose photo", systemImage: "photo.badge.plus")
+            }
+            .accessibilityIdentifier("recipe-choose-cover")
+
+            if hasCover {
+                Button("Remove cover", systemImage: "trash", role: .destructive) {
+                    editor.removeCover()
+                }
+                .accessibilityIdentifier("recipe-remove-cover")
+            }
+        } header: {
+            Text("Cover")
+        } footer: {
+            if let coverError {
+                Text(coverError)
+                    .foregroundStyle(UniColor.destructive)
+            } else if editor.pendingCoverData != nil || editor.removesSavedCover {
+                Text("The cover changes when you save or publish.")
+            }
+        }
     }
 
     @ViewBuilder
-    private var pendingCover: some View {
+    private var coverPreview: some View {
         if let data = editor.pendingCoverData, let image = UIImage(data: data) {
-            Section {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .accessibilityLabel("Imported cover image")
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
+                .accessibilityLabel("New cover image")
+        } else if editor.showsSavedCover, let recipeID = editor.recipeID {
+            RecipeCoverImage(
+                path: editor.coverPath,
+                refreshID: store.coverRefreshID(for: recipeID),
+                contentMode: .fit
+            )
+            .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
+        }
+    }
 
-                Button("Remove cover", role: .destructive) {
-                    editor.removePendingCover()
-                }
-                .accessibilityIdentifier("recipe-remove-cover")
-            } header: {
-                Text("Cover")
-            } footer: {
-                Text("The cover will be uploaded when you save or publish.")
+    private func loadCover(from item: PhotosPickerItem) async {
+        defer { selectedPhoto = nil }
+        coverError = nil
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                throw CoverError.notImage
             }
+            editor.chooseCover(try CoverUpload.prepare(data: data, contentTypes: item.supportedContentTypes))
+        } catch {
+            coverError = error.localizedDescription
         }
     }
 

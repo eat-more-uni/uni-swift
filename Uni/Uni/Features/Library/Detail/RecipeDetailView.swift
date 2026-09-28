@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 
 /// Layout the cover zoom needs before a recipe has laid itself out.
@@ -27,12 +26,8 @@ struct RecipeDetailView: View {
     @State private var recipe: Recipe
     @State private var showsDetails: Bool
     @State private var isDeleting = false
-    @State private var isChangingCover = false
     @State private var showsDeleteConfirmation = false
-    @State private var showsRemoveCoverConfirmation = false
     @State private var showsFolders = false
-    @State private var showsPhotoPicker = false
-    @State private var selectedPhoto: PhotosPickerItem?
     @State private var errorTitle = "Recipe Error"
     @State private var errorMessage: String?
 
@@ -70,8 +65,8 @@ struct RecipeDetailView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .overlay {
-            if isDeleting || isChangingCover {
-                ProgressView(progressLabel)
+            if isDeleting {
+                ProgressView("Deleting recipe")
                     .padding()
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
@@ -79,15 +74,6 @@ struct RecipeDetailView: View {
         .task { await load() }
         .onAppear { coverZoom?.setDetailOnTop(true, for: recipe.id) }
         .onDisappear { coverZoom?.setDetailOnTop(false, for: recipe.id) }
-        .photosPicker(
-            isPresented: $showsPhotoPicker,
-            selection: $selectedPhoto,
-            matching: .images
-        )
-        .onChange(of: selectedPhoto) { _, item in
-            guard let item else { return }
-            Task { await uploadCover(from: item) }
-        }
         .confirmationDialog(
             "Delete \(recipe.displayTitle)?",
             isPresented: $showsDeleteConfirmation,
@@ -99,16 +85,6 @@ struct RecipeDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This also deletes its ingredients and instructions. This cannot be undone.")
-        }
-        .confirmationDialog(
-            "Remove cover image?",
-            isPresented: $showsRemoveCoverConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Remove Cover Image", role: .destructive) {
-                Task { await removeCover() }
-            }
-            Button("Cancel", role: .cancel) {}
         }
         // A recipe opened from its cover drops the dock as part of the zoom.
         .hidesDock(closeRecipe == nil)
@@ -156,12 +132,12 @@ struct RecipeDetailView: View {
             UniGlassButton("Add to folder", systemImage: isSaved ? "bookmark.fill" : "bookmark") {
                 showsFolders = true
             }
-            .disabled(isDeleting || isChangingCover)
+            .disabled(isDeleting)
 
             UniGlassMenu("Recipe actions", systemImage: "ellipsis") {
                 recipeActions
             }
-            .disabled(isDeleting || isChangingCover)
+            .disabled(isDeleting)
         }
         .padding(.horizontal, UniSpace.s3)
         .padding(.top, RecipeDetailMetrics.heroTop + 10)
@@ -177,21 +153,6 @@ struct RecipeDetailView: View {
             Label("Edit recipe", systemImage: "pencil")
         }
 
-        Button { showsPhotoPicker = true } label: {
-            Label(
-                recipe.coverPath == nil ? "Add Cover Image" : "Replace Cover Image",
-                systemImage: "photo.badge.plus"
-            )
-        }
-
-        if recipe.coverPath != nil {
-            Button(role: .destructive) {
-                showsRemoveCoverConfirmation = true
-            } label: {
-                Label("Remove Cover Image", systemImage: "photo.badge.minus")
-            }
-        }
-
         Divider()
 
         Button(role: .destructive) {
@@ -203,12 +164,6 @@ struct RecipeDetailView: View {
 
     private var isSaved: Bool {
         store.folders.contains { recipe.folderIDs.contains($0.id) && $0.permanentKind == .saved }
-    }
-
-    private var progressLabel: String {
-        if isDeleting { return "Deleting recipe" }
-        if isChangingCover { return "Updating cover image" }
-        return "Loading recipe"
     }
 
     private var showsError: Binding<Bool> {
@@ -234,39 +189,6 @@ struct RecipeDetailView: View {
             errorMessage = nil
         } catch {
             errorTitle = "Couldn’t Load Recipe"
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func uploadCover(from item: PhotosPickerItem) async {
-        defer { selectedPhoto = nil }
-
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
-                throw CoverError.notImage
-            }
-            let jpeg = try CoverUpload.prepare(
-                data: data,
-                contentTypes: item.supportedContentTypes
-            )
-            isChangingCover = true
-            defer { isChangingCover = false }
-            recipe.coverPath = try await store.uploadCover(jpeg, for: recipe)
-        } catch {
-            errorTitle = "Couldn’t Update Cover Image"
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func removeCover() async {
-        isChangingCover = true
-        defer { isChangingCover = false }
-
-        do {
-            try await store.removeCover(from: recipe)
-            recipe.coverPath = nil
-        } catch {
-            errorTitle = "Couldn’t Remove Cover Image"
             errorMessage = error.localizedDescription
         }
     }
