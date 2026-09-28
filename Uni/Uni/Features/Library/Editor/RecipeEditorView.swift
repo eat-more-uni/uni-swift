@@ -350,7 +350,7 @@ struct RecipeEditorView: View {
         } message: {
             Text("Saving keeps it as a draft, even when it is unfinished.")
         }
-        .dockScrollTracking()
+        .hidesDock()
         .task { await editor.load(using: store) }
     }
 

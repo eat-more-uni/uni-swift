@@ -214,12 +214,19 @@ final class CoverZoomCoordinator {
         CGRect(x: hero.minX, y: hero.minY, width: hero.width, height: max(hero.height, bottom - hero.minY))
     }
 
+    /// The dock drops as the recipe opens and rises as it starts to close.
     private func setDockHidden(_ isHidden: Bool) {
-        guard let dock, dock.isHidden != isHidden else { return }
+        guard let dock else { return }
         let animation: Animation = UIAccessibility.isReduceMotionEnabled
             ? .easeOut(duration: 0.2)
             : .smooth(duration: 0.35)
-        withAnimation(animation) { dock.isHidden = isHidden }
+        withAnimation(animation) {
+            if isHidden {
+                dock.hide(for: ObjectIdentifier(self))
+            } else {
+                dock.show(for: ObjectIdentifier(self))
+            }
+        }
     }
 
     // MARK: Interactive closing

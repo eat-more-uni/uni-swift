@@ -972,6 +972,42 @@ private func sampleRecipe(
 }
 
 @MainActor
+struct DockOverrideTests {
+    @Test func dock_shows_when_nothing_hides_it() {
+        #expect(!UniDockOverride().isHidden)
+    }
+
+    @Test func dock_hides_while_a_screen_asks() {
+        let dock = UniDockOverride()
+
+        dock.hide(for: "recipe")
+
+        #expect(dock.isHidden)
+    }
+
+    @Test func dock_stays_hidden_until_every_screen_lets_go() {
+        let dock = UniDockOverride()
+        dock.hide(for: "recipe")
+        dock.hide(for: "editor")
+
+        dock.show(for: "recipe")
+
+        #expect(dock.isHidden)
+    }
+
+    @Test func dock_returns_when_the_last_screen_lets_go() {
+        let dock = UniDockOverride()
+        dock.hide(for: "recipe")
+        dock.hide(for: "editor")
+
+        dock.show(for: "editor")
+        dock.show(for: "recipe")
+
+        #expect(!dock.isHidden)
+    }
+}
+
+@MainActor
 struct DockScrollStateTests {
     @Test func scrolling_down_shrinks_in_proportion_to_distance() {
         let dock = DockScrollState()

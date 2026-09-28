@@ -110,7 +110,8 @@ struct RecipeDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .dockScrollTracking()
+        // A recipe opened from its cover drops the dock as part of the zoom.
+        .hidesDock(closeRecipe == nil)
         .uniCanvasBackground()
         .sheet(isPresented: $showsFolders) {
             FolderAssignmentView(

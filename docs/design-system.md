@@ -202,6 +202,9 @@ button.
   in a white ring that turns `active` when selected.
 - **`UniActionDock`** replaces it during selection mode, with labelled
   actions under their icons.
+- **`.hidesDock()`** sends whichever dock is showing off the bottom of the
+  screen while a page shows, like a recipe or the editor. The dock stays
+  away while any page still asks, and the recipe zoom asks the same way.
 
 ### Selection mode
 

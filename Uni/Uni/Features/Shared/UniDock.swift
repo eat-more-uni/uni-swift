@@ -40,12 +40,49 @@ struct UniDockAction: Identifiable {
 }
 
 /// Lets a screen swap the navigation dock for its own actions. Setting
-/// `actions` to nil brings the navigation dock back. Setting `isHidden`
-/// sends whichever dock is showing off the bottom of the screen.
+/// `actions` to nil brings the navigation dock back.
+///
+/// Screens can also send whichever dock is showing off the bottom of the
+/// screen. It stays away while any of them asks, so one screen letting go
+/// doesn't bring it back over another.
 @Observable
 final class UniDockOverride {
     var actions: [UniDockAction]?
-    var isHidden = false
+    private var hiders: Set<AnyHashable> = []
+
+    var isHidden: Bool { !hiders.isEmpty }
+
+    func hide(for hider: AnyHashable) {
+        hiders.insert(hider)
+    }
+
+    func show(for hider: AnyHashable) {
+        hiders.remove(hider)
+    }
+}
+
+private struct HidesDock: ViewModifier {
+    @Environment(UniDockOverride.self) private var dock: UniDockOverride?
+    @State private var hider = UUID()
+    let isActive: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard isActive else { return }
+                withAnimation(.smooth(duration: 0.35)) { dock?.hide(for: hider) }
+            }
+            .onDisappear {
+                withAnimation(.smooth(duration: 0.35)) { dock?.show(for: hider) }
+            }
+    }
+}
+
+extension View {
+    /// Sends the dock away while this screen shows.
+    func hidesDock(_ isActive: Bool = true) -> some View {
+        modifier(HidesDock(isActive: isActive))
+    }
 }
 
 /// The action dock: the navigation dock's glass bar and metrics, carrying
