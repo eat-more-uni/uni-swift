@@ -9,6 +9,7 @@ struct ComponentCatalog: View {
     @State private var showsTopPanel = false
     @State private var selection = SelectionState<Int>(isActive: true, selected: [1])
     @State private var tag = 0
+    @State private var segment = 0
 
     var body: some View {
         ScrollView {
@@ -128,6 +129,12 @@ struct ComponentCatalog: View {
                     }
                 }
             }
+            UniSegmentedPicker(
+                options: [0, 1],
+                selection: $segment,
+                title: { ["Ingredients", "Instructions"][$0] },
+                count: { [9, 6][$0] }
+            )
         }
     }
 

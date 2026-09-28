@@ -328,6 +328,61 @@ struct UniTagChip: View {
     }
 }
 
+/// A choice between a few pages of one thing, as segments in a capsule
+/// track. The picked segment sits on a raised bubble that slides to the
+/// next. `count` adds a number after a segment's title.
+struct UniSegmentedPicker<Option: Hashable>: View {
+    @Namespace private var bubble
+
+    let options: [Option]
+    @Binding var selection: Option
+    let title: (Option) -> String
+    var count: (Option) -> Int? = { _ in nil }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { option in
+                segment(option)
+            }
+        }
+        .padding(3)
+        .background(UniColor.surfaceWarm2, in: Capsule())
+    }
+
+    private func segment(_ option: Option) -> some View {
+        let isSelected = option == selection
+        return Button {
+            withAnimation(UniMotion.liquid) { selection = option }
+        } label: {
+            HStack(spacing: UniSpace.s1) {
+                Text(title(option))
+                    .font(UniFont.buttonSmall.font)
+                    .foregroundStyle(isSelected ? UniColor.ink1 : UniColor.ink3)
+                if let count = count(option) {
+                    Text("\(count)")
+                        .font(UniFont.meta.font.monospacedDigit())
+                        .foregroundStyle(UniColor.gray)
+                }
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .frame(height: 34)
+            .background {
+                if isSelected {
+                    Capsule()
+                        .fill(UniColor.canvas)
+                        .uniShadow(.card)
+                        .matchedGeometryEffect(id: "selection", in: bubble)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(UniGrowStyle())
+        .sensoryFeedback(.selection, trigger: isSelected)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 /// A card or tile that does something when tapped.
 struct UniTileButton<Label: View>: View {
     @State private var taps = 0

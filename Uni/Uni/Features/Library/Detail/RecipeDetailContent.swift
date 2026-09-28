@@ -15,6 +15,7 @@ struct RecipeDetailContent: View {
     let store: RecipeStore
     /// False shows a skeleton in place of the ingredients and instructions.
     let showsDetails: Bool
+    @Binding var methodPage: RecipeMethodPage
     /// The page reports where its cover and summary sit; the copy doesn't.
     var reportsLayout = false
     /// The copy lays the folder chips out still, since they sit in a scroll
@@ -27,13 +28,9 @@ struct RecipeDetailContent: View {
 
             VStack(alignment: .leading, spacing: UniSpace.s6) {
                 summary
-
+                RecipeMethodCard(recipe: recipe, isLoaded: showsDetails, page: $methodPage)
                 if showsDetails {
-                    ingredients
-                    instructions
                     notes
-                } else {
-                    RecipeDetailSkeleton()
                 }
             }
             .padding(UniSpace.s4)
@@ -128,14 +125,6 @@ struct RecipeDetailContent: View {
         }
     }
 
-    private var ingredients: some View {
-        numberedSection("Ingredients", values: recipe.ingredients.map(ingredientText))
-    }
-
-    private var instructions: some View {
-        numberedSection("Instructions", values: recipe.instructions.map(\.text))
-    }
-
     @ViewBuilder
     private var notes: some View {
         if let notes = recipe.notes?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -145,30 +134,6 @@ struct RecipeDetailContent: View {
                     .uniText(UniFont.title2)
                 Text(notes)
                     .uniText(UniFont.body)
-            }
-        }
-    }
-
-    private func numberedSection(_ title: String, values: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .uniText(UniFont.title2)
-
-            if values.isEmpty {
-                Text("None")
-                    .uniText(UniFont.bodySmall)
-                    .foregroundStyle(UniColor.ink3)
-            } else {
-                ForEach(Array(values.enumerated()), id: \.offset) { index, value in
-                    HStack(alignment: .firstTextBaseline, spacing: UniSpace.s3) {
-                        Text("\(index + 1)")
-                            .uniText(UniFont.label)
-                            .foregroundStyle(UniColor.gray)
-                            .frame(width: 24, alignment: .trailing)
-                        Text(value)
-                            .uniText(UniFont.body)
-                    }
-                }
             }
         }
     }
@@ -193,47 +158,6 @@ struct RecipeDetailContent: View {
         recipe.sourceName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             ?? url.host()
             ?? "View source"
-    }
-
-    private func ingredientText(_ ingredient: Ingredient) -> String {
-        [ingredient.quantity, ingredient.unit, ingredient.text]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }
-            .joined(separator: " ")
-    }
-}
-
-/// Stand-ins for the ingredients and instructions while they load.
-private struct RecipeDetailSkeleton: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: UniSpace.s6) {
-            section(rowHeight: 16, trailingInsets: [40, 96, 24, 128])
-            section(rowHeight: 44, trailingInsets: [0, 0, 0])
-        }
-        .phaseAnimator([1, 0.55]) { content, opacity in
-            content.opacity(opacity)
-        } animation: { _ in
-            .easeInOut(duration: 0.9)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading recipe")
-    }
-
-    private func section(rowHeight: CGFloat, trailingInsets: [CGFloat]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            bar(height: 24)
-                .frame(width: 140)
-            ForEach(Array(trailingInsets.enumerated()), id: \.offset) { _, inset in
-                bar(height: rowHeight)
-                    .padding(.trailing, inset)
-            }
-        }
-    }
-
-    private func bar(height: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: UniRadius.sm)
-            .fill(.quaternary)
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
     }
 }
 

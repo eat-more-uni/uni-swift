@@ -131,7 +131,7 @@ sets a button style.
 
 | Kind of control | Feedback | Components |
 |---|---|---|
-| Glassless controls: icons, text, pills, chips | Grow to 108% | `UniIconButton`, `UniTextButton`, `UniWideButton`, `UniTagChip` |
+| Glassless controls: icons, text, pills, chips | Grow to 108% | `UniIconButton`, `UniTextButton`, `UniWideButton`, `UniTagChip`, `UniSegmentedPicker` |
 | Cards, tiles and glass buttons | Shrink to 98% | `UniTileButton`, `UniTileLink`, `UniGlassButton`, `UniGlassMenu` |
 
 ### Haptics
@@ -161,6 +161,10 @@ All live in `Uni/Uni/Features/Shared/` and appear in the component catalog
 - **`UniGlassButton`** is a round glass button for chrome over photos, and
   **`UniGlassMenu`** is the same button opening a menu.
 - **`UniTagChip`** is a capsule filter tag, filled when selected.
+- **`UniSegmentedPicker`** switches between a few pages of one thing, like a
+  recipe's ingredients and instructions: segments in a capsule track, the
+  picked one on a raised bubble that slides, with an optional count after
+  each title.
 - **`UniTileButton`** wraps a card or tile so it shrinks on press, and
   **`UniTileLink`** does the same for one that opens another screen.
 
@@ -236,6 +240,11 @@ these.
   recipes be dragged onto folders.
 - Cards take an `accessory` for anything layered on the cover, such as the
   selection check or the Drafts trash button. There are no card variants.
+- **`RecipeMethodCard`** is a recipe's ingredients and instructions on one
+  card, switched with a `UniSegmentedPicker` or a sideways swipe. Ingredients
+  put the amount in a column of its own; each instruction is a step tile with
+  a numbered badge and a "Step 2 of 7" overline. Until the recipe loads, each
+  page shows a skeleton of its own shape.
 - The cook picks gallery or list once, in Profile (`RecipeViewMode`).
 
 ### Folders

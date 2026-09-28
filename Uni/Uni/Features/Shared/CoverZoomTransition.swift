@@ -15,6 +15,8 @@ struct CoverZoomDetailLayout {
     var cardBottom: CGFloat?
     /// Where the cover's top sits before any scrolling.
     var restingHeroTop: CGFloat?
+    /// The page of the method card showing, so the moving copy shows it too.
+    var methodPage = RecipeMethodPage.ingredients
 
     var isScrolledToTop: Bool {
         guard let hero, let restingHeroTop else { return false }
@@ -143,6 +145,10 @@ final class CoverZoomCoordinator {
 
     func updateDetailLayout(for recipeID: Recipe.ID, _ update: (inout CoverZoomDetailLayout) -> Void) {
         update(&detailLayouts[recipeID, default: CoverZoomDetailLayout()])
+    }
+
+    func methodPage(for recipeID: Recipe.ID) -> RecipeMethodPage {
+        detailLayouts[recipeID]?.methodPage ?? .ingredients
     }
 
     func setDetailOnTop(_ isOnTop: Bool, for recipeID: Recipe.ID) {
@@ -420,6 +426,7 @@ private struct CoverZoomStage: View {
             recipe: loaded ?? presentation.recipe,
             store: store,
             showsDetails: loaded != nil,
+            methodPage: .constant(coordinator.methodPage(for: presentation.recipe.id)),
             scrollsFolders: false
         )
         .offset(y: -presentation.scrollOffset)

@@ -1445,3 +1445,25 @@ struct RecipeEditorDirtyTests {
         #expect(editor.isDirty)
     }
 }
+
+struct RecipeMethodPageTests {
+    @Test func swiping_left_turns_to_instructions() {
+        #expect(RecipeMethodPage.ingredients.turned(by: CGSize(width: -80, height: 10)) == .instructions)
+    }
+
+    @Test func swiping_right_turns_back_to_ingredients() {
+        #expect(RecipeMethodPage.instructions.turned(by: CGSize(width: 80, height: -10)) == .ingredients)
+    }
+
+    @Test func short_swipe_does_not_turn() {
+        #expect(RecipeMethodPage.ingredients.turned(by: CGSize(width: -30, height: 0)) == nil)
+    }
+
+    @Test func mostly_vertical_drag_does_not_turn() {
+        #expect(RecipeMethodPage.ingredients.turned(by: CGSize(width: -80, height: 90)) == nil)
+    }
+
+    @Test func swiping_past_the_last_page_does_not_turn() {
+        #expect(RecipeMethodPage.instructions.turned(by: CGSize(width: -80, height: 0)) == nil)
+    }
+}

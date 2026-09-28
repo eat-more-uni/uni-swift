@@ -25,6 +25,7 @@ struct RecipeDetailView: View {
     @Environment(CoverZoomCoordinator.self) private var coverZoom: CoverZoomCoordinator?
     @State private var recipe: Recipe
     @State private var showsDetails: Bool
+    @State private var methodPage = RecipeMethodPage.ingredients
     @State private var isDeleting = false
     @State private var showsDeleteConfirmation = false
     @State private var showsFolders = false
@@ -49,6 +50,7 @@ struct RecipeDetailView: View {
                     recipe: recipe,
                     store: store,
                     showsDetails: showsDetails,
+                    methodPage: $methodPage,
                     reportsLayout: true
                 )
             }
@@ -72,6 +74,9 @@ struct RecipeDetailView: View {
             }
         }
         .task { await load() }
+        .onChange(of: methodPage) { _, page in
+            coverZoom?.updateDetailLayout(for: recipe.id) { $0.methodPage = page }
+        }
         .onAppear { coverZoom?.setDetailOnTop(true, for: recipe.id) }
         .onDisappear { coverZoom?.setDetailOnTop(false, for: recipe.id) }
         .confirmationDialog(
