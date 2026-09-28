@@ -17,14 +17,19 @@ final class RecipeStore {
     private(set) var folders: [Folder] = []
     private(set) var loadState = LoadState.idle
     private(set) var coverRefreshIDs: [UUID: UUID] = [:]
+    /// Recipes with their ingredients and instructions, as last fetched. The
+    /// library leaves those out, so these let a recipe reopen without waiting.
+    private var detailedRecipes: [UUID: Recipe] = [:]
     private let apiClient: APIClient
     private let loadLibrary: () async throws -> ([Recipe], [Folder])
+    private let fetchRecipe: (UUID) async throws -> Recipe
     private let sleep: (Duration) async throws -> Void
     private let ensuresPermanentFolders: Bool
 
     init() {
         apiClient = APIClient(baseURL: Secrets.apiBaseURL)
         loadLibrary = RecipeStore.fetchLibrary
+        fetchRecipe = RecipeStore.fetchRecipe
         sleep = { try await Task.sleep(for: $0) }
         ensuresPermanentFolders = true
     }
@@ -34,12 +39,14 @@ final class RecipeStore {
         recipes: [Recipe] = [],
         folders: [Folder] = [],
         loadLibrary: @escaping () async throws -> ([Recipe], [Folder]) = RecipeStore.fetchLibrary,
+        fetchRecipe: @escaping (UUID) async throws -> Recipe = RecipeStore.fetchRecipe,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.apiClient = apiClient
         self.recipes = recipes
         self.folders = folders
         self.loadLibrary = loadLibrary
+        self.fetchRecipe = fetchRecipe
         self.sleep = sleep
         ensuresPermanentFolders = false
     }
@@ -111,24 +118,42 @@ final class RecipeStore {
 
     func recipe(id: UUID) async throws -> Recipe {
         do {
-            let loaded: [Recipe] = try await supabase
-                .from("recipes")
-                .select(
-                    "*, ingredients:recipe_ingredients(*), "
-                        + "instructions:recipe_instructions(*), "
-                        + "recipe_folders(folder_id)"
-                )
-                .eq("id", value: id.uuidString)
-                .limit(1)
-                .execute()
-                .value
-            guard let recipe = loaded.first else {
-                throw URLError(.fileDoesNotExist)
-            }
+            let recipe = try await fetchRecipe(id)
+            detailedRecipes[id] = recipe
             return recipe
         } catch {
             throw RecipeError.wrapping(error)
         }
+    }
+
+    /// The recipe with the ingredients and instructions it had when last
+    /// fetched, or nil if it hasn't been fetched since it last changed.
+    /// Everything else comes from the library, which stays current.
+    func cachedRecipe(id: UUID) -> Recipe? {
+        guard let detailed = detailedRecipes[id] else { return nil }
+        guard var current = recipes.first(where: { $0.id == id }) else { return detailed }
+        guard current.version == detailed.version else { return nil }
+        current.ingredients = detailed.ingredients
+        current.instructions = detailed.instructions
+        return current
+    }
+
+    private static func fetchRecipe(id: UUID) async throws -> Recipe {
+        let loaded: [Recipe] = try await supabase
+            .from("recipes")
+            .select(
+                "*, ingredients:recipe_ingredients(*), "
+                    + "instructions:recipe_instructions(*), "
+                    + "recipe_folders(folder_id)"
+            )
+            .eq("id", value: id.uuidString)
+            .limit(1)
+            .execute()
+            .value
+        guard let recipe = loaded.first else {
+            throw URLError(.fileDoesNotExist)
+        }
+        return recipe
     }
 
     func save(
@@ -161,6 +186,7 @@ final class RecipeStore {
     func delete(_ recipe: Recipe) async throws {
         try await apiClient.delete(id: recipe.id, expectedVersion: recipe.version)
         recipes.removeAll { $0.id == recipe.id }
+        detailedRecipes[recipe.id] = nil
     }
 
     func coverRefreshID(for recipeID: UUID) -> UUID {

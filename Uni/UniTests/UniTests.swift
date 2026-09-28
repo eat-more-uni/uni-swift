@@ -459,6 +459,71 @@ struct RecipeStoreTests {
         #expect(store.recipes.isEmpty)
     }
 
+    @Test func has_no_recipe_details_before_first_fetch() {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            recipes: [sampleRecipe()]
+        )
+
+        #expect(store.cachedRecipe(id: sampleRecipe().id) == nil)
+    }
+
+    @Test func reuses_fetched_recipe_details() async throws {
+        let detailed = sampleRecipe(ingredients: ["Bread"])
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            recipes: [sampleRecipe()],
+            fetchRecipe: { _ in detailed }
+        )
+
+        _ = try await store.recipe(id: detailed.id)
+
+        #expect(store.cachedRecipe(id: detailed.id)?.ingredients.map(\.text) == ["Bread"])
+    }
+
+    @Test func cached_recipe_shows_current_folders() async throws {
+        let folderID = UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            recipes: [sampleRecipe()],
+            loadLibrary: { ([sampleRecipe(folderIDs: [folderID])], []) },
+            fetchRecipe: { _ in sampleRecipe(ingredients: ["Bread"]) }
+        )
+        _ = try await store.recipe(id: sampleRecipe().id)
+
+        await store.load()
+
+        #expect(store.cachedRecipe(id: sampleRecipe().id)?.folderIDs == [folderID])
+    }
+
+    @Test func ignores_cached_details_from_an_older_version() async throws {
+        var edited = sampleRecipe()
+        edited.version = 2
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            recipes: [edited],
+            fetchRecipe: { _ in sampleRecipe(ingredients: ["Bread"]) }
+        )
+
+        _ = try await store.recipe(id: edited.id)
+
+        #expect(store.cachedRecipe(id: edited.id) == nil)
+    }
+
+    @Test func deleting_recipe_forgets_its_details() async throws {
+        let recipe = sampleRecipe()
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            recipes: [recipe],
+            fetchRecipe: { _ in sampleRecipe(ingredients: ["Bread"]) }
+        )
+        _ = try await store.recipe(id: recipe.id)
+
+        try await store.delete(recipe)
+
+        #expect(store.cachedRecipe(id: recipe.id) == nil)
+    }
+
     @Test func delete_encodes_expected_version() throws {
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
@@ -888,16 +953,20 @@ private func apiClient(protocolClass: AnyClass) -> APIClient {
 private func sampleRecipe(
     id: UUID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
     coverPath: String? = nil,
-    folderIDs: [UUID] = []
+    folderIDs: [UUID] = [],
+    ingredients: [String] = []
 ) -> Recipe {
     let cover = coverPath.map { #""\#($0)""# } ?? "null"
     let memberships = folderIDs
         .map { #"{"folder_id":"\#($0.uuidString)"}"# }
         .joined(separator: ",")
+    let ingredientRows = ingredients.enumerated()
+        .map { #"{"id":"\#(UUID().uuidString)","recipe_id":"\#(id.uuidString)","user_id":"00000000-0000-0000-0000-000000000002","position":\#($0.offset),"text":"\#($0.element)"}"# }
+        .joined(separator: ",")
     return try! JSONDecoder().decode(
         Recipe.self,
         from: Data(
-            #"{"id":"\#(id.uuidString)","user_id":"00000000-0000-0000-0000-000000000002","title":"Toast","source_url":null,"source_name":null,"notes":null,"cover_path":\#(cover),"status":"draft","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z","ingredients":[],"instructions":[],"recipe_folders":[\#(memberships)]}"#.utf8
+            #"{"id":"\#(id.uuidString)","user_id":"00000000-0000-0000-0000-000000000002","title":"Toast","source_url":null,"source_name":null,"notes":null,"cover_path":\#(cover),"status":"draft","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z","ingredients":[\#(ingredientRows)],"instructions":[],"recipe_folders":[\#(memberships)]}"#.utf8
         )
     )
 }
