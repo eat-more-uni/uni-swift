@@ -1,10 +1,31 @@
 import PhotosUI
 import SwiftUI
 
+/// Layout the cover zoom needs before a recipe has laid itself out.
+enum RecipeDetailMetrics {
+    /// Space between the top safe area and the cover.
+    static let heroTopMargin: CGFloat = 10
+    /// A guess at the title, source and folders under the cover.
+    static let estimatedSummaryHeight: CGFloat = 140
+
+    /// Where the cover's top sits: clear of the status bar, measured from the
+    /// device rather than the view so it holds while the recipe zooms.
+    static var heroTop: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let safeTop = scenes
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .safeAreaInsets.top ?? 0
+        return safeTop + heroTopMargin
+    }
+}
+
 struct RecipeDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeRecipe) private var closeRecipe
+    @Environment(CoverZoomCoordinator.self) private var coverZoom: CoverZoomCoordinator?
     @State private var recipe: Recipe
-    @State private var isLoading = true
+    @State private var showsDetails: Bool
     @State private var isDeleting = false
     @State private var isChangingCover = false
     @State private var showsDeleteConfirmation = false
@@ -14,53 +35,37 @@ struct RecipeDetailView: View {
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var errorTitle = "Recipe Error"
     @State private var errorMessage: String?
-    @State private var isRevealed: Bool
 
     let store: RecipeStore
-    private let revealsAfterZoom: Bool
 
-    /// - Parameter revealsAfterZoom: holds everything but the cover back until
-    ///   a zoom transition has carried the cover into place, then brings the
-    ///   rest of the recipe in.
-    init(store: RecipeStore, recipe: Recipe, revealsAfterZoom: Bool = false) {
+    /// Opens with what the store already has, so a recipe seen before shows
+    /// in full at once and only refreshes behind the scenes.
+    init(store: RecipeStore, recipe: Recipe) {
         self.store = store
-        self.revealsAfterZoom = revealsAfterZoom
-        _recipe = State(initialValue: recipe)
-        _isRevealed = State(initialValue: !revealsAfterZoom)
+        let cached = store.cachedRecipe(id: recipe.id)
+        _recipe = State(initialValue: cached ?? recipe)
+        _showsDetails = State(initialValue: cached != nil)
     }
 
     var body: some View {
         ZStack(alignment: .top) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    hero(topInset: deviceTopSafeAreaInset)
-
-                    if isLoading {
-                        ProgressView("Loading recipe")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, UniSpace.s8)
-                            .opacity(isRevealed ? 1 : 0)
-                    } else {
-                        VStack(alignment: .leading, spacing: UniSpace.s6) {
-                            header
-                            folderChips
-                            ingredients
-                            instructions
-                            notes
-                        }
-                        .padding(UniSpace.s4)
-                        .opacity(isRevealed ? 1 : 0)
-                        .offset(y: isRevealed ? 0 : UniSpace.s8)
-                    }
-                }
+                RecipeDetailContent(
+                    recipe: recipe,
+                    store: store,
+                    showsDetails: showsDetails,
+                    reportsLayout: true
+                )
             }
 
             Group {
-                topFade(topInset: deviceTopSafeAreaInset)
-                floatingControls(topInset: deviceTopSafeAreaInset)
+                topFade
+                floatingControls
             }
-            .opacity(isRevealed ? 1 : 0)
+            .opacity(isMoving ? 0 : 1)
+            .animation(.smooth(duration: 0.2), value: isMoving)
         }
+        .coordinateSpace(.named(RecipeDetailContent.space))
         .ignoresSafeArea(edges: .top)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
@@ -72,11 +77,8 @@ struct RecipeDetailView: View {
             }
         }
         .task { await load() }
-        .task {
-            guard !isRevealed else { return }
-            try? await Task.sleep(for: UniMotion.zoomSettle)
-            withAnimation(UniMotion.unfold) { isRevealed = true }
-        }
+        .onAppear { coverZoom?.setDetailOnTop(true, for: recipe.id) }
+        .onDisappear { coverZoom?.setDetailOnTop(false, for: recipe.id) }
         .photosPicker(
             isPresented: $showsPhotoPicker,
             selection: $selectedPhoto,
@@ -125,27 +127,12 @@ struct RecipeDetailView: View {
         }
     }
 
-    private func hero(topInset: CGFloat) -> some View {
-        return RecipeCoverImage(
-            path: recipe.coverPath,
-            refreshID: store.coverRefreshID(for: recipe.id),
-            contentMode: .fit,
-            placeholderTitle: recipe.displayTitle
-        )
-        .containerRelativeFrame(.horizontal) { length, _ in
-            GalleryLayoutMetrics.contentWidth(for: length)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
-        .padding(.horizontal, GalleryLayoutMetrics.bezel)
-        .padding(.top, detailTopMargin(for: topInset))
-        .padding(.bottom, UniSpace.s3)
+    /// Hides the floating controls while the recipe zooms in or out.
+    private var isMoving: Bool {
+        coverZoom?.movingRecipeID == recipe.id
     }
 
-    private func detailTopMargin(for topInset: CGFloat) -> CGFloat {
-        topInset + 10
-    }
-
-    private func topFade(topInset: CGFloat) -> some View {
+    private var topFade: some View {
         LinearGradient(
             colors: [
                 UniColor.canvas.opacity(0.72),
@@ -155,114 +142,17 @@ struct RecipeDetailView: View {
             startPoint: .top,
             endPoint: .bottom
         )
-        .frame(height: detailTopMargin(for: topInset))
+        .frame(height: RecipeDetailMetrics.heroTop)
         .allowsHitTesting(false)
     }
 
-    private var deviceTopSafeAreaInset: CGFloat {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return scenes
-            .flatMap(\.windows)
-            .first(where: \.isKeyWindow)?
-            .safeAreaInsets.top ?? 0
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(recipe.status == .draft ? "Draft" : "Published")
-                .font(UniFont.tag.font)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(statusColor.opacity(0.15), in: Capsule())
-                .foregroundStyle(statusColor)
-
-            Text(recipe.displayTitle)
-                .uniText(UniFont.section)
-
-            if let sourceURL = recipe.sourceURL.flatMap(URL.init(string:)) {
-                Link(destination: sourceURL) {
-                    Label(sourceLabel(for: sourceURL), systemImage: "arrow.up.right.square")
-                        .font(UniFont.label.font)
-                        .foregroundStyle(UniColor.active)
-                }
-            }
-        }
-    }
-
-    private var folderChips: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Folders")
-                .uniText(UniFont.title2)
-            if selectedFolders.isEmpty {
-                folderChip("Unfiled")
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(selectedFolders) { folder in
-                            folderChip(folder.name)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var ingredients: some View {
-        numberedSection("Ingredients", values: recipe.ingredients.map(ingredientText))
-    }
-
-    private var instructions: some View {
-        numberedSection("Instructions", values: recipe.instructions.map(\.text))
-    }
-
-    @ViewBuilder
-    private var notes: some View {
-        if let notes = recipe.notes?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !notes.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Notes")
-                    .uniText(UniFont.title2)
-                Text(notes)
-                    .uniText(UniFont.body)
-            }
-        }
-    }
-
-    private func numberedSection(_ title: String, values: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .uniText(UniFont.title2)
-
-            if values.isEmpty {
-                Text("None")
-                    .uniText(UniFont.bodySmall)
-                    .foregroundStyle(UniColor.ink3)
-            } else {
-                ForEach(Array(values.enumerated()), id: \.offset) { index, value in
-                    HStack(alignment: .firstTextBaseline, spacing: UniSpace.s3) {
-                        Text("\(index + 1)")
-                            .uniText(UniFont.label)
-                            .foregroundStyle(UniColor.gray)
-                            .frame(width: 24, alignment: .trailing)
-                        Text(value)
-                            .uniText(UniFont.body)
-                    }
-                }
-            }
-        }
-    }
-
-    private func floatingControls(topInset: CGFloat) -> some View {
+    private var floatingControls: some View {
         HStack {
-            UniGlassButton("Back", systemImage: "chevron.left") { dismiss() }
+            UniGlassButton("Back", systemImage: "chevron.left") { close() }
 
             Spacer()
 
-            UniGlassButton(
-                "Add to folder",
-                systemImage: selectedFolders.contains { $0.permanentKind == .saved }
-                    ? "bookmark.fill" : "bookmark"
-            ) {
+            UniGlassButton("Add to folder", systemImage: isSaved ? "bookmark.fill" : "bookmark") {
                 showsFolders = true
             }
             .disabled(isDeleting || isChangingCover)
@@ -273,7 +163,7 @@ struct RecipeDetailView: View {
             .disabled(isDeleting || isChangingCover)
         }
         .padding(.horizontal, UniSpace.s3)
-        .padding(.top, detailTopMargin(for: topInset) + 10)
+        .padding(.top, RecipeDetailMetrics.heroTop + 10)
     }
 
     @ViewBuilder
@@ -310,26 +200,14 @@ struct RecipeDetailView: View {
         }
     }
 
-    private var statusColor: Color {
-        recipe.status == .draft ? .orange : .green
+    private var isSaved: Bool {
+        store.folders.contains { recipe.folderIDs.contains($0.id) && $0.permanentKind == .saved }
     }
 
     private var progressLabel: String {
         if isDeleting { return "Deleting recipe" }
         if isChangingCover { return "Updating cover image" }
         return "Loading recipe"
-    }
-
-    private var selectedFolders: [Folder] {
-        store.folders.filter { recipe.folderIDs.contains($0.id) }
-    }
-
-    private func folderChip(_ name: String) -> some View {
-        Label(name, systemImage: "folder")
-            .uniText(UniFont.label)
-            .padding(.horizontal, UniSpace.s3)
-            .padding(.vertical, 6)
-            .background(UniColor.surfaceWarm2, in: Capsule())
     }
 
     private var showsError: Binding<Bool> {
@@ -339,24 +217,19 @@ struct RecipeDetailView: View {
         )
     }
 
-    private func sourceLabel(for url: URL) -> String {
-        recipe.sourceName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-            ?? url.host()
-            ?? "View source"
-    }
-
-    private func ingredientText(_ ingredient: Ingredient) -> String {
-        [ingredient.quantity, ingredient.unit, ingredient.text]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }
-            .joined(separator: " ")
+    /// Closes back to the gallery the way the recipe came in.
+    private func close() {
+        if let closeRecipe {
+            closeRecipe()
+        } else {
+            dismiss()
+        }
     }
 
     private func load() async {
-        isLoading = true
-        defer { isLoading = false }
-
         do {
             recipe = try await store.recipe(id: recipe.id)
+            showsDetails = true
             errorMessage = nil
         } catch {
             errorTitle = "Couldn’t Load Recipe"
@@ -404,14 +277,11 @@ struct RecipeDetailView: View {
 
         do {
             try await store.delete(recipe)
-            dismiss()
+            coverZoom?.recipeWasDeleted(recipe.id)
+            close()
         } catch {
             errorTitle = "Couldn’t Delete Recipe"
             errorMessage = error.localizedDescription
         }
     }
-}
-
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

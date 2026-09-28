@@ -9,6 +9,7 @@ struct MainTabView: View {
     @State private var dockScroll = DockScrollState()
     @State private var dockOverride = UniDockOverride()
     @State private var profilePhoto: URL?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Height the dock occupies, so lists can scroll clear of it.
     private let dockInset: CGFloat = 54
@@ -22,16 +23,18 @@ struct MainTabView: View {
                 .environment(dockOverride)
                 .environment(\.dockStep, stepDock)
 
-            if let actions = dockOverride.actions {
-                UniActionDock(actions: actions)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else {
-                UniDock(
-                    selection: $selectedItem,
-                    compactness: dockScroll.compactness,
-                    profilePhoto: profilePhoto
-                )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+            if !dockOverride.isHidden {
+                if let actions = dockOverride.actions {
+                    UniActionDock(actions: actions)
+                        .transition(dockTransition)
+                } else {
+                    UniDock(
+                        selection: $selectedItem,
+                        compactness: dockScroll.compactness,
+                        profilePhoto: profilePhoto
+                    )
+                    .transition(dockTransition)
+                }
             }
         }
         .tint(UniColor.active)
@@ -49,6 +52,10 @@ struct MainTabView: View {
                 picture: metadata["picture"]?.stringValue
             )
         }
+    }
+
+    private var dockTransition: AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
     }
 
     /// A swipe slides to the neighbouring destination; dock taps switch

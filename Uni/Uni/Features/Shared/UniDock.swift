@@ -40,10 +40,12 @@ struct UniDockAction: Identifiable {
 }
 
 /// Lets a screen swap the navigation dock for its own actions. Setting
-/// `actions` to nil brings the navigation dock back.
+/// `actions` to nil brings the navigation dock back. Setting `isHidden`
+/// sends whichever dock is showing off the bottom of the screen.
 @Observable
 final class UniDockOverride {
     var actions: [UniDockAction]?
+    var isHidden = false
 }
 
 /// The action dock: the navigation dock's glass bar and metrics, carrying

@@ -150,11 +150,6 @@ enum UniMotion {
     /// Carries the dock's glass bubble between destinations with a slight
     /// liquid settle — the one place outside the pop that may overshoot.
     static let liquid = Animation.spring(duration: page, bounce: 0.18)
-    /// How long a zoom navigation takes to carry its source into place, so
-    /// what follows can wait for it.
-    static let zoomSettle: Duration = .milliseconds(380)
-    /// The rest of a page arriving once a zoom has landed.
-    static let unfold = Animation.smooth(duration: page)
     /// A folder's cover recipes flying from the mosaic to their places. The
     /// flight starts while the zoom is still opening, so the two read as one
     /// motion.

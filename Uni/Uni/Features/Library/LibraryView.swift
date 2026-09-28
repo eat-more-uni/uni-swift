@@ -9,6 +9,8 @@ struct LibraryView: View {
     @State private var selectedFolderID: Folder.ID?
     @State private var showsTopBar = true
     @Namespace private var folderZoom
+    @State private var coverZoom = CoverZoomCoordinator()
+    @Environment(UniDockOverride.self) private var dockOverride: UniDockOverride?
 
     let store: RecipeStore
     let onNewRecipe: () -> Void
@@ -26,6 +28,7 @@ struct LibraryView: View {
             } content: {
                 content
             }
+                .coverZoomGallery(coverZoom)
                 .navigationDestination(for: FolderListRoute.self) { _ in
                     FolderListView(store: store, zoomNamespace: folderZoom) { route in
                         path.append(route)
@@ -43,6 +46,8 @@ struct LibraryView: View {
                     .zoomDestination(id: route.sourceID, in: folderZoom)
                 }
         }
+        .coverZoomStage(coverZoom, store: store)
+        .onAppear { coverZoom.dock = dockOverride }
         .alert("New folder", isPresented: $showsNewFolder) {
             TextField("Name", text: $newFolderName)
             Button("Cancel", role: .cancel) {}

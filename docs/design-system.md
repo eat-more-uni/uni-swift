@@ -97,15 +97,21 @@ Sentence case everywhere. Headings use `section`; nothing else is bold.
 | `standard` (0.12s) | Presses and small state changes |
 | `liquid` (spring) | Toggles, edit mode bars and docks swapping |
 | `glide` (0.32s) | Switching dock tabs |
-| `unfold` (0.32s) | The rest of a page arriving after a zoom |
 | `scatter` (spring 0.42s) | Folder cover photos flying to their places |
 | `contract` / `expand` | A folder cover's pulse before it opens |
 | `drop` / `lift` | A top panel arriving and leaving |
 
 Named moves, built once and reused:
 
-- **Recipe zoom.** A gallery cover grows into the recipe page's hero image;
-  the rest of the page rises in after `zoomSettle`.
+- **Recipe zoom.** A gallery cover grows into the recipe page's cover, with
+  the title, source and folders on a card under it, and the card's bottom
+  edge follows a beat behind until it fills the screen. The gallery zooms in
+  around the cover like a camera moving in, with a light dim, and the dock
+  drops away. Back, a swipe from the left edge, or a pull down from the top
+  reverses it; a recipe scrolled past its cover slides away instead. It runs
+  on springs in `CoverZoomTransition.swift`, moving pictures of the gallery
+  and a still copy of the recipe page, never the live screens. Reduce Motion
+  fades instead.
 - **Folder open.** The tapped cover contracts to 93%, springs to 103%, and
   zooms. The page opens with the cover's mosaic in place, and its three photos
   scatter to their spots in the grid while the zoom finishes.
@@ -114,7 +120,9 @@ Named moves, built once and reused:
 - **Tab slide.** A swipe between dock tabs slides the new tab in from the
   side it sits on in the dock.
 
-Zooms need iOS 18. Earlier systems push without them.
+Folder zooms, and recipe zooms outside Kitchen's stack, need iOS 18.
+Earlier systems push without them. The recipe zoom in Kitchen works on
+iOS 17.
 
 ### Press feedback
 
