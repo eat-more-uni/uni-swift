@@ -49,6 +49,13 @@ next stage.
 the three features that stay behind a Coming soon screen. Read it, don't paste
 it as a stage.
 
+## Design system
+
+`design-system.md` is the design system: tokens, components, motion and copy
+rules. It is the source of truth. Where the Claude design project's `_ds/`
+folder disagrees with it, the repo wins. `planned_work.md` lists decided but
+unstarted work.
+
 ## Design assets
 
 The design lives in a Claude design project. These docs do not depend on it.
