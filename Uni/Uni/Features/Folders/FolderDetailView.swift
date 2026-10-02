@@ -35,18 +35,16 @@ struct FolderDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: UniSpace.s4) {
                     if viewMode == .gallery {
-                        RecipeGrid(
+                        RecipeMasonry(
                             recipes: members,
                             store: store,
-                            foldersForRecipe: { _ in [currentFolder] },
                             allowsDragging: false,
                             selection: selection.isActive ? $selection.selected : nil
                         )
                     } else {
-                        RecipeRows(
+                        RecipeRowList(
                             recipes: members,
                             store: store,
-                            foldersForRecipe: { _ in [currentFolder] },
                             allowsDragging: false,
                             selection: selection.isActive ? $selection.selected : nil
                         )

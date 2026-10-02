@@ -124,7 +124,7 @@ sets a button style.
 | Kind of control | Feedback | Components |
 |---|---|---|
 | Glassless controls: icons, text, pills, chips | Grow to 108% | `UniIconButton`, `UniTextButton`, `UniWideButton`, `UniTagChip` |
-| Cards, tiles and glass buttons | Shrink to 98% | `UniTileButton`, `UniGlassButton`, `RecipeCard` |
+| Cards, tiles and glass buttons | Shrink to 98% | `UniTileButton`, `UniTileLink`, `UniGlassButton`, `UniGlassMenu` |
 
 ### Haptics
 
@@ -153,7 +153,8 @@ All live in `Uni/Uni/Features/Shared/` and appear in the component catalog
 - **`UniGlassButton`** is a round glass button for chrome over photos, and
   **`UniGlassMenu`** is the same button opening a menu.
 - **`UniTagChip`** is a capsule filter tag, filled when selected.
-- **`UniTileButton`** wraps a card or tile so it shrinks on press.
+- **`UniTileButton`** wraps a card or tile so it shrinks on press, and
+  **`UniTileLink`** does the same for one that opens another screen.
 
 ### Screen
 
@@ -218,7 +219,10 @@ these.
 - **`RecipeCard`** is a recipe in the gallery: cover, title, and source site
   when there is one. It never shows a folder name as a subtitle.
 - **`RecipeCardRow`** is the same recipe as a list row.
-- **`RecipeMasonry`** lays cards out in the gallery columns above.
+- **`RecipeMasonry`** lays cards out in the gallery columns above, and
+  **`RecipeRowList`** stacks rows. Both open a recipe on tap (the gallery with
+  the recipe zoom), take a `selection` binding for selection mode, and can let
+  recipes be dragged onto folders.
 - Cards take an `accessory` for anything layered on the cover, such as the
   selection check or the Drafts trash button. There are no card variants.
 - The cook picks gallery or list once, in Profile (`RecipeViewMode`).

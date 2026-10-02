@@ -250,10 +250,6 @@ struct LibraryView: View {
         )
     }
 
-    private func folders(for recipe: Recipe) -> [Folder] {
-        store.folders.filter { recipe.folderIDs.contains($0.id) }
-    }
-
     private func file(_ recipes: [Recipe], into folder: Folder) {
         Task {
             do {
@@ -281,17 +277,15 @@ struct LibraryView: View {
     private var recipes: some View {
         switch viewMode {
         case .gallery:
-            RecipeGrid(
+            RecipeMasonry(
                 recipes: visibleRecipes,
                 store: store,
-                foldersForRecipe: folders(for:),
                 allowsDragging: true
             )
         case .list:
-            RecipeRows(
+            RecipeRowList(
                 recipes: visibleRecipes,
                 store: store,
-                foldersForRecipe: folders(for:),
                 allowsDragging: true
             )
         }

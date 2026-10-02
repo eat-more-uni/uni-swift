@@ -352,6 +352,26 @@ struct UniTileButton<Label: View>: View {
     }
 }
 
+/// A card or tile that opens another screen.
+struct UniTileLink<Destination: View, Label: View>: View {
+    private let destination: Destination
+    private let label: Label
+
+    init(@ViewBuilder destination: () -> Destination, @ViewBuilder label: () -> Label) {
+        self.destination = destination()
+        self.label = label()
+    }
+
+    var body: some View {
+        NavigationLink {
+            destination
+        } label: {
+            label
+        }
+        .buttonStyle(UniShrinkStyle())
+    }
+}
+
 /// A round glass button for chrome that floats over a photo.
 struct UniGlassButton: View {
     @Environment(\.isEnabled) private var isEnabled
