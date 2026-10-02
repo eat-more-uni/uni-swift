@@ -1,0 +1,224 @@
+# Uni design system
+
+This file is the design system. The code in `Uni/Uni/Features/Shared/` is its
+implementation, and the two change together. The `_ds/` folder in the Claude
+design project is older than both; when it disagrees with this file, this
+file wins.
+
+Every screen is built from the tokens and components below. If a screen needs
+a value or a control that isn't here, add it here first, then build it.
+
+## Principles
+
+- **Photos carry the page.** Chrome stays flat and quiet so recipe covers do
+  the work. Glass appears only on chrome that floats over photos.
+- **Name the role, not the value.** Views ask for `UniColor.selected` or
+  `UniFont.cardTitle`, never a hex code or a point size.
+- **One way to do each thing.** One press style per kind of control, one sheet
+  primitive, one empty state. Variation is a parameter, not a copy.
+- **Motion answers a touch.** Every animation starts from something the cook
+  did, and none of them loop or decorate.
+
+## Color
+
+Use role tokens in views. The palette below them exists so the roles have
+something to point at; reach for it directly only inside `Shared/`.
+
+| Role | Token | Light | Dark | Use for |
+|---|---|---|---|---|
+| Action | `UniColor.action` | ink1 `#1C1A17` | ink1 `#F7F5F1` | Neutral actions: "+", the edit checkmark, back and close |
+| Active | `UniColor.active` | terracotta `#D96B3C` | terracotta | Brand and "you are here": the selected profile ring, the drafts badge |
+| Selected | `UniColor.selected` | teal `#0F6E56` | teal | Picked items: selection checks and borders, Select All |
+| Selected text | `UniColor.selectedInk` | `#0C5A47` | `#5FBFA3` | Teal used as text or icons |
+| Destructive | `UniColor.destructive` | `#C8432F` | `#F0705C` | Text and outlines for deleting. Never a filled button |
+| Secondary text | `UniColor.ink3` | `#6B6A63` | `#B3AFA6` | Supporting lines under a title |
+| Meta | `UniColor.gray` | `#888780` | `#918D85` | Source sites, counts, captions |
+
+Surfaces: `canvas` is the page; `surfaceWarm` and `surfaceWarm2` fill empty
+cover cells and placeholders; `hairline` and `hairlineStrong` draw dividers
+and outlines. `canvasInverse` is for section headings, which read as the
+opposite of the page.
+
+Terracotta and teal never share a control. Red appears only on destructive
+text and outlines.
+
+## Type
+
+| Token | Size / weight | Use for |
+|---|---|---|
+| `section` | 26 bold | Page and section headings: Folders, Recipes, a folder's name |
+| `title1` | 21 semibold | Recipe titles on the recipe page |
+| `title2` | 17 semibold | Card and list headings |
+| `sheetTitle` | 17 semibold | The title line of a panel |
+| `body` | 16 regular | Reading text: ingredients, steps, notes |
+| `bodySmall` | 14 regular | The supporting line in a panel |
+| `label` | 14 medium | Folder names, tags |
+| `rowTitle` | 15 medium | Recipe titles in a list row |
+| `cardTitle` | 13 medium | Recipe titles under a gallery cover |
+| `cardMeta` | 10 medium, gray | The source site under a gallery cover |
+| `meta` | 12 medium, gray | Counts and captions |
+| `button` | 15 semibold | Panel buttons |
+| `buttonSmall` | 14 semibold | Pill buttons in a top bar |
+| `dockLabel` | 10 medium | Labels under action dock icons |
+| `badge` | 13 semibold rounded | Counts on folder covers and the drafts preview |
+| `overline` | 11 semibold, tracked, uppercase | Small labels above a group |
+
+Sentence case everywhere. Headings use `section`; nothing else is bold.
+
+## Space, radius and geometry
+
+- **Spacing** is a 4pt scale: `UniSpace.s1` (4) through `s12` (48). Use the
+  scale, not literals.
+- **Radius** grows with the surface: `sm` 8 for thumbnails, `md` 12 for covers
+  and cards, `pill` for capsules.
+- **Gallery:** an 8pt margin to the screen edge (`GalleryLayoutMetrics.bezel`),
+  12pt between columns, 16pt between rows. Columns target 180pt, with at
+  least two.
+- **Folder covers** are rectangles at 90% of the golden ratio
+  (`FolderTileShape.edgeRatio`), upright in Kitchen and on their side in all
+  folders. Inside, the first photo takes the golden share of the long side
+  and two more split the rest, with 1pt canvas-colored gaps between them.
+- **Top bar** is 52pt tall. Headings sit 16pt above the content they head.
+
+## Surfaces and glass
+
+- Page content sits on `canvas` with no glass.
+- Floating chrome uses glass: the docks (`uniDockGlass`, frosted at 73%) and
+  the round buttons over a recipe photo (`uniFloatingGlass`).
+- Colors inside glass are resolved from the color scheme directly, because a
+  dynamic color inside glass keeps its old value until the view redraws.
+
+## Motion
+
+| Token | What moves |
+|---|---|
+| `standard` (0.12s) | Presses and small state changes |
+| `liquid` (spring) | Toggles, edit mode bars and docks swapping |
+| `glide` (0.32s) | Switching dock tabs |
+| `unfold` (0.32s) | The rest of a page arriving after a zoom |
+| `scatter` (spring 0.42s) | Folder cover photos flying to their places |
+| `contract` / `expand` | A folder cover's pulse before it opens |
+| `drop` / `lift` | A top panel arriving and leaving |
+
+Named moves, built once and reused:
+
+- **Recipe zoom.** A gallery cover grows into the recipe page's hero image;
+  the rest of the page rises in after `zoomSettle`.
+- **Folder open.** The tapped cover contracts to 93%, springs to 103%, and
+  zooms. The page opens with the cover's mosaic in place, and its three photos
+  scatter to their spots in the grid while the zoom finishes.
+- **Bar swap.** Edit mode slides the old top bar up and out and the new one
+  down in; the dock swaps the same way from the bottom.
+- **Tab slide.** A swipe between dock tabs slides the new tab in from the
+  side it sits on in the dock.
+
+Zooms need iOS 18. Earlier systems push without them.
+
+### Press feedback
+
+There are two press styles, and components choose them. Feature code never
+sets a button style.
+
+| Kind of control | Feedback | Components |
+|---|---|---|
+| Glassless controls: icons, text, pills, chips | Grow to 108% | `UniIconButton`, `UniTextButton`, `UniWideButton`, `UniTagChip` |
+| Cards, tiles and glass buttons | Shrink to 98% | `UniTileButton`, `UniGlassButton`, `RecipeCard` |
+
+### Haptics
+
+A light impact for actions, a selection tick for toggles and picking items.
+Components play them; screens don't.
+
+## Components
+
+All live in `Uni/Uni/Features/Shared/` and appear in the component catalog
+(Profile, debug builds).
+
+### Buttons
+
+- **`UniIconButton`** shows an SF Symbol with no background. Sizes: `compact`
+  (13pt), `navigation` (20pt) for back, close and overflow, `regular` (26pt)
+  for a screen's main action. Tint defaults to `action`.
+- **`UniTextButton`** is a word, `plain` or `filled` in a pill. Give
+  `widestTitle` when the title toggles ("Select All" / "Deselect All") so the
+  pill keeps its width.
+- **`UniWideButton`** is a full-width 40pt pill for panel choices: `filled`
+  for the choice being confirmed, `plain` (outlined) for the rest. Destructive
+  choices are plain with `destructive` text.
+- **`UniIconMenu`** is an icon that opens a menu, drawn like `UniIconButton`.
+- **`UniBackButton`** and **`UniCloseButton`** are the back chevron and the
+  close cross, both `navigation` size.
+- **`UniGlassButton`** is a round glass button for chrome over photos.
+- **`UniTagChip`** is a capsule filter tag, filled when selected.
+- **`UniTileButton`** wraps a card or tile so it shrinks on press.
+
+### Screen
+
+**`UniScreen`** is the frame for every top-level page: the top bar (leading
+content and trailing actions), the canvas, the dock shrinking on scroll, and
+the sideways swipe between dock tabs. Give it an `empty` state (title,
+message, optional action) and it shows that in place of the content when
+there's nothing to show. Pages don't build their own empty states.
+
+### Panels
+
+**`UniPanel`** is the one sheet primitive. It comes from the bottom or drops
+from the top, sizes itself to its content up to half the screen, scrolls past
+that, and closes with a grab bar swipe or a tap outside. There's no close
+button.
+
+- **Bottom** panels hold actions on what's selected: remove from folder, add
+  to a folder, move to a folder.
+- **Top** panels hold heavier confirmations, like deleting a folder.
+- A confirming panel has a title, an optional supporting line, and two
+  `UniWideButton`s side by side. The confirming choice comes first unless it's
+  destructive, in which case Cancel comes first.
+
+### Docks
+
+- **`UniDock`** is the navigation dock: Kitchen, Feed and Profile, with solid
+  icons and a bubble behind the selected tab. Profile shows the cook's photo
+  in a white ring that turns `active` when selected.
+- **`UniActionDock`** replaces it during selection mode, with labelled
+  actions under their icons.
+
+### Selection mode
+
+**`SelectionMode`** is how a page lets the cook pick items and act on them.
+Entering it swaps the top bar for one with a close button, an optional
+editable title, and Select All, and swaps the dock for an action dock. Picked
+items get a `selected` check and border. Leaving it clears the selection.
+Folder edit mode is built on it.
+
+### Recipes
+
+- **`RecipeCard`** is a recipe in the gallery: cover, title, and source site
+  when there is one. It never shows a folder name as a subtitle.
+- **`RecipeCardRow`** is the same recipe as a list row.
+- **`RecipeMasonry`** lays cards out in the gallery columns above.
+- Cards take an `accessory` for anything layered on the cover, such as the
+  selection check or the Drafts trash button. There are no card variants.
+- The cook picks gallery or list once, in Profile (`RecipeViewMode`).
+
+### Folders
+
+**`FolderTile`** is a folder cover with its name and recipe count, `portrait`
+in Kitchen and `landscape` in all folders and folder pickers. It accepts
+dropped recipes.
+
+## Copy
+
+- Questions are short and direct: "Delete this folder?", "Remove from this
+  folder?".
+- The supporting line says what stays or what can't be undone, and nothing
+  else: "Recipes will not be deleted."
+- Buttons say the action: "Remove", "Delete", "Move to". "Cancel" is the only
+  way out of a confirmation.
+- Second person, sentence case, no emoji.
+
+## Changing the system
+
+1. Add or change the token or component in `Shared/`.
+2. Update this file in the same pull request.
+3. Add it to the component catalog.
+4. Feature code uses it; it doesn't restyle it.
