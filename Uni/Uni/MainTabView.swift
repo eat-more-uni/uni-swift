@@ -236,6 +236,12 @@ private struct ProfileView: View {
                     }
                 }
 
+                #if DEBUG
+                Section("Developer") {
+                    NavigationLink("Component catalog") { ComponentCatalog() }
+                }
+                #endif
+
                 Button("Sign out", role: .destructive) {
                     Task {
                         GIDSignIn.sharedInstance.signOut()
