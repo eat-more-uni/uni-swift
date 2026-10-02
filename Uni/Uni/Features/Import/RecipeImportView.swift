@@ -329,20 +329,17 @@ struct RecipeImportView: View {
     }
 
     private func failureView(_ failure: ImportFailure) -> some View {
-        ContentUnavailableView {
-            Label("Couldn't import recipe", systemImage: "exclamationmark.triangle")
-        } description: {
-            Text(failure.message)
-        } actions: {
-            if failure.isRetryable {
-                Button("Retry", action: startImport)
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("import-retry")
-            }
-            Button("Create manually") { openEditor(with: nil) }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("import-manual")
-        }
+        let manual = UniEmptyState.Action(title: "Create manually") { openEditor(with: nil) }
+        return Color.clear.uniEmptyState(
+            UniEmptyState(
+                title: "Couldn't import recipe",
+                message: failure.message,
+                systemImage: "exclamationmark.triangle",
+                action: failure.isRetryable ? .init(title: "Retry", perform: startImport) : manual,
+                secondaryAction: failure.isRetryable ? manual : nil
+            ),
+            when: true
+        )
     }
 
     private func startImport() {

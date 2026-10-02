@@ -157,11 +157,17 @@ All live in `Uni/Uni/Features/Shared/` and appear in the component catalog
 
 ### Screen
 
-**`UniScreen`** is the frame for every top-level page: the top bar (leading
-content and trailing actions), the canvas, the dock shrinking on scroll, and
-the sideways swipe between dock tabs. Give it an `empty` state (title,
-message, optional action) and it shows that in place of the content when
-there's nothing to show. Pages don't build their own empty states.
+**`UniScreen`** is the frame for every top-level page: a header, the canvas,
+and, with `swipesBetweenTabs`, the sideways swipe between dock tabs.
+`UniScreen("Folders", showsBack: true) { trailing } content: { ... }` builds
+the standard title bar; pages with their own header, like a folder in edit
+mode, pass it in.
+
+Give it an `empty` state (a `UniEmptyState`: title, message, symbol, and up to
+two actions) and it shows that in place of the content. A region that sits
+under other content, like Kitchen's recipes below its folders, uses
+`.uniEmptyState(state, when:)` instead. Pages don't build their own empty
+states.
 
 ### Panels
 
@@ -173,9 +179,12 @@ button.
 - **Bottom** panels hold actions on what's selected: remove from folder, add
   to a folder, move to a folder.
 - **Top** panels hold heavier confirmations, like deleting a folder.
-- A confirming panel has a title, an optional supporting line, and two
-  `UniWideButton`s side by side. The confirming choice comes first unless it's
-  destructive, in which case Cancel comes first.
+- `.uniPanel(isPresented:edge:title:)` holds any content, like the folder
+  picker; `.uniPanel(item:title:)` is the bottom version driven by a value.
+- `.uniConfirm(isPresented:edge:title:message:choice:)` is a confirmation: a
+  question, an optional supporting line, and two `UniWideButton`s side by
+  side. A `.confirm` choice is filled and comes first; a `.destructive` choice
+  is outlined red text and comes after Cancel. Cancel is always gray.
 
 ### Docks
 

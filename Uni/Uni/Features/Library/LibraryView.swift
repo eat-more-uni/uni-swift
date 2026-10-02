@@ -21,10 +21,11 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            content
-                .dockSwipeNavigation()
-                .toolbar(.hidden, for: .navigationBar)
-                .uniCanvasBackground()
+            UniScreen(swipesBetweenTabs: true, empty: loadFailure) {
+                EmptyView()
+            } content: {
+                content
+            }
                 .navigationDestination(for: FolderListRoute.self) { _ in
                     FolderListView(store: store, zoomNamespace: folderZoom) { route in
                         path.append(route)
@@ -76,41 +77,8 @@ struct LibraryView: View {
                             .padding(.top, UniSpace.s8)
                             .padding(.bottom, UniSpace.s4)
 
-                        if visibleRecipes.isEmpty && activeFolderID != nil {
-                            ContentUnavailableView(
-                                "Nothing here yet",
-                                systemImage: "folder",
-                                description: Text("Drop recipes onto this folder to file them.")
-                            )
-                            .padding(.top, UniSpace.s10)
-                        } else if visibleRecipes.isEmpty {
-                            ContentUnavailableView {
-                                Label("No recipes yet", systemImage: "book.closed")
-                            } description: {
-                                Text("Create a recipe to start your kitchen.")
-                            } actions: {
-                                Button("New recipe", action: onNewRecipe)
-                                    .buttonStyle(.borderedProminent)
-                            }
-                            .padding(.top, UniSpace.s10)
-                        } else {
-                            switch viewMode {
-                            case .gallery:
-                                RecipeGrid(
-                                    recipes: visibleRecipes,
-                                    store: store,
-                                    foldersForRecipe: folders(for:),
-                                    allowsDragging: true
-                                )
-                            case .list:
-                                RecipeRows(
-                                    recipes: visibleRecipes,
-                                    store: store,
-                                    foldersForRecipe: folders(for:),
-                                    allowsDragging: true
-                                )
-                            }
-                        }
+                        recipes
+                            .uniEmptyState(emptyRecipes, when: visibleRecipes.isEmpty)
                     }
                     .onGeometryChange(for: CGFloat.self) { geometry in
                         -geometry.frame(in: .named(Self.scrollSpace)).minY
@@ -124,18 +92,8 @@ struct LibraryView: View {
 
                 pinnedHeader
             }
-        case .offline:
-            unavailable(
-                title: "You're offline",
-                systemImage: "wifi.slash",
-                description: "Check your connection and try again."
-            )
-        case .failed(let error):
-            unavailable(
-                title: "Couldn't load recipes",
-                systemImage: "exclamationmark.triangle",
-                description: error.localizedDescription
-            )
+        case .offline, .failed:
+            EmptyView()
         }
     }
 
@@ -319,20 +277,63 @@ struct LibraryView: View {
         }
     }
 
-    private func unavailable(
-        title: String,
-        systemImage: String,
-        description: String
-    ) -> some View {
-        ContentUnavailableView {
-            Label(title, systemImage: systemImage)
-        } description: {
-            Text(description)
-        } actions: {
-            Button("Try again") {
-                Task { await store.load() }
-            }
-            .buttonStyle(.borderedProminent)
+    @ViewBuilder
+    private var recipes: some View {
+        switch viewMode {
+        case .gallery:
+            RecipeGrid(
+                recipes: visibleRecipes,
+                store: store,
+                foldersForRecipe: folders(for:),
+                allowsDragging: true
+            )
+        case .list:
+            RecipeRows(
+                recipes: visibleRecipes,
+                store: store,
+                foldersForRecipe: folders(for:),
+                allowsDragging: true
+            )
+        }
+    }
+
+    private var emptyRecipes: UniEmptyState {
+        if activeFolderID != nil {
+            UniEmptyState(
+                title: "Nothing here yet",
+                message: "Drop recipes onto this folder to file them.",
+                systemImage: "folder"
+            )
+        } else {
+            UniEmptyState(
+                title: "No recipes yet",
+                message: "Create a recipe to start your kitchen.",
+                systemImage: "book.closed",
+                action: .init(title: "New recipe", perform: onNewRecipe)
+            )
+        }
+    }
+
+    /// What Kitchen says when the library can't load.
+    private var loadFailure: UniEmptyState? {
+        let retry = UniEmptyState.Action(title: "Try again") { Task { await store.load() } }
+        switch store.loadState {
+        case .offline:
+            return UniEmptyState(
+                title: "You're offline",
+                message: "Check your connection and try again.",
+                systemImage: "wifi.slash",
+                action: retry
+            )
+        case .failed(let error):
+            return UniEmptyState(
+                title: "Couldn't load recipes",
+                message: error.localizedDescription,
+                systemImage: "exclamationmark.triangle",
+                action: retry
+            )
+        default:
+            return nil
         }
     }
 }

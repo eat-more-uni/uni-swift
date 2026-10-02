@@ -79,25 +79,23 @@ struct DraftsView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if drafts.isEmpty {
-                    ContentUnavailableView(
-                        "No Drafts",
-                        systemImage: "square.and.pencil",
-                        description: Text("Recipes you save as drafts will appear here.")
-                    )
-                } else {
-                    ScrollView {
-                        MasonryLayout {
-                            ForEach(drafts) { draft in
-                                draftTile(draft)
-                            }
-                        }
-                        .padding(.horizontal, GalleryLayoutMetrics.bezel)
-                        .padding(.vertical, UniSpace.s4)
+            ScrollView {
+                MasonryLayout {
+                    ForEach(drafts) { draft in
+                        draftTile(draft)
                     }
                 }
+                .padding(.horizontal, GalleryLayoutMetrics.bezel)
+                .padding(.vertical, UniSpace.s4)
             }
+            .uniEmptyState(
+                UniEmptyState(
+                    title: "No drafts",
+                    message: "Recipes you save as drafts will appear here.",
+                    systemImage: "square.and.pencil"
+                ),
+                when: drafts.isEmpty
+            )
             .navigationTitle("Drafts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

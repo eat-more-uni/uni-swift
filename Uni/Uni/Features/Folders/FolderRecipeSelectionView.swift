@@ -18,22 +18,20 @@ struct FolderRecipeSelectionView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if recipes.isEmpty {
-                    ContentUnavailableView(
-                        mode == .add ? "No recipes to add" : "Empty folder",
-                        systemImage: mode == .add ? "checkmark.circle" : "folder"
-                    )
+            ScrollView {
+                if viewMode == .gallery {
+                    gallery
                 } else {
-                    ScrollView {
-                        if viewMode == .gallery {
-                            gallery
-                        } else {
-                            list
-                        }
-                    }
+                    list
                 }
             }
+            .uniEmptyState(
+                UniEmptyState(
+                    title: mode == .add ? "No recipes to add" : "Empty folder",
+                    systemImage: mode == .add ? "checkmark.circle" : "folder"
+                ),
+                when: recipes.isEmpty
+            )
             .navigationTitle(mode == .add ? "Add to \(folder.name)" : "Edit \(folder.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

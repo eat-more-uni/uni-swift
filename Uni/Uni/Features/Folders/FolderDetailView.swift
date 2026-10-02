@@ -31,19 +31,12 @@ struct FolderDetailView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        UniScreen(empty: members.isEmpty ? emptyState : nil) {
             header
-
+        } content: {
             ScrollView {
                 VStack(alignment: .leading, spacing: UniSpace.s4) {
-                    if members.isEmpty {
-                        ContentUnavailableView {
-                            Label("Empty folder", systemImage: "folder")
-                        } description: {
-                            Text(emptyMessage)
-                        }
-                        .padding(.top, UniSpace.s10)
-                    } else if viewMode == .gallery {
+                    if viewMode == .gallery {
                         RecipeGrid(
                             recipes: members,
                             store: store,
@@ -72,8 +65,6 @@ struct FolderDetailView: View {
             }
             .environment(\.recipeGathering, gathering)
         }
-        .toolbar(.hidden, for: .navigationBar)
-        .uniCanvasBackground()
         .overlay {
             if isWorking {
                 ProgressView()
@@ -84,31 +75,31 @@ struct FolderDetailView: View {
         .sheet(item: $addSheet) { mode in
             FolderRecipeSelectionView(store: store, folder: currentFolder, mode: mode)
         }
-        .sheet(item: $filing) { filing in
-            FolderPickerSheet(
-                filing: filing,
+        .uniPanel(item: $filing, title: { $0.title(count: selectedIDs.count) }) { filing, dismiss in
+            FolderPicker(
                 destinations: destinations,
                 recipes: store.recipes,
-                recipeCount: selectedIDs.count,
                 coverRefreshID: store.coverRefreshID(for:)
             ) { destination in
+                dismiss()
                 Task { await file(into: destination, by: filing) }
             }
         }
-        .sheet(isPresented: $showsTrashOptions) {
-            RemoveRecipesSheet(
-                recipeCount: selectedIDs.count,
-                onRemove: { Task { await removeSelected() } }
-            )
-        }
-        .topSheet(isPresented: $showsDeleteFolder) { dismiss in
-            DeleteFolderPanel {
-                dismiss()
-            } onDelete: {
-                dismiss()
-                Task { await deleteFolder() }
-            }
-        }
+        .uniConfirm(
+            isPresented: $showsTrashOptions,
+            title: "Remove from this folder?",
+            message: selectedIDs.count == 1
+                ? "The recipe will stay in your collection."
+                : "The recipes will stay in your collection.",
+            choice: .confirm("Remove") { Task { await removeSelected() } }
+        )
+        .uniConfirm(
+            isPresented: $showsDeleteFolder,
+            edge: .top,
+            title: "Delete this folder?",
+            message: "Recipes will not be deleted.",
+            choice: .destructive("Delete") { Task { await deleteFolder() } }
+        )
         .alert("Folder Error", isPresented: showsError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -288,8 +279,13 @@ struct FolderDetailView: View {
         !members.isEmpty && selectedIDs.count == members.count ? "Deselect All" : "Select All"
     }
 
-    private var emptyMessage: String {
-        "Add recipes to start filling this folder."
+    private var emptyState: UniEmptyState {
+        UniEmptyState(
+            title: "Empty folder",
+            message: "Add recipes to start filling this folder.",
+            systemImage: "folder",
+            action: .init(title: "Add recipes") { addSheet = .add }
+        )
     }
 
     private var showsError: Binding<Bool> {
@@ -392,66 +388,6 @@ struct FolderDetailView: View {
     }
 }
 
-/// Confirms taking selected recipes out of this folder. Comes up from the
-/// bottom like the other recipe actions.
-private struct RemoveRecipesSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    let recipeCount: Int
-    let onRemove: () -> Void
-
-    var body: some View {
-        FittedSheet("Remove from this folder?") {
-            VStack(alignment: .leading, spacing: UniSpace.s4) {
-                Text(recipeCount == 1
-                    ? "The recipe will stay in your collection."
-                    : "The recipes will stay in your collection.")
-                    .uniText(UniFont.bodySmall)
-                    .foregroundStyle(UniColor.ink3)
-
-                HStack(spacing: UniSpace.s3) {
-                    UniWideButton("Remove", tint: UniColor.selected) {
-                        dismiss()
-                        onRemove()
-                    }
-                    UniWideButton("Cancel", tint: UniColor.gray, style: .plain) {
-                        dismiss()
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, UniSpace.s5)
-            .padding(.bottom, UniSpace.s4)
-        }
-    }
-}
-
-/// Confirms deleting the folder itself. Drops from the top, so it reads as
-/// weightier than the recipe actions that rise from the bottom.
-private struct DeleteFolderPanel: View {
-    let onCancel: () -> Void
-    let onDelete: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: UniSpace.s2) {
-            Text("Delete this folder?")
-                .uniText(UniFont.section)
-                .padding(.top, UniSpace.s2)
-
-            Text("Recipes will not be deleted.")
-                .uniText(UniFont.bodySmall)
-                .foregroundStyle(UniColor.ink3)
-
-            HStack(spacing: UniSpace.s3) {
-                UniWideButton("Cancel", tint: UniColor.action, style: .plain, action: onCancel)
-                UniWideButton("Delete", tint: UniColor.destructive, style: .plain, action: onDelete)
-            }
-            .padding(.top, UniSpace.s2)
-        }
-        .padding(.horizontal, UniSpace.s5)
-    }
-}
-
 /// Whether picked recipes leave this folder or also stay in it.
 private enum FolderFiling: Identifiable {
     case move
@@ -468,38 +404,31 @@ private enum FolderFiling: Identifiable {
     }
 }
 
-/// Picks the folder that selected recipes are filed into.
-private struct FolderPickerSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    let filing: FolderFiling
+/// The folders that selected recipes can be filed into.
+private struct FolderPicker: View {
     let destinations: [Folder]
     let recipes: [Recipe]
-    let recipeCount: Int
     let coverRefreshID: (UUID) -> UUID
     let onPick: (Folder) -> Void
 
     var body: some View {
-        FittedSheet(filing.title(count: recipeCount)) {
-            MasonryLayout(horizontalSpacing: UniSpace.s6, verticalSpacing: UniSpace.s5) {
-                ForEach(destinations) { destination in
-                    UniTileButton {
-                        onPick(destination)
-                        dismiss()
-                    } label: {
-                        FolderTile(
-                            folder: destination,
-                            recipes: recipes,
-                            shape: .landscape,
-                            coverRefreshID: coverRefreshID
-                        ) { _ in }
-                    }
+        MasonryLayout(horizontalSpacing: UniSpace.s6, verticalSpacing: UniSpace.s5) {
+            ForEach(destinations) { destination in
+                UniTileButton {
+                    onPick(destination)
+                } label: {
+                    FolderTile(
+                        folder: destination,
+                        recipes: recipes,
+                        shape: .landscape,
+                        coverRefreshID: coverRefreshID
+                    ) { _ in }
                 }
             }
-            .padding(.horizontal, UniSpace.s8)
-            .padding(.top, UniSpace.s2)
-            .padding(.bottom, UniSpace.s6)
         }
+        .padding(.horizontal, UniSpace.s8)
+        .padding(.top, UniSpace.s2)
+        .padding(.bottom, UniSpace.s6)
     }
 }
 
