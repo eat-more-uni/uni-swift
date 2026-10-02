@@ -2,11 +2,9 @@ import SwiftUI
 
 struct FolderDetailView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(UniDockOverride.self) private var dockOverride: UniDockOverride?
     @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
     @State private var addSheet: FolderRecipeSelectionMode?
-    @State private var isEditing = false
-    @State private var selectedIDs: Set<Recipe.ID> = []
+    @State private var selection = SelectionState<Recipe.ID>()
     @State private var draftName = ""
     @State private var filing: FolderFiling?
     @State private var showsTrashOptions = false
@@ -42,7 +40,7 @@ struct FolderDetailView: View {
                             store: store,
                             foldersForRecipe: { _ in [currentFolder] },
                             allowsDragging: false,
-                            selection: isEditing ? $selectedIDs : nil
+                            selection: selection.isActive ? $selection.selected : nil
                         )
                     } else {
                         RecipeRows(
@@ -50,7 +48,7 @@ struct FolderDetailView: View {
                             store: store,
                             foldersForRecipe: { _ in [currentFolder] },
                             allowsDragging: false,
-                            selection: isEditing ? $selectedIDs : nil
+                            selection: selection.isActive ? $selection.selected : nil
                         )
                     }
                 }
@@ -75,7 +73,7 @@ struct FolderDetailView: View {
         .sheet(item: $addSheet) { mode in
             FolderRecipeSelectionView(store: store, folder: currentFolder, mode: mode)
         }
-        .uniPanel(item: $filing, title: { $0.title(count: selectedIDs.count) }) { filing, dismiss in
+        .uniPanel(item: $filing, title: { $0.title(count: selection.selected.count) }) { filing, dismiss in
             FolderPicker(
                 destinations: destinations,
                 recipes: store.recipes,
@@ -88,7 +86,7 @@ struct FolderDetailView: View {
         .uniConfirm(
             isPresented: $showsTrashOptions,
             title: "Remove from this folder?",
-            message: selectedIDs.count == 1
+            message: selection.selected.count == 1
                 ? "The recipe will stay in your collection."
                 : "The recipes will stay in your collection.",
             choice: .confirm("Remove") { Task { await removeSelected() } }
@@ -106,9 +104,9 @@ struct FolderDetailView: View {
             Text(errorMessage ?? "The folder could not be changed.")
         }
         .onChange(of: members.map(\.id)) { _, memberIDs in
-            selectedIDs.formIntersection(memberIDs)
+            selection.keepOnly(memberIDs)
         }
-        .onChange(of: selectedIDs) { publishDockActions() }
+        .selectionDock(isActive: selection.isActive, actions: dockActions)
         .task {
             guard gatherPhase == .gathered else { return }
             try? await Task.sleep(for: UniMotion.scatterDelay)
@@ -117,26 +115,16 @@ struct FolderDetailView: View {
             gatherPhase = .settled
         }
         .onDisappear {
-            isEditing = false
-            selectedIDs.removeAll()
-            dockOverride?.actions = nil
+            selection.exit()
         }
     }
 
-    /// Edit mode swaps the whole bar: the old one slides up and out while
-    /// the new one slides down into its place.
     private var header: some View {
-        ZStack {
-            if isEditing {
-                editBar
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            } else {
-                browseBar
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
+        SelectionHeader(isActive: selection.isActive) {
+            browseBar
+        } selecting: {
+            editBar
         }
-        .frame(height: UniTopBarMetrics.height)
-        .clipped()
     }
 
     private var browseBar: some View {
@@ -162,47 +150,31 @@ struct FolderDetailView: View {
     }
 
     private var editBar: some View {
-        UniTopBar {
-            HStack(spacing: UniSpace.s1) {
-                UniCloseButton("Done") { toggleEditing() }
-                    .padding(.leading, -UniSpace.s2)
-                VStack(alignment: .leading, spacing: 2) {
-                    if currentFolder.isPermanent {
-                        Text(currentFolder.name)
-                            .uniText(UniFont.section)
-                            .lineLimit(1)
-                    } else {
-                        TextField("Folder name", text: $draftName)
-                            .font(UniFont.section.font)
-                            .foregroundStyle(UniColor.ink1)
-                            .submitLabel(.done)
-                            .focused($isNameFocused)
-                            .onSubmit { Task { await commitRename() } }
-                            .padding(.bottom, 2)
-                            .overlay(alignment: .bottom) {
-                                Rectangle()
-                                    .fill(isNameFocused ? UniColor.selected : UniColor.hairlineStrong)
-                                    .frame(height: isNameFocused ? 2 : 1.5)
-                                    .animation(UniMotion.standard, value: isNameFocused)
-                            }
+        SelectionBar(summary: selection.summary(noun: "recipes"), onClose: toggleEditing) {
+            if currentFolder.isPermanent {
+                Text(currentFolder.name)
+                    .uniText(UniFont.section)
+                    .lineLimit(1)
+            } else {
+                TextField("Folder name", text: $draftName)
+                    .font(UniFont.section.font)
+                    .foregroundStyle(UniColor.ink1)
+                    .submitLabel(.done)
+                    .focused($isNameFocused)
+                    .onSubmit { Task { await commitRename() } }
+                    .padding(.bottom, 2)
+                    .overlay(alignment: .bottom) {
+                        Rectangle()
+                            .fill(isNameFocused ? UniColor.selected : UniColor.hairlineStrong)
+                            .frame(height: isNameFocused ? 2 : 1.5)
+                            .animation(UniMotion.standard, value: isNameFocused)
                     }
-                    Text(selectionSummary)
-                        .uniText(UniFont.meta)
-                        .contentTransition(.numericText())
-                }
-                .accessibilityAddTraits(.isHeader)
             }
         } trailing: {
             if !currentFolder.isPermanent {
                 UniTextButton("Delete", tint: UniColor.destructive) { showsDeleteFolder = true }
             }
-            UniTextButton(
-                selectAllTitle,
-                tint: UniColor.selected,
-                style: .filled,
-                widestTitle: "Deselect All"
-            ) { toggleAll() }
-                .disabled(members.isEmpty)
+            SelectAllButton(selection: $selection, ids: members.map(\.id))
         }
     }
 
@@ -260,7 +232,7 @@ struct FolderDetailView: View {
     }
 
     private var selectedRecipes: [Recipe] {
-        members.filter { selectedIDs.contains($0.id) }
+        members.filter { selection.selected.contains($0.id) }
     }
 
     private var destinations: [Folder] {
@@ -269,14 +241,6 @@ struct FolderDetailView: View {
 
     private var memberSummary: String {
         members.isEmpty ? "Empty" : members.count == 1 ? "1 recipe" : "\(members.count) recipes"
-    }
-
-    private var selectionSummary: String {
-        selectedIDs.isEmpty ? "Select recipes" : "\(selectedIDs.count) selected"
-    }
-
-    private var selectAllTitle: String {
-        !members.isEmpty && selectedIDs.count == members.count ? "Deselect All" : "Select All"
     }
 
     private var emptyState: UniEmptyState {
@@ -296,48 +260,33 @@ struct FolderDetailView: View {
     }
 
     private func toggleEditing() {
-        if isEditing {
+        if selection.isActive {
             Task { await commitRename() }
         } else {
             draftName = currentFolder.name
         }
         withAnimation(UniMotion.liquid) {
-            isEditing.toggle()
-            selectedIDs.removeAll()
-            publishDockActions()
+            if selection.isActive { selection.exit() } else { selection.enter() }
         }
     }
 
-    private func publishDockActions() {
-        guard isEditing else {
-            dockOverride?.actions = nil
-            return
-        }
-        dockOverride?.actions = [
-            UniDockAction(
-                title: "Remove",
-                systemImage: "trash",
-                isEnabled: !selectedIDs.isEmpty
-            ) { showsTrashOptions = true },
+    private var dockActions: [UniDockAction] {
+        let hasSelection = !selection.selected.isEmpty
+        return [
+            UniDockAction(title: "Remove", systemImage: "trash", isEnabled: hasSelection) {
+                showsTrashOptions = true
+            },
             UniDockAction(
                 title: "Add to",
                 systemImage: "folder.badge.plus",
-                isEnabled: !selectedIDs.isEmpty && !destinations.isEmpty
+                isEnabled: hasSelection && !destinations.isEmpty
             ) { filing = .add },
             UniDockAction(
                 title: "Move to",
                 systemImage: "arrow.forward.folder",
-                isEnabled: !selectedIDs.isEmpty && !destinations.isEmpty
+                isEnabled: hasSelection && !destinations.isEmpty
             ) { filing = .move },
         ]
-    }
-
-    private func toggleAll() {
-        if selectedIDs.count == members.count {
-            selectedIDs.removeAll()
-        } else {
-            selectedIDs = Set(members.map(\.id))
-        }
     }
 
     private func commitRename() async {

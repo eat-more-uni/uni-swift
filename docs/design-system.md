@@ -196,11 +196,22 @@ button.
 
 ### Selection mode
 
-**`SelectionMode`** is how a page lets the cook pick items and act on them.
-Entering it swaps the top bar for one with a close button, an optional
-editable title, and Select All, and swaps the dock for an action dock. Picked
-items get a `selected` check and border. Leaving it clears the selection.
-Folder edit mode is built on it.
+Selection mode is how a page lets the cook pick items and act on them. Its
+parts live in `SelectionMode.swift`:
+
+- **`SelectionState`** holds whether the page is picking and what's picked:
+  `enter()`, `exit()` (which clears), `toggleAll(of:)`, and `keepOnly(_:)` to
+  drop picks for items that leave the page.
+- **`SelectionHeader`** swaps the page's header for its selection bar.
+- **`SelectionBar`** is that bar: close, a title (editable or not), the running
+  count, and the page's actions on the right.
+- **`SelectAllButton`** is the Select All / Deselect All pill.
+- **`.selectionDock(isActive:actions:)`** swaps the navigation dock for an
+  action dock while picking, and restores it when picking ends or the page
+  goes away.
+
+Picked items get a `selected` check and border. Folder edit mode is built on
+these.
 
 ### Recipes
 
