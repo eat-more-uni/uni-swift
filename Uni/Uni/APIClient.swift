@@ -283,17 +283,22 @@ nonisolated struct RecipeWrite: Encodable {
 }
 
 nonisolated struct IngredientWrite: Encodable {
+    /// The ingredient's lasting ID: the stored one, or one the app made when
+    /// the cook added it. Annotations link to it.
+    let id: UUID
     let text: String
     let quantity: String?
     let unit: String?
 
-    init(text: String, quantity: String?, unit: String?) {
+    init(id: UUID, text: String, quantity: String?, unit: String?) {
+        self.id = id
         self.text = text
         self.quantity = quantity
         self.unit = unit
     }
 
     init(_ ingredient: Ingredient) {
+        id = ingredient.id
         text = ingredient.text
         quantity = ingredient.quantity
         unit = ingredient.unit
@@ -301,13 +306,17 @@ nonisolated struct IngredientWrite: Encodable {
 }
 
 nonisolated struct InstructionWrite: Encodable {
+    /// The instruction's lasting ID, kept the way an ingredient's is.
+    let id: UUID
     let text: String
 
-    init(text: String) {
+    init(id: UUID, text: String) {
+        self.id = id
         self.text = text
     }
 
     init(_ instruction: Instruction) {
+        id = instruction.id
         text = instruction.text
     }
 }

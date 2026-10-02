@@ -7,20 +7,25 @@ import UIKit
 @Observable
 final class RecipeEditorViewModel {
     struct EditableIngredient: Identifiable {
-        let id = UUID()
+        /// The stored ID, or a new one made once when the cook adds the row.
+        let id: UUID
         var text = ""
         var quantity = ""
         var unit = ""
 
-        init() {}
+        init() {
+            id = UUID()
+        }
 
         init(_ ingredient: Ingredient) {
+            id = ingredient.id
             text = ingredient.text
             quantity = ingredient.quantity ?? ""
             unit = ingredient.unit ?? ""
         }
 
         init(_ ingredient: IngredientWrite) {
+            id = ingredient.id
             text = ingredient.text
             quantity = ingredient.quantity ?? ""
             unit = ingredient.unit ?? ""
@@ -28,16 +33,21 @@ final class RecipeEditorViewModel {
     }
 
     struct EditableInstruction: Identifiable {
-        let id = UUID()
+        /// The stored ID, or a new one made once when the cook adds the row.
+        let id: UUID
         var text = ""
 
-        init() {}
+        init() {
+            id = UUID()
+        }
 
         init(_ instruction: Instruction) {
+            id = instruction.id
             text = instruction.text
         }
 
         init(_ instruction: InstructionWrite) {
+            id = instruction.id
             text = instruction.text
         }
     }
@@ -99,7 +109,9 @@ final class RecipeEditorViewModel {
             || sourceURL.nilIfBlank != loadedSnapshot.sourceURL
             || notes.nilIfBlank != loadedSnapshot.notes
             || editedIngredients != loadedSnapshot.ingredients
+            || ingredients.map(\.id) != loadedSnapshot.ingredientIDs
             || instructions.map(\.text) != loadedSnapshot.instructions
+            || instructions.map(\.id) != loadedSnapshot.instructionIDs
     }
 
     /// A recipe that was never saved counts as changed once it holds
@@ -237,7 +249,7 @@ final class RecipeEditorViewModel {
         errorMessage = nil
     }
 
-    private func writeValues(status: RecipeStatus) -> RecipeWrite {
+    func writeValues(status: RecipeStatus) -> RecipeWrite {
         RecipeWrite(
             title: title,
             sourceURL: sourceURL.nilIfBlank,
@@ -246,12 +258,13 @@ final class RecipeEditorViewModel {
             status: status,
             ingredients: ingredients.map {
                 IngredientWrite(
+                    id: $0.id,
                     text: $0.text,
                     quantity: $0.quantity.nilIfBlank,
                     unit: $0.unit.nilIfBlank
                 )
             },
-            instructions: instructions.map { InstructionWrite(text: $0.text) }
+            instructions: instructions.map { InstructionWrite(id: $0.id, text: $0.text) }
         )
     }
 }
@@ -579,7 +592,10 @@ struct RecipeSnapshot: Equatable {
     let status: String
     let version: Int
     let ingredients: [IngredientSnapshot]
+    /// Child IDs in order, so moving two identical rows still counts as a change.
+    let ingredientIDs: [UUID]
     let instructions: [String]
+    let instructionIDs: [UUID]
 
     init(_ recipe: Recipe) {
         title = recipe.title
@@ -591,7 +607,9 @@ struct RecipeSnapshot: Equatable {
         ingredients = recipe.ingredients.map {
             IngredientSnapshot(text: $0.text, quantity: $0.quantity, unit: $0.unit)
         }
+        ingredientIDs = recipe.ingredients.map(\.id)
         instructions = recipe.instructions.map(\.text)
+        instructionIDs = recipe.instructions.map(\.id)
     }
 }
 

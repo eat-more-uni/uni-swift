@@ -1506,3 +1506,119 @@ struct RecipeCoverLayoutTests {
         #expect(long.height == short.height, "long recipe cover \(long.height)pt, short \(short.height)pt")
     }
 }
+
+private let flourID = UUID(uuidString: "00000000-0000-0000-0000-0000000000F1")!
+private let saltID = UUID(uuidString: "00000000-0000-0000-0000-0000000000F2")!
+private let mixID = UUID(uuidString: "00000000-0000-0000-0000-0000000000E1")!
+
+/// Bread with flour and salt and one step, every child under a fixed ID.
+private func breadRecipe() -> Recipe {
+    try! JSONDecoder().decode(
+        Recipe.self,
+        from: Data(
+            #"""
+            {"id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","title":"Bread","source_url":null,"source_name":null,"notes":null,"cover_path":null,"status":"draft","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z",
+             "ingredients":[
+               {"id":"00000000-0000-0000-0000-0000000000F1","recipe_id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","position":0,"text":"flour"},
+               {"id":"00000000-0000-0000-0000-0000000000F2","recipe_id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","position":1,"text":"salt"}],
+             "instructions":[
+               {"id":"00000000-0000-0000-0000-0000000000E1","recipe_id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","position":0,"text":"Mix."}],
+             "recipe_folders":[]}
+            """#.utf8
+        )
+    )
+}
+
+@MainActor
+struct StableChildIDTests {
+    @Test func editor_keeps_loaded_ingredient_ids() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+
+        #expect(editor.writeValues(status: .draft).ingredients.map(\.id) == [flourID, saltID])
+    }
+
+    @Test func editor_keeps_loaded_instruction_ids() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+
+        #expect(editor.writeValues(status: .draft).instructions.map(\.id) == [mixID])
+    }
+
+    @Test func reordered_ingredients_keep_their_ids() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+
+        editor.ingredients.swapAt(0, 1)
+
+        #expect(editor.writeValues(status: .draft).ingredients.map(\.id) == [saltID, flourID])
+    }
+
+    @Test func new_ingredient_keeps_its_id_across_writes() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+        editor.ingredients.append(.init())
+
+        let first = editor.writeValues(status: .draft).ingredients.last?.id
+        let second = editor.writeValues(status: .draft).ingredients.last?.id
+
+        #expect(first != nil)
+        #expect(first == second)
+    }
+
+    @Test func new_instruction_keeps_its_id_across_writes() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+        editor.instructions.append(.init())
+
+        let first = editor.writeValues(status: .draft).instructions.last?.id
+        let second = editor.writeValues(status: .draft).instructions.last?.id
+
+        #expect(first == second)
+    }
+
+    @Test func reordering_is_unsaved_work() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+
+        editor.ingredients.swapAt(0, 1)
+
+        #expect(editor.isDirty)
+    }
+
+    @Test func swapping_two_identical_rows_is_unsaved_work() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+        editor.ingredients[1].text = "flour"
+        let snapshotEditor = editor.isDirty
+
+        editor.ingredients.swapAt(0, 1)
+
+        #expect(snapshotEditor)
+        #expect(editor.isDirty)
+    }
+
+    @Test func recipe_write_sends_child_ids() throws {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+
+        let body = try #require(
+            JSONSerialization.jsonObject(with: encoder.encode(RecipeWrite(recipe: breadRecipe()))) as? [String: Any]
+        )
+        let ingredients = try #require(body["ingredients"] as? [[String: Any]])
+        let instructions = try #require(body["instructions"] as? [[String: Any]])
+
+        #expect(ingredients.map { $0["id"] as? String } == [flourID.uuidString, saltID.uuidString])
+        #expect(instructions.map { $0["id"] as? String } == [mixID.uuidString])
+    }
+
+    @Test func imported_draft_gives_every_child_its_own_id() {
+        let imported = ImportedRecipe(
+            sourceURL: "https://example.com/toast",
+            sourceName: nil,
+            title: "Toast",
+            ingredients: [ImportedIngredient(text: "Bread"), ImportedIngredient(text: "Butter")],
+            instructions: ["Toast.", "Butter."],
+            imageURL: nil,
+            warnings: []
+        )
+        let draft = imported.draft
+
+        let ids = draft.ingredients.map(\.id) + draft.instructions.map(\.id)
+
+        #expect(Set(ids).count == 4)
+    }
+}
