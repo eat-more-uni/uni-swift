@@ -48,6 +48,10 @@ struct RecipeDetailContent: View {
         .containerRelativeFrame(.horizontal) { length, _ in
             GalleryLayoutMetrics.contentWidth(for: length)
         }
+        // The cover keeps its full height in any container. The recipe zoom
+        // holds a copy of this page to one screen, and a squeezed cover there
+        // would jump to full size when the real page takes over.
+        .fixedSize(horizontal: false, vertical: true)
         .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frame in
             report { layout in

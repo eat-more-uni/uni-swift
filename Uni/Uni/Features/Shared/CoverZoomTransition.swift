@@ -147,6 +147,10 @@ final class CoverZoomCoordinator {
         update(&detailLayouts[recipeID, default: CoverZoomDetailLayout()])
     }
 
+    func detailLayout(for recipeID: Recipe.ID) -> CoverZoomDetailLayout? {
+        detailLayouts[recipeID]
+    }
+
     func methodPage(for recipeID: Recipe.ID) -> RecipeMethodPage {
         detailLayouts[recipeID]?.methodPage ?? .ingredients
     }
@@ -422,14 +426,13 @@ private struct CoverZoomStage: View {
     /// the recipe in full once it has loaded, a skeleton until then.
     private func movingPage(_ presentation: CoverZoomCoordinator.Presentation) -> some View {
         let loaded = store.cachedRecipe(id: presentation.recipe.id)
-        return RecipeDetailContent(
+        return CoverZoomPageCopy(
             recipe: loaded ?? presentation.recipe,
             store: store,
             showsDetails: loaded != nil,
-            methodPage: .constant(coordinator.methodPage(for: presentation.recipe.id)),
-            scrollsFolders: false
+            methodPage: coordinator.methodPage(for: presentation.recipe.id),
+            scrollOffset: presentation.scrollOffset
         )
-        .offset(y: -presentation.scrollOffset)
         .frame(width: presentation.bounds.width, height: presentation.bounds.height, alignment: .top)
         .background(UniColor.canvas)
     }
@@ -499,6 +502,30 @@ private struct CoverZoomStage: View {
         return RoundedRectangle(cornerRadius: radius)
             .frame(width: visible.width, height: visible.height)
             .offset(x: visible.minX, y: visible.minY)
+    }
+}
+
+/// The still copy of a recipe's page that moves in its place, shifted to
+/// where the page had scrolled.
+struct CoverZoomPageCopy: View {
+    let recipe: Recipe
+    let store: RecipeStore
+    let showsDetails: Bool
+    let methodPage: RecipeMethodPage
+    let scrollOffset: CGFloat
+
+    var body: some View {
+        RecipeDetailContent(
+            recipe: recipe,
+            store: store,
+            showsDetails: showsDetails,
+            methodPage: .constant(methodPage),
+            scrollsFolders: false
+        )
+        // Lays out at its natural height, as the scroll view lets the page,
+        // and is clipped rather than squeezed to the screen.
+        .fixedSize(horizontal: false, vertical: true)
+        .offset(y: -scrollOffset)
     }
 }
 

@@ -8,6 +8,7 @@
 import Foundation
 import ImageIO
 import Supabase
+import SwiftUI
 import Testing
 import UIKit
 import UniformTypeIdentifiers
@@ -1465,5 +1466,43 @@ struct RecipeMethodPageTests {
 
     @Test func swiping_past_the_last_page_does_not_turn() {
         #expect(RecipeMethodPage.instructions.turned(by: CGSize(width: -80, height: 0)) == nil)
+    }
+}
+
+@MainActor
+struct RecipeCoverLayoutTests {
+    private let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+
+    /// The cover's frame when the page content is held to one screen's
+    /// height, as the recipe zoom holds its copy of the page.
+    private func coverFrame(ingredients: Int) -> CGRect? {
+        let recipe = sampleRecipe(ingredients: (1...ingredients).map { "ingredient \($0)" })
+        let coordinator = CoverZoomCoordinator()
+        let view = RecipeDetailContent(
+            recipe: recipe,
+            store: RecipeStore(apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self)),
+            showsDetails: true,
+            methodPage: .constant(.ingredients),
+            reportsLayout: true
+        )
+        .frame(width: screen.width, height: screen.height, alignment: .top)
+        .coordinateSpace(.named(RecipeDetailContent.space))
+        .environment(coordinator)
+
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: screen)
+        window.frame = screen
+        window.rootViewController = UIHostingController(rootView: view)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        return coordinator.detailLayout(for: recipe.id)?.hero
+    }
+
+    @Test func long_recipe_keeps_its_cover_full_size() throws {
+        let short = try #require(coverFrame(ingredients: 1))
+        let long = try #require(coverFrame(ingredients: 40))
+
+        #expect(long.height == short.height, "long recipe cover \(long.height)pt, short \(short.height)pt")
     }
 }
