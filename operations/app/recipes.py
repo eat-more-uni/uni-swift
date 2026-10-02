@@ -100,44 +100,73 @@ def _current_version(supabase: Client, recipe_id: str) -> int | None:
     return current.data[0]["version"] if current.data else None
 
 
-def _replace_children(
+_CHILD_TABLES = ("recipe_ingredients", "recipe_instructions")
+
+
+def _child_rows(
+    recipe_id: str,
+    user_id: str,
+    ingredients: list[IngredientInput],
+    instructions: list[InstructionInput],
+) -> dict[str, list[dict[str, Any]]]:
+    """Each child table's rows, positioned by array order."""
+    return {
+        table: [
+            {
+                **child.model_dump(mode="json"),
+                "recipe_id": recipe_id,
+                "user_id": user_id,
+                "position": position,
+            }
+            for position, child in enumerate(children)
+        ]
+        for table, children in zip(_CHILD_TABLES, (ingredients, instructions))
+    }
+
+
+def _reject_foreign_children(
+    supabase: Client,
+    recipe_id: str | None,
+    ingredients: list[IngredientInput],
+    instructions: list[InstructionInput],
+) -> None:
+    """Refuses child IDs already used by another recipe, before anything is
+    written. A new recipe (recipe_id None) can't reuse any existing ID."""
+    for table, children in zip(_CHILD_TABLES, (ingredients, instructions)):
+        ids = [str(child.id) for child in children]
+        if not ids:
+            continue
+        existing = supabase.table(table).select("id, recipe_id").in_("id", ids).execute()
+        for row in existing.data:
+            if row["recipe_id"] != recipe_id:
+                raise RecipeAPIError(
+                    "invalid_child",
+                    "that id belongs to another recipe",
+                    422,
+                    id=row["id"],
+                )
+
+
+def _reconcile_children(
     supabase: Client,
     recipe_id: str,
     user_id: str,
     ingredients: list[IngredientInput],
     instructions: list[InstructionInput],
 ) -> None:
-    supabase.table("recipe_ingredients").delete().eq(
-        "recipe_id", recipe_id
-    ).execute()
-    if ingredients:
-        supabase.table("recipe_ingredients").insert(
-            [
-                {
-                    "recipe_id": recipe_id,
-                    "user_id": user_id,
-                    "position": position,
-                    **ingredient.model_dump(),
-                }
-                for position, ingredient in enumerate(ingredients)
-            ]
-        ).execute()
-
-    supabase.table("recipe_instructions").delete().eq(
-        "recipe_id", recipe_id
-    ).execute()
-    if instructions:
-        supabase.table("recipe_instructions").insert(
-            [
-                {
-                    "recipe_id": recipe_id,
-                    "user_id": user_id,
-                    "position": position,
-                    **instruction.model_dump(),
-                }
-                for position, instruction in enumerate(instructions)
-            ]
-        ).execute()
+    """Brings the recipe's children in line with the request by ID: omitted
+    children are deleted, the rest upserted in one batch per table. Positions
+    are deferrable-unique, so one upsert can swap them without changing IDs."""
+    incoming = _child_rows(recipe_id, user_id, ingredients, instructions)
+    for table, rows in incoming.items():
+        existing = supabase.table(table).select("id").eq("recipe_id", recipe_id).execute()
+        kept = {row["id"] for row in rows}
+        omitted = sorted(row["id"] for row in existing.data if row["id"] not in kept)
+        if omitted:
+            supabase.table(table).delete().in_("id", omitted).execute()
+    for table, rows in incoming.items():
+        if rows:
+            supabase.table(table).upsert(rows, on_conflict="id").execute()
 
 
 def _read_recipe(supabase: Client, recipe_id: str) -> dict[str, Any]:
@@ -163,6 +192,7 @@ def _read_recipe(supabase: Client, recipe_id: str) -> dict[str, Any]:
 def create_recipe(recipe: RecipeInput, authenticated: Authenticated) -> dict[str, Any]:
     supabase, user_id = authenticated
     _validate_publish(recipe)
+    _reject_foreign_children(supabase, None, recipe.ingredients, recipe.instructions)
 
     created = (
         supabase.table("recipes")
@@ -173,7 +203,7 @@ def create_recipe(recipe: RecipeInput, authenticated: Authenticated) -> dict[str
         raise RecipeAPIError("not_found", "recipe was not created", 404)
 
     recipe_id = created.data[0]["id"]
-    _replace_children(
+    _reconcile_children(
         supabase,
         recipe_id,
         user_id,
@@ -192,6 +222,7 @@ def update_recipe(
     supabase, user_id = authenticated
     recipe_id_string = str(recipe_id)
     _validate_publish(recipe)
+    _reject_foreign_children(supabase, recipe_id_string, recipe.ingredients, recipe.instructions)
 
     if not _claim_recipe(
         supabase,
@@ -206,7 +237,7 @@ def update_recipe(
             current_version=_current_version(supabase, recipe_id_string),
         )
 
-    _replace_children(
+    _reconcile_children(
         supabase,
         recipe_id_string,
         user_id,

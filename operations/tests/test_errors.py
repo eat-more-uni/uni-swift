@@ -26,8 +26,8 @@ def test_incomplete_publish_returns_missing_fields() -> None:
         {
             "title": " ",
             "status": "published",
-            "ingredients": [{"text": "Bread"}],
-            "instructions": [{"text": "Toast it"}],
+            "ingredients": [{"id": "00000000-0000-0000-0000-0000000000b1", "text": "Bread"}],
+            "instructions": [{"id": "00000000-0000-0000-0000-0000000000b2", "text": "Toast it"}],
         }
     )
 
