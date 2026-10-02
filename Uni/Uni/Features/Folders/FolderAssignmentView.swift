@@ -44,7 +44,7 @@ struct FolderAssignmentView: View {
                                         : "circle"
                                 )
                                 .foregroundStyle(
-                                    selectedFolderIDs.contains(folder.id) ? UniColor.teal : UniColor.gray
+                                    selectedFolderIDs.contains(folder.id) ? UniColor.selected : UniColor.gray
                                 )
                             }
                         }

@@ -55,7 +55,7 @@ struct AuthView: View {
                     ProgressView()
                 } else if let authError {
                     Text(authError.localizedDescription)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(UniColor.destructive)
                         .multilineTextAlignment(.center)
                 }
 

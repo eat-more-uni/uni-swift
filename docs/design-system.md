@@ -59,6 +59,8 @@ text and outlines.
 | `meta` | 12 medium, gray | Counts and captions |
 | `button` | 15 semibold | Panel buttons |
 | `buttonSmall` | 14 semibold | Pill buttons in a top bar |
+| `buttonPlain` | 16 semibold | Plain text buttons, like Save and Paste |
+| `tag` | 13 medium | Filter tags in Kitchen's tag bar |
 | `dockLabel` | 10 medium | Labels under action dock icons |
 | `badge` | 13 semibold rounded | Counts on folder covers and the drafts preview |
 | `overline` | 11 semibold, tracked, uppercase | Small labels above a group |
@@ -148,7 +150,8 @@ All live in `Uni/Uni/Features/Shared/` and appear in the component catalog
 - **`UniIconMenu`** is an icon that opens a menu, drawn like `UniIconButton`.
 - **`UniBackButton`** and **`UniCloseButton`** are the back chevron and the
   close cross, both `navigation` size.
-- **`UniGlassButton`** is a round glass button for chrome over photos.
+- **`UniGlassButton`** is a round glass button for chrome over photos, and
+  **`UniGlassMenu`** is the same button opening a menu.
 - **`UniTagChip`** is a capsule filter tag, filled when selected.
 - **`UniTileButton`** wraps a card or tile so it shrinks on press.
 

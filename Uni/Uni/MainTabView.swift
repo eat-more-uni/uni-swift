@@ -34,7 +34,7 @@ struct MainTabView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .tint(UniColor.terracotta)
+        .tint(UniColor.active)
         .scrollIndicators(.hidden)
         .onChange(of: selectedItem) {
             withAnimation(UniMotion.glide) { dockScroll.reset() }

@@ -77,7 +77,7 @@ struct RecipeRow: View {
                 .overlay {
                     if isSelected == true {
                         RoundedRectangle(cornerRadius: UniRadius.md)
-                            .strokeBorder(UniColor.teal, lineWidth: 2)
+                            .strokeBorder(UniColor.selected, lineWidth: 2)
                             .transition(.opacity)
                     }
                 }
@@ -91,8 +91,7 @@ struct RecipeRow: View {
 
             VStack(alignment: .leading, spacing: UniSpace.s1) {
                 Text(recipe.displayTitle)
-                    .font(.system(size: 15, weight: recipe.status == .draft ? .regular : .medium))
-                    .foregroundStyle(UniColor.ink1)
+                    .uniText(UniFont.rowTitle)
                     .lineLimit(1)
 
                 if let sourceHost = recipe.sourceHost {

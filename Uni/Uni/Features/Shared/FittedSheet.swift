@@ -37,8 +37,7 @@ struct FittedSheet<Content: View>: View {
         VStack(spacing: UniSpace.s3) {
             UniGrabBar()
             Text(title)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(UniColor.ink1)
+                .uniText(UniFont.sheetTitle)
                 .lineLimit(1)
                 .padding(.horizontal, UniSpace.s5)
         }

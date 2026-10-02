@@ -122,14 +122,12 @@ private struct RecipeTile: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(recipe.displayTitle)
-                    .font(.system(size: 13, weight: recipe.status == .draft ? .regular : .medium))
-                    .foregroundStyle(UniColor.ink1)
+                    .uniText(UniFont.cardTitle)
                     .lineLimit(2)
 
                 if let sourceHost = recipe.sourceHost {
                     Text(sourceHost)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(UniColor.gray)
+                        .uniText(UniFont.cardMeta)
                         .lineLimit(1)
                 }
             }
@@ -159,7 +157,7 @@ private struct RecipeTile: View {
         .overlay {
             if isSelected == true {
                 RoundedRectangle(cornerRadius: UniRadius.md)
-                    .strokeBorder(UniColor.teal, lineWidth: 3)
+                    .strokeBorder(UniColor.selected, lineWidth: 3)
                     .transition(.opacity)
             }
         }
@@ -212,7 +210,7 @@ struct RecipeSelectionMark: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(isSelected ? UniColor.teal : Color.black.opacity(0.25))
+                .fill(isSelected ? UniColor.selected : Color.black.opacity(0.25))
             Circle()
                 .strokeBorder(.white, lineWidth: 1.5)
             if isSelected {

@@ -157,7 +157,7 @@ struct LibraryView: View {
         UniTopBar {
             logo
         } trailing: {
-            UniIconButton("New recipe", systemImage: "plus", tint: UniColor.ink1, action: onNewRecipe)
+            UniIconButton("New recipe", systemImage: "plus", action: onNewRecipe)
         }
     }
 
@@ -196,29 +196,9 @@ struct LibraryView: View {
     }
 
     private func tag(_ title: String, folderID: Folder.ID?) -> some View {
-        let isSelected = activeFolderID == folderID
-        return Button {
+        UniTagChip(title: title, isSelected: activeFolderID == folderID) {
             withAnimation(UniMotion.standard) { selectedFolderID = folderID }
-        } label: {
-            Text(title)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isSelected ? UniColor.ink1 : UniColor.ink2)
-                .lineLimit(1)
-                .padding(.horizontal, UniSpace.s3)
-                .frame(height: 26)
-                .background(
-                    isSelected ? UniColor.selectionHighlight : .clear,
-                    in: Capsule()
-                )
-                .overlay {
-                    Capsule().strokeBorder(
-                        isSelected ? UniColor.selectionHighlight : UniColor.hairlineStrong,
-                        lineWidth: 1
-                    )
-                }
         }
-        .buttonStyle(.uniPressable)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func updateTopBar(forScrollOffset offset: CGFloat) {

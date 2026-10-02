@@ -163,10 +163,10 @@ struct FolderDetailView: View {
                 .accessibilityAddTraits(.isHeader)
             }
         } trailing: {
-            UniIconButton("Edit", systemImage: "checkmark.circle", size: .navigation, tint: UniColor.ink1) {
+            UniIconButton("Edit", systemImage: "checkmark.circle", size: .navigation) {
                 toggleEditing()
             }
-            UniIconButton("Add recipes", systemImage: "plus", tint: UniColor.ink1) { addSheet = .add }
+            UniIconButton("Add recipes", systemImage: "plus") { addSheet = .add }
         }
     }
 
@@ -190,7 +190,7 @@ struct FolderDetailView: View {
                             .padding(.bottom, 2)
                             .overlay(alignment: .bottom) {
                                 Rectangle()
-                                    .fill(isNameFocused ? UniColor.teal : UniColor.hairlineStrong)
+                                    .fill(isNameFocused ? UniColor.selected : UniColor.hairlineStrong)
                                     .frame(height: isNameFocused ? 2 : 1.5)
                                     .animation(UniMotion.standard, value: isNameFocused)
                             }
@@ -203,11 +203,11 @@ struct FolderDetailView: View {
             }
         } trailing: {
             if !currentFolder.isPermanent {
-                UniTextButton("Delete", tint: .red) { showsDeleteFolder = true }
+                UniTextButton("Delete", tint: UniColor.destructive) { showsDeleteFolder = true }
             }
             UniTextButton(
                 selectAllTitle,
-                tint: UniColor.teal,
+                tint: UniColor.selected,
                 style: .filled,
                 widestTitle: "Deselect All"
             ) { toggleAll() }
@@ -410,7 +410,7 @@ private struct RemoveRecipesSheet: View {
                     .foregroundStyle(UniColor.ink3)
 
                 HStack(spacing: UniSpace.s3) {
-                    UniWideButton("Remove", tint: UniColor.teal) {
+                    UniWideButton("Remove", tint: UniColor.selected) {
                         dismiss()
                         onRemove()
                     }
@@ -443,8 +443,8 @@ private struct DeleteFolderPanel: View {
                 .foregroundStyle(UniColor.ink3)
 
             HStack(spacing: UniSpace.s3) {
-                UniWideButton("Cancel", tint: UniColor.ink1, style: .plain, action: onCancel)
-                UniWideButton("Delete", tint: .red, style: .plain, action: onDelete)
+                UniWideButton("Cancel", tint: UniColor.action, style: .plain, action: onCancel)
+                UniWideButton("Delete", tint: UniColor.destructive, style: .plain, action: onDelete)
             }
             .padding(.top, UniSpace.s2)
         }
@@ -483,7 +483,7 @@ private struct FolderPickerSheet: View {
         FittedSheet(filing.title(count: recipeCount)) {
             MasonryLayout(horizontalSpacing: UniSpace.s6, verticalSpacing: UniSpace.s5) {
                 ForEach(destinations) { destination in
-                    Button {
+                    UniTileButton {
                         onPick(destination)
                         dismiss()
                     } label: {
@@ -494,7 +494,6 @@ private struct FolderPickerSheet: View {
                             coverRefreshID: coverRefreshID
                         ) { _ in }
                     }
-                    .buttonStyle(.uniPressable)
                 }
             }
             .padding(.horizontal, UniSpace.s8)
