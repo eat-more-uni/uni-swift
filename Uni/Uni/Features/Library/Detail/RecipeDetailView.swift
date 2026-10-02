@@ -249,44 +249,24 @@ struct RecipeDetailView: View {
 
     private func floatingControls(topInset: CGFloat) -> some View {
         HStack {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.uniPressable)
-            .uniFloatingGlass(in: Circle())
-            .accessibilityLabel("Back")
+            UniGlassButton("Back", systemImage: "chevron.left") { dismiss() }
 
             Spacer()
 
-            Button { showsFolders = true } label: {
-                Image(systemName: selectedFolders.contains { $0.permanentKind == .saved }
-                    ? "bookmark.fill" : "bookmark")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+            UniGlassButton(
+                "Add to folder",
+                systemImage: selectedFolders.contains { $0.permanentKind == .saved }
+                    ? "bookmark.fill" : "bookmark"
+            ) {
+                showsFolders = true
             }
-            .buttonStyle(.uniPressable)
-            .uniFloatingGlass(in: Circle())
-            .accessibilityLabel("Add to folder")
             .disabled(isDeleting || isChangingCover)
 
-            Menu {
+            UniGlassMenu("Recipe actions", systemImage: "ellipsis") {
                 recipeActions
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
             }
-            .buttonStyle(.uniPressable)
-            .uniFloatingGlass(in: Circle())
-            .accessibilityLabel("Recipe actions")
             .disabled(isDeleting || isChangingCover)
         }
-        .foregroundStyle(UniColor.ink1)
         .padding(.horizontal, UniSpace.s3)
         .padding(.top, detailTopMargin(for: topInset) + 10)
     }

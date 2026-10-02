@@ -1,11 +1,16 @@
 import SwiftUI
 
+// Every button in the app is one of the components in this file. They pick
+// their own press feedback, from the two styles at the bottom, which are
+// private so feature code can't choose the wrong one:
+// glassless controls grow, cards, tiles and glass buttons shrink.
+
 enum UniIconButtonSize {
-    /// In-line pickers, like the gallery and list toggle.
+    /// In-line controls.
     case compact
     /// Navigation chrome: back, close and overflow.
     case navigation
-    /// Primary actions, like the + in a top bar.
+    /// A screen's main action, like the + in a top bar.
     case regular
 
     fileprivate var iconSize: CGFloat {
@@ -24,32 +29,22 @@ enum UniIconButtonSize {
     }
 }
 
-/// The symbol inside every glassless icon control. Selected toggles show a
-/// filled symbol inside a gray outline; everything else shows the outline
-/// symbol on its own.
+/// The symbol inside every glassless icon control.
 private struct UniIconGlyph: View {
     let systemImage: String
     let size: UniIconButtonSize
     let tint: Color
-    let isSelected: Bool
 
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: size.iconSize, weight: .regular))
-            .symbolVariant(isSelected ? .fill : .none)
             .foregroundStyle(tint)
             .frame(width: size.side, height: size.side)
-            .overlay {
-                if isSelected {
-                    Circle().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
-                }
-            }
             .contentShape(Circle())
     }
 }
 
-/// A system-style icon button with no glass behind it. Taps give a light
-/// haptic and a slight grow.
+/// A system-style icon button with no glass behind it.
 struct UniIconButton: View {
     @Environment(\.isEnabled) private var isEnabled
     @State private var taps = 0
@@ -58,38 +53,19 @@ struct UniIconButton: View {
     private let systemImage: String
     private let size: UniIconButtonSize
     private let tint: Color
-    private let isSelected: Bool?
     private let action: () -> Void
 
-    /// An action button, drawn in `tint`.
     init(
         _ title: String,
         systemImage: String,
         size: UniIconButtonSize = .regular,
-        tint: Color = UniColor.terracotta,
+        tint: Color = UniColor.action,
         action: @escaping () -> Void
     ) {
         self.title = title
         self.systemImage = systemImage
         self.size = size
         self.tint = tint
-        self.isSelected = nil
-        self.action = action
-    }
-
-    /// A toggle that is filled and outlined while selected.
-    init(
-        _ title: String,
-        systemImage: String,
-        size: UniIconButtonSize = .regular,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) {
-        self.title = title
-        self.systemImage = systemImage
-        self.size = size
-        self.tint = isSelected ? UniColor.terracottaBright : UniColor.dockIcon
-        self.isSelected = isSelected
         self.action = action
     }
 
@@ -98,18 +74,12 @@ struct UniIconButton: View {
             taps += 1
             action()
         } label: {
-            UniIconGlyph(
-                systemImage: systemImage,
-                size: size,
-                tint: tint,
-                isSelected: isSelected == true
-            )
-            .opacity(isEnabled ? 1 : 0.4)
+            UniIconGlyph(systemImage: systemImage, size: size, tint: tint)
+                .opacity(isEnabled ? 1 : 0.4)
         }
-        .buttonStyle(.uniGrow)
-        .sensoryFeedback(isSelected == nil ? .impact(weight: .light) : .selection, trigger: taps)
+        .buttonStyle(UniGrowStyle())
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .accessibilityLabel(title)
-        .accessibilityAddTraits(isSelected == true ? .isSelected : [])
     }
 }
 
@@ -125,7 +95,7 @@ struct UniIconMenu<Content: View>: View {
         _ title: String,
         systemImage: String,
         size: UniIconButtonSize = .navigation,
-        tint: Color = UniColor.ink1,
+        tint: Color = UniColor.action,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
@@ -139,9 +109,9 @@ struct UniIconMenu<Content: View>: View {
         Menu {
             content
         } label: {
-            UniIconGlyph(systemImage: systemImage, size: size, tint: tint, isSelected: false)
+            UniIconGlyph(systemImage: systemImage, size: size, tint: tint)
         }
-        .buttonStyle(.uniGrow)
+        .buttonStyle(UniGrowStyle())
         .accessibilityLabel(title)
     }
 }
@@ -165,7 +135,7 @@ struct UniTextButton: View {
 
     init(
         _ title: String,
-        tint: Color = UniColor.terracotta,
+        tint: Color = UniColor.active,
         style: Style = .plain,
         widestTitle: String? = nil,
         action: @escaping () -> Void
@@ -190,7 +160,7 @@ struct UniTextButton: View {
                 }
                 Text(title)
             }
-                .font(.system(size: style == .filled ? 14 : 16, weight: .semibold))
+                .font(style == .filled ? UniFont.buttonSmall.font : UniFont.buttonPlain.font)
                 .foregroundStyle(style == .filled ? UniColor.white : tint)
                 .padding(.horizontal, style == .filled ? UniSpace.s3 : UniSpace.s1)
                 .frame(minHeight: style == .filled ? 30 : 32)
@@ -203,7 +173,7 @@ struct UniTextButton: View {
                 .contentShape(Capsule())
                 .animation(UniMotion.standard, value: title)
         }
-        .buttonStyle(.uniGrow)
+        .buttonStyle(UniGrowStyle())
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 }
@@ -213,7 +183,7 @@ struct UniBackButton: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        UniIconButton("Back", systemImage: "chevron.left", size: .navigation, tint: UniColor.ink1) {
+        UniIconButton("Back", systemImage: "chevron.left", size: .navigation) {
             dismiss()
         }
     }
@@ -230,7 +200,7 @@ struct UniCloseButton: View {
     }
 
     var body: some View {
-        UniIconButton(title, systemImage: "xmark", size: .navigation, tint: UniColor.ink1, action: action)
+        UniIconButton(title, systemImage: "xmark", size: .navigation, action: action)
     }
 }
 
@@ -284,19 +254,6 @@ struct UniToolbarItem<Content: View>: ToolbarContent {
     }
 }
 
-/// Press feedback for glassless buttons: a slight grow.
-struct UniGrowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? UniMotion.growScale : 1)
-            .animation(UniMotion.standard, value: configuration.isPressed)
-    }
-}
-
-extension ButtonStyle where Self == UniGrowButtonStyle {
-    static var uniGrow: UniGrowButtonStyle { UniGrowButtonStyle() }
-}
-
 /// A full-width pill for the choices in a confirmation, like Delete or
 /// Cancel. `filled` for the choice being confirmed, `plain` for the rest.
 struct UniWideButton: View {
@@ -325,7 +282,7 @@ struct UniWideButton: View {
             action()
         } label: {
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(UniFont.button.font)
                 .foregroundStyle(style == .filled ? UniColor.white : tint)
                 .frame(maxWidth: .infinity)
                 .frame(height: 40)
@@ -338,7 +295,143 @@ struct UniWideButton: View {
                 }
                 .contentShape(Capsule())
         }
-        .buttonStyle(.uniGrow)
+        .buttonStyle(UniGrowStyle())
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
+    }
+}
+
+/// A capsule filter tag, filled while selected.
+struct UniTagChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(UniFont.tag.font)
+                .foregroundStyle(isSelected ? UniColor.ink1 : UniColor.ink2)
+                .lineLimit(1)
+                .padding(.horizontal, UniSpace.s3)
+                .frame(height: 26)
+                .background(isSelected ? UniColor.selectionHighlight : .clear, in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(
+                        isSelected ? UniColor.selectionHighlight : UniColor.hairlineStrong,
+                        lineWidth: 1
+                    )
+                }
+        }
+        .buttonStyle(UniGrowStyle())
+        .sensoryFeedback(.selection, trigger: isSelected)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A card or tile that does something when tapped.
+struct UniTileButton<Label: View>: View {
+    @State private var taps = 0
+
+    private let action: () -> Void
+    private let label: Label
+
+    init(action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        self.action = action
+        self.label = label()
+    }
+
+    var body: some View {
+        Button {
+            taps += 1
+            action()
+        } label: {
+            label
+        }
+        .buttonStyle(UniShrinkStyle())
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+    }
+}
+
+/// A round glass button for chrome that floats over a photo.
+struct UniGlassButton: View {
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var taps = 0
+
+    private let title: String
+    private let systemImage: String
+    private let action: () -> Void
+
+    init(_ title: String, systemImage: String, action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.action = action
+    }
+
+    var body: some View {
+        Button {
+            taps += 1
+            action()
+        } label: {
+            UniGlassGlyph(systemImage: systemImage)
+                .opacity(isEnabled ? 1 : 0.4)
+        }
+        .buttonStyle(UniShrinkStyle())
+        .uniFloatingGlass(in: Circle())
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+        .accessibilityLabel(title)
+    }
+}
+
+/// A round glass button that opens a menu.
+struct UniGlassMenu<Content: View>: View {
+    private let title: String
+    private let systemImage: String
+    private let content: Content
+
+    init(_ title: String, systemImage: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.systemImage = systemImage
+        self.content = content()
+    }
+
+    var body: some View {
+        Menu {
+            content
+        } label: {
+            UniGlassGlyph(systemImage: systemImage)
+        }
+        .buttonStyle(UniShrinkStyle())
+        .uniFloatingGlass(in: Circle())
+        .accessibilityLabel(title)
+    }
+}
+
+private struct UniGlassGlyph: View {
+    let systemImage: String
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(UniColor.action)
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+    }
+}
+
+/// Glassless controls grow when pressed.
+private struct UniGrowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? UniMotion.growScale : 1)
+            .animation(UniMotion.standard, value: configuration.isPressed)
+    }
+}
+
+/// Cards, tiles and glass buttons shrink when pressed.
+private struct UniShrinkStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? UniMotion.pressScale : 1)
+            .animation(UniMotion.standard, value: configuration.isPressed)
     }
 }

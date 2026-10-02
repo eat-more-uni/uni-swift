@@ -37,7 +37,7 @@ struct DraftPreviewButton: View {
         .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
         .overlay {
             RoundedRectangle(cornerRadius: UniRadius.md)
-                .strokeBorder(UniColor.terracotta, lineWidth: 2)
+                .strokeBorder(UniColor.active, lineWidth: 2)
         }
         .overlay(alignment: .topTrailing) {
             Text("\(drafts.count)")
@@ -45,7 +45,7 @@ struct DraftPreviewButton: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 7)
                 .frame(minHeight: 22)
-                .background(UniColor.terracotta, in: Capsule())
+                .background(UniColor.active, in: Capsule())
                 .offset(x: 8, y: -8)
         }
     }
@@ -105,8 +105,7 @@ struct DraftsView: View {
                     UniIconButton(
                         "Close drafts",
                         systemImage: "chevron.down",
-                        size: .navigation,
-                        tint: UniColor.ink1
+                        size: .navigation
                     ) {
                         dismiss()
                     }

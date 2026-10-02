@@ -92,7 +92,7 @@ struct FolderTile: View {
             .overlay {
                 RoundedRectangle(cornerRadius: UniRadius.md)
                     .strokeBorder(
-                        isTargeted ? UniColor.terracotta : UniColor.hairline,
+                        isTargeted ? UniColor.active : UniColor.hairline,
                         lineWidth: isTargeted ? 2 : 1
                     )
             }
@@ -131,7 +131,7 @@ struct FolderTile: View {
     /// The count in the tile's bottom-right corner.
     private var countBadge: some View {
         Text("\(memberCount)")
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .font(UniFont.badge.font)
             .monospacedDigit()
             .foregroundStyle(UniColor.white)
             .padding(UniSpace.s2)
@@ -203,7 +203,7 @@ struct NewFolderTile: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        UniTileButton(action: action) {
             VStack(alignment: .leading, spacing: UniSpace.s2) {
                 RoundedRectangle(cornerRadius: UniRadius.md)
                     .fill(UniColor.surfaceWarm)
@@ -211,7 +211,7 @@ struct NewFolderTile: View {
                     .overlay {
                         Image(systemName: "plus")
                             .font(.system(size: 22, weight: .medium))
-                            .foregroundStyle(UniColor.terracotta)
+                            .foregroundStyle(UniColor.active)
                     }
                     .overlay {
                         RoundedRectangle(cornerRadius: UniRadius.md)
@@ -224,7 +224,6 @@ struct NewFolderTile: View {
             }
             .frame(width: FolderTileShape.portraitWidth, alignment: .leading)
         }
-        .buttonStyle(.uniPressable)
     }
 }
 

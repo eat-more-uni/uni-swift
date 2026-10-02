@@ -70,6 +70,19 @@ enum UniColor {
     /// Tints the docks' glass toward frost so it reads as a solid bar
     /// rather than a clear lens.
     static let dockFrostOpacity: Double = 0.73
+
+    // MARK: Roles. Views use these, not the palette above.
+
+    /// Neutral actions: "+", the edit checkmark, back and close.
+    static let action = ink1
+    /// Brand and "you are here": the selected profile ring, the drafts badge.
+    static let active = terracotta
+    /// Picked items: selection checks and borders, Select All.
+    static let selected = teal
+    /// The selected color used as text or icons.
+    static let selectedInk = tealInk
+    /// Deleting. Text and outlines only, never a fill.
+    static let destructive = Color(light: Color(hex: 0xC8432F), dark: Color(hex: 0xF0705C))
 }
 
 /// The three sanctioned gradients. There is no fourth.
@@ -178,22 +191,25 @@ struct UniTextStyle {
     let tracking: CGFloat
     let color: Color
     let uppercase: Bool
+    let design: Font.Design
 
     init(
         size: CGFloat,
         weight: Font.Weight,
         tracking: CGFloat = 0,
         color: Color = UniColor.ink2,
-        uppercase: Bool = false
+        uppercase: Bool = false,
+        design: Font.Design = .default
     ) {
         self.size = size
         self.weight = weight
         self.tracking = tracking
         self.color = color
         self.uppercase = uppercase
+        self.design = design
     }
 
-    var font: Font { .system(size: size, weight: weight) }
+    var font: Font { .system(size: size, weight: weight, design: design) }
 }
 
 enum UniFont {
@@ -220,6 +236,25 @@ enum UniFont {
     static let bodySmall = UniTextStyle(size: 14, weight: .regular)
     static let label = UniTextStyle(size: 14, weight: .medium)
     static let meta = UniTextStyle(size: 12, weight: .medium, color: UniColor.gray)
+    /// The title line of a panel.
+    static let sheetTitle = UniTextStyle(size: 17, weight: .semibold, color: UniColor.ink1)
+    /// A recipe's title in a list row.
+    static let rowTitle = UniTextStyle(size: 15, weight: .medium, color: UniColor.ink1)
+    /// A recipe's title under a gallery cover.
+    static let cardTitle = UniTextStyle(size: 13, weight: .medium, color: UniColor.ink1)
+    /// The source site under a gallery cover.
+    static let cardMeta = UniTextStyle(size: 10, weight: .medium, color: UniColor.gray)
+    /// Panel buttons.
+    static let button = UniTextStyle(size: 15, weight: .semibold)
+    /// Pill buttons in a top bar, and plain text buttons.
+    static let buttonSmall = UniTextStyle(size: 14, weight: .semibold)
+    static let buttonPlain = UniTextStyle(size: 16, weight: .semibold)
+    /// Labels under action dock icons.
+    static let dockLabel = UniTextStyle(size: 10, weight: .medium)
+    /// Counts on folder covers and the drafts preview.
+    static let badge = UniTextStyle(size: 13, weight: .semibold, design: .rounded)
+    /// Filter tags in Kitchen's tag bar.
+    static let tag = UniTextStyle(size: 13, weight: .medium)
     static let overline = UniTextStyle(
         size: 11,
         weight: .semibold,

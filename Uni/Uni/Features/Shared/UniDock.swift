@@ -78,11 +78,11 @@ private struct UniDockActionButton: View {
         } label: {
             VStack(spacing: 2) {
                 Image(systemName: action.systemImage)
-                    .font(.system(size: 21, weight: .regular))
+                    .font(.system(size: UniDockMetrics.iconSize, weight: .regular))
                     .symbolVariant(.fill)
                     .frame(height: 24)
                 Text(action.title)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(UniFont.dockLabel.font)
             }
             .foregroundStyle(UniColor.dockIconSolid)
             .opacity(action.isEnabled ? 1 : 0.4)
@@ -210,19 +210,6 @@ extension View {
     func dockScrollTracking() -> some View {
         modifier(DockScrollTracking())
     }
-}
-
-/// Press feedback: a gentle scale-down, never a hue change.
-struct UniPressableButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? UniMotion.pressScale : 1)
-            .animation(UniMotion.standard, value: configuration.isPressed)
-    }
-}
-
-extension ButtonStyle where Self == UniPressableButtonStyle {
-    static var uniPressable: UniPressableButtonStyle { UniPressableButtonStyle() }
 }
 
 // MARK: - Swiping between dock destinations

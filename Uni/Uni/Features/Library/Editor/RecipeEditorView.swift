@@ -299,7 +299,7 @@ struct RecipeEditorView: View {
             } footer: {
                 if editor.missingFields.contains("title") {
                     Text("Add a title before publishing.")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(UniColor.destructive)
                 }
             }
 
@@ -412,7 +412,7 @@ struct RecipeEditorView: View {
         if editor.hasConflict {
             Section {
                 Text("This recipe changed elsewhere. Your edits are still here.")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(UniColor.destructive)
                 Button("Reload") {
                     Task { await editor.reload(using: store) }
                 }
@@ -423,7 +423,7 @@ struct RecipeEditorView: View {
         } else if let errorMessage = editor.errorMessage {
             Section {
                 Text(errorMessage)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(UniColor.destructive)
             }
         }
     }
@@ -443,12 +443,12 @@ struct RecipeEditorView: View {
         } header: {
             Text("Ingredients")
                 .foregroundStyle(
-                    editor.missingFields.contains("ingredients") ? Color.red : Color.primary
+                    editor.missingFields.contains("ingredients") ? UniColor.destructive : Color.primary
                 )
         } footer: {
             if editor.missingFields.contains("ingredients") {
                 Text("Add at least one ingredient before publishing.")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(UniColor.destructive)
             }
         }
     }
@@ -468,12 +468,12 @@ struct RecipeEditorView: View {
         } header: {
             Text("Instructions")
                 .foregroundStyle(
-                    editor.missingFields.contains("instructions") ? Color.red : Color.primary
+                    editor.missingFields.contains("instructions") ? UniColor.destructive : Color.primary
                 )
         } footer: {
             if editor.missingFields.contains("instructions") {
                 Text("Add at least one instruction before publishing.")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(UniColor.destructive)
             }
         }
     }
@@ -629,7 +629,7 @@ private extension View {
         if isInvalid {
             overlay {
                 RoundedRectangle(cornerRadius: 5)
-                    .stroke(.red, lineWidth: 1)
+                    .stroke(UniColor.destructive, lineWidth: 1)
             }
         } else {
             self

@@ -85,7 +85,7 @@ struct FolderListView: View {
                     .accessibilityAddTraits(.isHeader)
             }
         } trailing: {
-            UniIconButton("New Folder", systemImage: "plus", tint: UniColor.ink1) { beginCreating() }
+            UniIconButton("New Folder", systemImage: "plus") { beginCreating() }
         }
     }
 

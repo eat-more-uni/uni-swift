@@ -181,7 +181,7 @@ struct FolderRecipeSelectionView: View {
     private func selectionMark(for recipe: Recipe) -> some View {
         Image(systemName: selectedIDs.contains(recipe.id) ? "checkmark.circle.fill" : "circle")
             .font(.title3)
-            .foregroundStyle(selectedIDs.contains(recipe.id) ? UniColor.teal : UniColor.gray)
+            .foregroundStyle(selectedIDs.contains(recipe.id) ? UniColor.selected : UniColor.gray)
     }
 
     private func toggle(_ recipe: Recipe) {
