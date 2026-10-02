@@ -72,7 +72,6 @@ struct MainTabView: View {
                         systemImage: "square.stack",
                         goal: "Recipes from everyone else."
                     )
-                    .dockSwipeNavigation()
                 }
             }
 
@@ -82,7 +81,6 @@ struct MainTabView: View {
 
             destination(.profile) {
                 ProfileView()
-                    .dockSwipeNavigation()
             }
         }
     }
@@ -228,6 +226,7 @@ private struct ProfileView: View {
 
     var body: some View {
         NavigationStack {
+            UniScreen("Profile", swipesBetweenTabs: true) {
             List {
                 Section("Recipes") {
                     Picker("Layout", selection: $viewMode) {
@@ -236,6 +235,12 @@ private struct ProfileView: View {
                         }
                     }
                 }
+
+                #if DEBUG
+                Section("Developer") {
+                    NavigationLink("Component catalog") { ComponentCatalog() }
+                }
+                #endif
 
                 Button("Sign out", role: .destructive) {
                     Task {
@@ -254,8 +259,8 @@ private struct ProfileView: View {
                 }
             }
             .dockScrollTracking()
-            .navigationTitle("Profile")
             .uniCanvasBackground()
+            }
             .overlay {
                 if isDeleting {
                     ProgressView("Deleting account")

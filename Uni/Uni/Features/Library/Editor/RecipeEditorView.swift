@@ -395,11 +395,11 @@ struct RecipeEditorView: View {
                             "Some details were not found",
                             systemImage: "exclamationmark.triangle"
                         )
-                        .font(.headline)
+                        .font(UniFont.title2.font)
                         Text(importWarnings.joined(separator: ", "))
-                            .font(.subheadline)
+                            .font(UniFont.bodySmall.font)
                     }
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(UniColor.active)
                 }
             } header: {
                 Text("Imported recipe")

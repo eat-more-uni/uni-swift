@@ -1113,6 +1113,50 @@ struct FolderPreviewTests {
     }
 }
 
+struct SelectionStateTests {
+    @Test func select_all_picks_every_item() {
+        var selection = SelectionState<Int>(isActive: true)
+        selection.toggleAll(of: [1, 2, 3])
+        #expect(selection.selected == [1, 2, 3])
+    }
+
+    @Test func select_all_when_everything_is_picked_clears() {
+        var selection = SelectionState<Int>(isActive: true, selected: [1, 2])
+        selection.toggleAll(of: [1, 2])
+        #expect(selection.selected.isEmpty)
+    }
+
+    @Test func select_all_of_nothing_picks_nothing() {
+        var selection = SelectionState<Int>(isActive: true)
+        selection.toggleAll(of: [])
+        #expect(selection.selected.isEmpty)
+    }
+
+    @Test func leaving_clears_the_selection() {
+        var selection = SelectionState<Int>(isActive: true, selected: [1])
+        selection.exit()
+        #expect(!selection.isActive && selection.selected.isEmpty)
+    }
+
+    @Test func items_that_leave_the_page_are_unpicked() {
+        var selection = SelectionState<Int>(isActive: true, selected: [1, 2, 3])
+        selection.keepOnly([2, 4])
+        #expect(selection.selected == [2])
+    }
+
+    @Test func select_all_title_flips_once_everything_is_picked() {
+        let selection = SelectionState<Int>(isActive: true, selected: [1, 2])
+        #expect(selection.selectAllTitle(for: [1, 2]) == "Deselect All")
+        #expect(selection.selectAllTitle(for: [1, 2, 3]) == "Select All")
+        #expect(selection.selectAllTitle(for: []) == "Select All")
+    }
+
+    @Test func summary_counts_what_is_picked() {
+        #expect(SelectionState<Int>(isActive: true).summary(noun: "recipes") == "Select recipes")
+        #expect(SelectionState<Int>(isActive: true, selected: [1, 2]).summary(noun: "recipes") == "2 selected")
+    }
+}
+
 struct ProfilePhotoTests {
     @Test func uses_the_avatar_url() {
         #expect(ProfilePhoto.url(avatarURL: "https://a.test/me.jpg", picture: "https://b.test/me.jpg")

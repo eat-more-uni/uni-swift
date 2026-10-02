@@ -9,8 +9,7 @@ struct DraftPreviewButton: View {
         Button(action: action) {
             VStack(spacing: UniSpace.s3) {
                 Text("Drafts")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(UniColor.ink3)
+                    .uniText(UniFont.meta)
 
                 preview
             }
@@ -41,7 +40,7 @@ struct DraftPreviewButton: View {
         }
         .overlay(alignment: .topTrailing) {
             Text("\(drafts.count)")
-                .font(.caption2.bold())
+                .font(UniFont.badge.font)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 7)
                 .frame(minHeight: 22)
@@ -72,6 +71,7 @@ struct DraftPreviewButton: View {
 struct DraftsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draftToDelete: Recipe?
+    @State private var editingDraftID: Recipe.ID?
     @State private var isDeleting = false
     @State private var errorMessage: String?
 
@@ -79,23 +79,26 @@ struct DraftsView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if drafts.isEmpty {
-                    ContentUnavailableView(
-                        "No Drafts",
-                        systemImage: "square.and.pencil",
-                        description: Text("Recipes you save as drafts will appear here.")
-                    )
-                } else {
-                    ScrollView {
-                        MasonryLayout {
-                            ForEach(drafts) { draft in
-                                draftTile(draft)
-                            }
-                        }
-                        .padding(.horizontal, GalleryLayoutMetrics.bezel)
-                        .padding(.vertical, UniSpace.s4)
+            ScrollView {
+                MasonryLayout {
+                    ForEach(drafts) { draft in
+                        draftTile(draft)
                     }
+                }
+                .padding(.horizontal, GalleryLayoutMetrics.bezel)
+                .padding(.vertical, UniSpace.s4)
+            }
+            .uniEmptyState(
+                UniEmptyState(
+                    title: "No drafts",
+                    message: "Recipes you save as drafts will appear here.",
+                    systemImage: "square.and.pencil"
+                ),
+                when: drafts.isEmpty
+            )
+            .navigationDestination(item: $editingDraftID) { id in
+                if let draft = drafts.first(where: { $0.id == id }) {
+                    RecipeEditorView(store: store, recipe: draft)
                 }
             }
             .navigationTitle("Drafts")
@@ -144,54 +147,18 @@ struct DraftsView: View {
         store.recipes.filter { $0.status == .draft }
     }
 
+    /// Tapping a draft opens it in the editor; the trash button on its
+    /// cover deletes it.
     private func draftTile(_ draft: Recipe) -> some View {
-        VStack(alignment: .leading, spacing: UniSpace.s2) {
-            ZStack(alignment: .bottomTrailing) {
-                editorLink(for: draft) {
-                    RecipeCoverImage(
-                        path: draft.coverPath,
-                        refreshID: store.coverRefreshID(for: draft.id),
-                        contentMode: .fit,
-                        placeholderTitle: draft.displayTitle,
-                        placeholderAspectRatio: 1
-                    )
-                    .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
-                }
-                .accessibilityLabel(draft.displayTitle)
-
-                Button(role: .destructive) { draftToDelete = draft } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 13, weight: .semibold))
-                        .frame(width: 32, height: 32)
-                        .background(.regularMaterial, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(UniSpace.s2)
-                .accessibilityLabel("Delete \(draft.displayTitle)")
+        RecipeCard(recipe: draft, coverRefreshID: store.coverRefreshID(for: draft.id)) {
+            UniGlassButton("Delete \(draft.displayTitle)", systemImage: "trash") {
+                draftToDelete = draft
             }
-
-            editorLink(for: draft) {
-                Text(draft.displayTitle)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(UniColor.ink1)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .accessibilityHidden(true)
+            .padding(UniSpace.s1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         }
-    }
-
-    private func editorLink<Label: View>(
-        for draft: Recipe,
-        @ViewBuilder label: () -> Label
-    ) -> some View {
-        NavigationLink {
-            RecipeEditorView(store: store, recipe: draft)
-        } label: {
-            label().contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .onTapGesture { editingDraftID = draft.id }
+        .accessibilityAddTraits(.isButton)
     }
 
     private var showsDeleteConfirmation: Binding<Bool> {

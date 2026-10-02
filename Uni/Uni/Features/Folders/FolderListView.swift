@@ -15,20 +15,16 @@ struct FolderListView: View {
     let open: (FolderZoomRoute) -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
-
-            Group {
-                if store.folders.isEmpty {
-                    ProgressView("Loading folders")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    gallery
-                }
+        UniScreen("Folders", showsBack: true) {
+            UniIconButton("New Folder", systemImage: "plus") { beginCreating() }
+        } content: {
+            if store.folders.isEmpty {
+                ProgressView("Loading folders")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                gallery
             }
         }
-        .uniCanvasBackground()
-        .toolbar(.hidden, for: .navigationBar)
         .overlay {
             if isWorking {
                 ProgressView()
@@ -72,20 +68,6 @@ struct FolderListView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "The folder could not be changed.")
-        }
-    }
-
-    private var topBar: some View {
-        UniTopBar {
-            HStack(spacing: UniSpace.s1) {
-                UniBackButton()
-                    .padding(.leading, -UniSpace.s2)
-                Text("Folders")
-                    .uniText(UniFont.section)
-                    .accessibilityAddTraits(.isHeader)
-            }
-        } trailing: {
-            UniIconButton("New Folder", systemImage: "plus") { beginCreating() }
         }
     }
 

@@ -10,12 +10,12 @@ struct ComingSoonView: View {
     let goal: String
 
     var body: some View {
-        ContentUnavailableView {
-            Label("Coming soon!", systemImage: systemImage)
-        } description: {
-            Text(goal)
+        UniScreen(
+            title,
+            swipesBetweenTabs: true,
+            empty: UniEmptyState(title: "Coming soon", message: goal, systemImage: systemImage)
+        ) {
+            EmptyView()
         }
-        .navigationTitle(title)
-        .uniCanvasBackground()
     }
 }

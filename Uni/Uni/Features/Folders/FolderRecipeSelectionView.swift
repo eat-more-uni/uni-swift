@@ -18,22 +18,20 @@ struct FolderRecipeSelectionView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if recipes.isEmpty {
-                    ContentUnavailableView(
-                        mode == .add ? "No recipes to add" : "Empty folder",
-                        systemImage: mode == .add ? "checkmark.circle" : "folder"
-                    )
+            ScrollView {
+                if viewMode == .gallery {
+                    gallery
                 } else {
-                    ScrollView {
-                        if viewMode == .gallery {
-                            gallery
-                        } else {
-                            list
-                        }
-                    }
+                    list
                 }
             }
+            .uniEmptyState(
+                UniEmptyState(
+                    title: mode == .add ? "No recipes to add" : "Empty folder",
+                    systemImage: mode == .add ? "checkmark.circle" : "folder"
+                ),
+                when: recipes.isEmpty
+            )
             .navigationTitle(mode == .add ? "Add to \(folder.name)" : "Edit \(folder.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -179,9 +177,7 @@ struct FolderRecipeSelectionView: View {
     }
 
     private func selectionMark(for recipe: Recipe) -> some View {
-        Image(systemName: selectedIDs.contains(recipe.id) ? "checkmark.circle.fill" : "circle")
-            .font(.title3)
-            .foregroundStyle(selectedIDs.contains(recipe.id) ? UniColor.selected : UniColor.gray)
+        RecipeSelectionMark(isSelected: selectedIDs.contains(recipe.id))
     }
 
     private func toggle(_ recipe: Recipe) {

@@ -46,9 +46,9 @@ text and outlines.
 
 | Token | Size / weight | Use for |
 |---|---|---|
-| `section` | 26 bold | Page and section headings: Folders, Recipes, a folder's name |
-| `title1` | 21 semibold | Recipe titles on the recipe page |
-| `title2` | 17 semibold | Card and list headings |
+| `section` | 26 bold | Page and section headings: Folders, Recipes, a folder's name, a recipe's title on its page |
+| `title1` | 21 semibold | Reserved; prefer `section` or `title2` |
+| `title2` | 17 semibold | Headings inside a page: Ingredients, Instructions, Notes; empty state titles |
 | `sheetTitle` | 17 semibold | The title line of a panel |
 | `body` | 16 regular | Reading text: ingredients, steps, notes |
 | `bodySmall` | 14 regular | The supporting line in a panel |
@@ -124,7 +124,7 @@ sets a button style.
 | Kind of control | Feedback | Components |
 |---|---|---|
 | Glassless controls: icons, text, pills, chips | Grow to 108% | `UniIconButton`, `UniTextButton`, `UniWideButton`, `UniTagChip` |
-| Cards, tiles and glass buttons | Shrink to 98% | `UniTileButton`, `UniGlassButton`, `RecipeCard` |
+| Cards, tiles and glass buttons | Shrink to 98% | `UniTileButton`, `UniTileLink`, `UniGlassButton`, `UniGlassMenu` |
 
 ### Haptics
 
@@ -153,15 +153,22 @@ All live in `Uni/Uni/Features/Shared/` and appear in the component catalog
 - **`UniGlassButton`** is a round glass button for chrome over photos, and
   **`UniGlassMenu`** is the same button opening a menu.
 - **`UniTagChip`** is a capsule filter tag, filled when selected.
-- **`UniTileButton`** wraps a card or tile so it shrinks on press.
+- **`UniTileButton`** wraps a card or tile so it shrinks on press, and
+  **`UniTileLink`** does the same for one that opens another screen.
 
 ### Screen
 
-**`UniScreen`** is the frame for every top-level page: the top bar (leading
-content and trailing actions), the canvas, the dock shrinking on scroll, and
-the sideways swipe between dock tabs. Give it an `empty` state (title,
-message, optional action) and it shows that in place of the content when
-there's nothing to show. Pages don't build their own empty states.
+**`UniScreen`** is the frame for every top-level page: a header, the canvas,
+and, with `swipesBetweenTabs`, the sideways swipe between dock tabs.
+`UniScreen("Folders", showsBack: true) { trailing } content: { ... }` builds
+the standard title bar; pages with their own header, like a folder in edit
+mode, pass it in.
+
+Give it an `empty` state (a `UniEmptyState`: title, message, symbol, and up to
+two actions) and it shows that in place of the content. A region that sits
+under other content, like Kitchen's recipes below its folders, uses
+`.uniEmptyState(state, when:)` instead. Pages don't build their own empty
+states.
 
 ### Panels
 
@@ -173,9 +180,12 @@ button.
 - **Bottom** panels hold actions on what's selected: remove from folder, add
   to a folder, move to a folder.
 - **Top** panels hold heavier confirmations, like deleting a folder.
-- A confirming panel has a title, an optional supporting line, and two
-  `UniWideButton`s side by side. The confirming choice comes first unless it's
-  destructive, in which case Cancel comes first.
+- `.uniPanel(isPresented:edge:title:)` holds any content, like the folder
+  picker; `.uniPanel(item:title:)` is the bottom version driven by a value.
+- `.uniConfirm(isPresented:edge:title:message:choice:)` is a confirmation: a
+  question, an optional supporting line, and two `UniWideButton`s side by
+  side. A `.confirm` choice is filled and comes first; a `.destructive` choice
+  is outlined red text and comes after Cancel. Cancel is always gray.
 
 ### Docks
 
@@ -187,18 +197,32 @@ button.
 
 ### Selection mode
 
-**`SelectionMode`** is how a page lets the cook pick items and act on them.
-Entering it swaps the top bar for one with a close button, an optional
-editable title, and Select All, and swaps the dock for an action dock. Picked
-items get a `selected` check and border. Leaving it clears the selection.
-Folder edit mode is built on it.
+Selection mode is how a page lets the cook pick items and act on them. Its
+parts live in `SelectionMode.swift`:
+
+- **`SelectionState`** holds whether the page is picking and what's picked:
+  `enter()`, `exit()` (which clears), `toggleAll(of:)`, and `keepOnly(_:)` to
+  drop picks for items that leave the page.
+- **`SelectionHeader`** swaps the page's header for its selection bar.
+- **`SelectionBar`** is that bar: close, a title (editable or not), the running
+  count, and the page's actions on the right.
+- **`SelectAllButton`** is the Select All / Deselect All pill.
+- **`.selectionDock(isActive:actions:)`** swaps the navigation dock for an
+  action dock while picking, and restores it when picking ends or the page
+  goes away.
+
+Picked items get a `selected` check and border. Folder edit mode is built on
+these.
 
 ### Recipes
 
 - **`RecipeCard`** is a recipe in the gallery: cover, title, and source site
   when there is one. It never shows a folder name as a subtitle.
 - **`RecipeCardRow`** is the same recipe as a list row.
-- **`RecipeMasonry`** lays cards out in the gallery columns above.
+- **`RecipeMasonry`** lays cards out in the gallery columns above, and
+  **`RecipeRowList`** stacks rows. Both open a recipe on tap (the gallery with
+  the recipe zoom), take a `selection` binding for selection mode, and can let
+  recipes be dragged onto folders.
 - Cards take an `accessory` for anything layered on the cover, such as the
   selection check or the Drafts trash button. There are no card variants.
 - The cook picks gallery or list once, in Profile (`RecipeViewMode`).
