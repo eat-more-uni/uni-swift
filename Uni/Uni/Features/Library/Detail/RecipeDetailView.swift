@@ -170,18 +170,20 @@ struct RecipeDetailView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(recipe.status == .draft ? "Draft" : "Published")
-                .font(.caption.weight(.semibold))
+                .font(UniFont.tag.font)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
                 .background(statusColor.opacity(0.15), in: Capsule())
                 .foregroundStyle(statusColor)
 
             Text(recipe.displayTitle)
-                .font(.largeTitle.bold())
+                .uniText(UniFont.section)
 
             if let sourceURL = recipe.sourceURL.flatMap(URL.init(string:)) {
                 Link(destination: sourceURL) {
                     Label(sourceLabel(for: sourceURL), systemImage: "arrow.up.right.square")
+                        .font(UniFont.label.font)
+                        .foregroundStyle(UniColor.active)
                 }
             }
         }
@@ -190,7 +192,7 @@ struct RecipeDetailView: View {
     private var folderChips: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Folders")
-                .font(.headline)
+                .uniText(UniFont.title2)
             if selectedFolders.isEmpty {
                 folderChip("Unfiled")
             } else {
@@ -219,8 +221,9 @@ struct RecipeDetailView: View {
            !notes.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Notes")
-                    .font(.title2.bold())
+                    .uniText(UniFont.title2)
                 Text(notes)
+                    .uniText(UniFont.body)
             }
         }
     }
@@ -228,19 +231,21 @@ struct RecipeDetailView: View {
     private func numberedSection(_ title: String, values: [String]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title)
-                .font(.title2.bold())
+                .uniText(UniFont.title2)
 
             if values.isEmpty {
                 Text("None")
-                    .foregroundStyle(.secondary)
+                    .uniText(UniFont.bodySmall)
+                    .foregroundStyle(UniColor.ink3)
             } else {
                 ForEach(Array(values.enumerated()), id: \.offset) { index, value in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline, spacing: UniSpace.s3) {
                         Text("\(index + 1)")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .uniText(UniFont.label)
+                            .foregroundStyle(UniColor.gray)
                             .frame(width: 24, alignment: .trailing)
                         Text(value)
+                            .uniText(UniFont.body)
                     }
                 }
             }
@@ -321,10 +326,10 @@ struct RecipeDetailView: View {
 
     private func folderChip(_ name: String) -> some View {
         Label(name, systemImage: "folder")
-            .font(.subheadline)
-            .padding(.horizontal, 10)
+            .uniText(UniFont.label)
+            .padding(.horizontal, UniSpace.s3)
             .padding(.vertical, 6)
-            .background(.quaternary, in: Capsule())
+            .background(UniColor.surfaceWarm2, in: Capsule())
     }
 
     private var showsError: Binding<Bool> {

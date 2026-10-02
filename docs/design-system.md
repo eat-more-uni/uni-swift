@@ -46,9 +46,9 @@ text and outlines.
 
 | Token | Size / weight | Use for |
 |---|---|---|
-| `section` | 26 bold | Page and section headings: Folders, Recipes, a folder's name |
-| `title1` | 21 semibold | Recipe titles on the recipe page |
-| `title2` | 17 semibold | Card and list headings |
+| `section` | 26 bold | Page and section headings: Folders, Recipes, a folder's name, a recipe's title on its page |
+| `title1` | 21 semibold | Reserved; prefer `section` or `title2` |
+| `title2` | 17 semibold | Headings inside a page: Ingredients, Instructions, Notes; empty state titles |
 | `sheetTitle` | 17 semibold | The title line of a panel |
 | `body` | 16 regular | Reading text: ingredients, steps, notes |
 | `bodySmall` | 14 regular | The supporting line in a panel |

@@ -9,8 +9,7 @@ struct DraftPreviewButton: View {
         Button(action: action) {
             VStack(spacing: UniSpace.s3) {
                 Text("Drafts")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(UniColor.ink3)
+                    .uniText(UniFont.meta)
 
                 preview
             }
@@ -41,7 +40,7 @@ struct DraftPreviewButton: View {
         }
         .overlay(alignment: .topTrailing) {
             Text("\(drafts.count)")
-                .font(.caption2.bold())
+                .font(UniFont.badge.font)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 7)
                 .frame(minHeight: 22)
