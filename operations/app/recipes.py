@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from supabase import Client
 
+from .annotations import find_invalid_annotation
 from .deps import current_user
 from .validation import (
     IngredientInput,
@@ -48,6 +49,16 @@ def error_response(error: RecipeAPIError) -> JSONResponse:
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+_RECIPE_WITH_CHILDREN = (
+    "*, ingredients:recipe_ingredients(*), "
+    "instructions:recipe_instructions(*, annotations:instruction_annotations(*))"
+)
+
+# Every annotation row carries every column, because a PostgREST batch
+# upsert needs the same keys in each row.
+_ANNOTATION_PAYLOAD = {"ingredient_id": None, "minimum_seconds": None, "maximum_seconds": None}
 
 
 def _scalar_fields(recipe: RecipeInput) -> dict[str, Any]:
@@ -113,7 +124,7 @@ def _child_rows(
     return {
         table: [
             {
-                **child.model_dump(mode="json"),
+                **child.model_dump(mode="json", exclude={"annotations"}),
                 "recipe_id": recipe_id,
                 "user_id": user_id,
                 "position": position,
@@ -147,6 +158,70 @@ def _reject_foreign_children(
                 )
 
 
+def _reject_invalid_annotations(supabase: Client, recipe_id: str | None, recipe: RecipeInput) -> None:
+    """Refuses a save with an annotation that breaks the range rules or
+    whose ID another recipe already uses, before anything is written."""
+    invalid = find_invalid_annotation(recipe)
+    if invalid:
+        raise RecipeAPIError(
+            "invalid_annotation",
+            "an annotation doesn't fit its instruction",
+            422,
+            id=str(invalid.id),
+            reason=invalid.reason,
+        )
+
+    ids = [str(annotation.id) for instruction in recipe.instructions for annotation in instruction.annotations]
+    if not ids:
+        return
+    existing = supabase.table("instruction_annotations").select("id, recipe_id").in_("id", ids).execute()
+    for row in existing.data:
+        if row["recipe_id"] != recipe_id:
+            raise RecipeAPIError(
+                "invalid_annotation",
+                "that id belongs to another recipe",
+                422,
+                id=row["id"],
+                reason="belongs_to_another_recipe",
+            )
+
+
+def _annotation_rows(recipe_id: str, user_id: str, instructions: list[InstructionInput]) -> list[dict[str, Any]]:
+    return [
+        {
+            **_ANNOTATION_PAYLOAD,
+            **annotation.model_dump(mode="json"),
+            "instruction_id": str(instruction.id),
+            "recipe_id": recipe_id,
+            "user_id": user_id,
+        }
+        for instruction in instructions
+        for annotation in instruction.annotations
+    ]
+
+
+def _reconcile(
+    supabase: Client,
+    recipe_id: str,
+    user_id: str,
+    ingredients: list[IngredientInput],
+    instructions: list[InstructionInput],
+) -> None:
+    """Brings the recipe's children and annotations in line with the request.
+    Annotations go last, once the rows they point at exist."""
+    annotations = _annotation_rows(recipe_id, user_id, instructions)
+    existing = supabase.table("instruction_annotations").select("id").eq("recipe_id", recipe_id).execute()
+    kept = {row["id"] for row in annotations}
+    omitted = sorted(row["id"] for row in existing.data if row["id"] not in kept)
+    if omitted:
+        supabase.table("instruction_annotations").delete().in_("id", omitted).execute()
+
+    _reconcile_children(supabase, recipe_id, user_id, ingredients, instructions)
+
+    if annotations:
+        supabase.table("instruction_annotations").upsert(annotations, on_conflict="id").execute()
+
+
 def _reconcile_children(
     supabase: Client,
     recipe_id: str,
@@ -172,10 +247,7 @@ def _reconcile_children(
 def _read_recipe(supabase: Client, recipe_id: str) -> dict[str, Any]:
     response = (
         supabase.table("recipes")
-        .select(
-            "*, ingredients:recipe_ingredients(*), "
-            "instructions:recipe_instructions(*)"
-        )
+        .select(_RECIPE_WITH_CHILDREN)
         .eq("id", recipe_id)
         .execute()
     )
@@ -185,6 +257,8 @@ def _read_recipe(supabase: Client, recipe_id: str) -> dict[str, Any]:
     recipe = response.data[0]
     recipe["ingredients"].sort(key=lambda child: child["position"])
     recipe["instructions"].sort(key=lambda child: child["position"])
+    for instruction in recipe["instructions"]:
+        instruction["annotations"].sort(key=lambda annotation: annotation["start_utf16"])
     return recipe
 
 
@@ -193,6 +267,7 @@ def create_recipe(recipe: RecipeInput, authenticated: Authenticated) -> dict[str
     supabase, user_id = authenticated
     _validate_publish(recipe)
     _reject_foreign_children(supabase, None, recipe.ingredients, recipe.instructions)
+    _reject_invalid_annotations(supabase, None, recipe)
 
     created = (
         supabase.table("recipes")
@@ -203,7 +278,7 @@ def create_recipe(recipe: RecipeInput, authenticated: Authenticated) -> dict[str
         raise RecipeAPIError("not_found", "recipe was not created", 404)
 
     recipe_id = created.data[0]["id"]
-    _reconcile_children(
+    _reconcile(
         supabase,
         recipe_id,
         user_id,
@@ -223,6 +298,7 @@ def update_recipe(
     recipe_id_string = str(recipe_id)
     _validate_publish(recipe)
     _reject_foreign_children(supabase, recipe_id_string, recipe.ingredients, recipe.instructions)
+    _reject_invalid_annotations(supabase, recipe_id_string, recipe)
 
     if not _claim_recipe(
         supabase,
@@ -237,7 +313,7 @@ def update_recipe(
             current_version=_current_version(supabase, recipe_id_string),
         )
 
-    _reconcile_children(
+    _reconcile(
         supabase,
         recipe_id_string,
         user_id,

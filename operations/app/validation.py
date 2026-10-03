@@ -1,4 +1,4 @@
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -13,9 +13,41 @@ class IngredientInput(BaseModel):
     unit: str | None = None
 
 
+class AnnotationBase(BaseModel):
+    """A span of instruction text, in zero-based UTF-16 offsets with an
+    exclusive end, the way NSRange counts. `surface_text` repeats the span
+    so the API can check the range still points at it."""
+
+    id: UUID
+    origin: Literal["manual", "automatic"]
+    start_utf16: int = Field(ge=0)
+    length_utf16: int = Field(gt=0)
+    surface_text: str = Field(min_length=1)
+
+
+class IngredientAnnotationInput(AnnotationBase):
+    kind: Literal["ingredient"]
+    ingredient_id: UUID
+
+
+class TimerAnnotationInput(AnnotationBase):
+    """A fixed duration has equal minimum and maximum."""
+
+    kind: Literal["timer"]
+    minimum_seconds: int = Field(gt=0, strict=True)
+    maximum_seconds: int = Field(gt=0, strict=True)
+
+
+AnnotationInput = Annotated[
+    IngredientAnnotationInput | TimerAnnotationInput,
+    Field(discriminator="kind"),
+]
+
+
 class InstructionInput(BaseModel):
     id: UUID
     text: str
+    annotations: list[AnnotationInput] = Field(default_factory=list)
 
 
 class RecipeInput(BaseModel):
