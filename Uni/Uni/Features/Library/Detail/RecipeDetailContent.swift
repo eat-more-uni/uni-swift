@@ -51,7 +51,9 @@ struct RecipeDetailContent: View {
         // holds a copy of this page to one screen, and a squeezed cover there
         // would jump to full size when the real page takes over.
         .fixedSize(horizontal: false, vertical: true)
-        .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
+        // Large enough that the floating buttons, inset by the bezel, run
+        // concentric with it.
+        .clipShape(RoundedRectangle(cornerRadius: UniRadius.lg))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frame in
             report { layout in
                 layout.hero = frame

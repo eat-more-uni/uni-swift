@@ -30,6 +30,8 @@ struct RecipeDetailView: View {
     @State private var showsDeleteConfirmation = false
     @State private var showsFolders = false
     @State private var showsRecipeDetails = false
+    @State private var showsOptions = false
+    @State private var isEditing = false
     @State private var errorTitle = "Recipe Error"
     @State private var errorMessage: String?
 
@@ -81,17 +83,24 @@ struct RecipeDetailView: View {
         }
         .onAppear { coverZoom?.setDetailOnTop(true, for: recipe.id) }
         .onDisappear { coverZoom?.setDetailOnTop(false, for: recipe.id) }
-        .confirmationDialog(
-            "Delete \(recipe.displayTitle)?",
+        .uniPanel(isPresented: $showsOptions, edge: .top) { dismiss in
+            RecipeOptionsPanel(
+                title: recipe.displayTitle,
+                edit: { after(dismiss) { isEditing = true } },
+                delete: { after(dismiss) { showsDeleteConfirmation = true } }
+            )
+        }
+        .uniConfirm(
             isPresented: $showsDeleteConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Delete Recipe", role: .destructive) {
-                Task { await deleteRecipe() }
+            edge: .top,
+            title: "Delete \(recipe.displayTitle)?",
+            message: "This also deletes its ingredients and instructions. This cannot be undone.",
+            choice: .destructive("Delete") { Task { await deleteRecipe() } }
+        )
+        .navigationDestination(isPresented: $isEditing) {
+            RecipeEditorView(store: store, recipe: recipe) {
+                Task { await load() }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This also deletes its ingredients and instructions. This cannot be undone.")
         }
         // A recipe opened from its cover drops the dock as part of the zoom.
         .hidesDock(closeRecipe == nil)
@@ -102,12 +111,8 @@ struct RecipeDetailView: View {
                 folders: store.folders.filter { recipe.folderIDs.contains($0.id) }
             )
         }
-        .sheet(isPresented: $showsFolders) {
-            FolderAssignmentView(
-                store: store,
-                recipeID: recipe.id,
-                selectedFolderIDs: recipe.folderIDs
-            ) { recipe.folderIDs = Array($0) }
+        .uniPanel(isPresented: $showsFolders, title: "Save to folders") { _ in
+            FolderMembershipPanel(store: store, recipeID: recipe.id, folderIDs: $recipe.folderIDs)
         }
         .alert(errorTitle, isPresented: showsError) {
             Button("Reload") { Task { await load() } }
@@ -136,42 +141,49 @@ struct RecipeDetailView: View {
         .allowsHitTesting(false)
     }
 
+    /// Back, save and options, inset into the cover's top corners so their
+    /// corners run concentric with it.
     private var floatingControls: some View {
-        HStack {
-            UniGlassButton("Back", systemImage: "chevron.left") { close() }
+        HStack(spacing: UniSpace.s2) {
+            UniFloatingButton("Back", systemImage: "chevron.left") { close() }
 
             Spacer()
 
-            UniGlassButton("Add to folder", systemImage: isSaved ? "bookmark.fill" : "bookmark") {
-                showsFolders = true
+            UniFloatingButton(isSaved ? "Saved" : "Save", systemImage: isSaved ? "bookmark.fill" : "bookmark") {
+                Task { await bookmark() }
             }
             .disabled(isDeleting)
+            .accessibilityIdentifier("recipe-save")
 
-            UniGlassMenu("Recipe actions", systemImage: "ellipsis") {
-                recipeActions
+            UniFloatingButton("Recipe options", action: { showsOptions = true }) {
+                UniOptionsGlyph()
             }
             .disabled(isDeleting)
         }
-        .padding(.horizontal, UniSpace.s3)
-        .padding(.top, RecipeDetailMetrics.heroTop + 10)
+        .padding(.horizontal, GalleryLayoutMetrics.bezel + UniFloatingButtonMetrics.inset)
+        .padding(.top, RecipeDetailMetrics.heroTop + UniFloatingButtonMetrics.inset)
     }
 
-    @ViewBuilder
-    private var recipeActions: some View {
-        NavigationLink {
-            RecipeEditorView(store: store, recipe: recipe) {
-                Task { await load() }
-            }
-        } label: {
-            Label("Edit recipe", systemImage: "pencil")
+    /// Closes a panel, then acts once it has lifted away, so one panel never
+    /// opens over another that's still leaving.
+    private func after(_ dismiss: @escaping () -> Void, _ action: @escaping () -> Void) {
+        dismiss()
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            action()
         }
+    }
 
-        Divider()
-
-        Button(role: .destructive) {
-            showsDeleteConfirmation = true
-        } label: {
-            Label("Delete recipe", systemImage: "trash")
+    /// Files an unfiled recipe in Saved straight away, then shows its folders.
+    private func bookmark() async {
+        showsFolders = true
+        guard let saved = FolderMembership.folderToSaveOnOpen(folderIDs: recipe.folderIDs, folders: store.folders)
+        else { return }
+        recipe.folderIDs.append(saved)
+        do {
+            try await store.setFolder(saved, for: recipe.id, assigned: true)
+        } catch {
+            recipe.folderIDs.removeAll { $0 == saved }
         }
     }
 

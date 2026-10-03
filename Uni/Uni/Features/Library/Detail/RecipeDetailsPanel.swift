@@ -164,3 +164,27 @@ private struct TrailingIconLabelStyle: LabelStyle {
         }
     }
 }
+
+/// What can be done to a recipe, dropped from the top: edit it, or delete
+/// it after a confirmation.
+struct RecipeOptionsPanel: View {
+    let title: String
+    let edit: () -> Void
+    let delete: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: UniSpace.s3) {
+            Text(title)
+                .uniText(UniFont.section)
+                .lineLimit(2)
+                .padding(.top, UniSpace.s2)
+            UniWideButton("Edit recipe", tint: UniColor.action, style: .plain, action: edit)
+                .accessibilityIdentifier("recipe-options-edit")
+            UniWideButton("Delete recipe", tint: UniColor.destructive, style: .plain, action: delete)
+                .accessibilityIdentifier("recipe-options-delete")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, UniSpace.s5)
+        .padding(.bottom, UniSpace.s4)
+    }
+}
