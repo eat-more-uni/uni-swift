@@ -173,18 +173,25 @@ struct RecipeStepList: View {
         } else {
             VStack(spacing: UniSpace.s3) {
                 ForEach(Array(instructions.enumerated()), id: \.offset) { index, instruction in
-                    RecipeStep(number: index + 1, total: instructions.count, text: instruction.text)
+                    RecipeStep(
+                        number: index + 1,
+                        total: instructions.count,
+                        text: instruction.text,
+                        chips: instruction.annotations.map(\.chip)
+                    )
                 }
             }
         }
     }
 }
 
-/// One step: a numbered badge over the step's text.
+/// One step: a numbered badge over the step's text, its annotations drawn
+/// as chips.
 struct RecipeStep: View {
     let number: Int
     let total: Int
     let text: String
+    var chips: [UniChip] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s3) {
@@ -198,10 +205,14 @@ struct RecipeStep: View {
                     .uniText(UniFont.overline)
             }
 
-            Text(text)
-                .uniText(UniFont.body)
-                .lineSpacing(4)
-                .fixedSize(horizontal: false, vertical: true)
+            if chips.isEmpty {
+                Text(text)
+                    .uniText(UniFont.body)
+                    .lineSpacing(4)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                UniChipText(text: text, chips: chips)
+            }
         }
         .padding(UniSpace.s4)
         .frame(maxWidth: .infinity, alignment: .leading)

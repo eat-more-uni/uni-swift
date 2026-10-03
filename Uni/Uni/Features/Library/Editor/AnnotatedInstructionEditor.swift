@@ -16,24 +16,18 @@ struct AnnotatedInstructionEditor: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeUIView(context: Context) -> UITextView {
-        let textView = UITextView()
+    func makeUIView(context: Context) -> UniChipTextView {
+        let textView = UniChipTextView()
         textView.delegate = context.coordinator
-        textView.isScrollEnabled = false
-        textView.backgroundColor = .clear
-        textView.textContainerInset = .zero
-        textView.textContainer.lineFragmentPadding = 0
-        textView.adjustsFontForContentSizeCategory = true
         textView.font = Self.font
         textView.accessibilityIdentifier = "recipe-instruction-\(instruction.id)"
         textView.accessibilityLabel = "Instruction"
         textView.inputAccessoryView = context.coordinator.toolbar
         context.coordinator.textView = textView
-        textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return textView
     }
 
-    func updateUIView(_ textView: UITextView, context: Context) {
+    func updateUIView(_ textView: UniChipTextView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
         if textView.text != instruction.text {
@@ -46,11 +40,10 @@ struct AnnotatedInstructionEditor: UIViewRepresentable {
         coordinator.refreshToolbar(for: textView)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UniChipTextView, context: Context) -> CGSize? {
         let width = proposal.width ?? uiView.bounds.width
         guard width > 0 else { return nil }
-        let height = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        return CGSize(width: width, height: max(height, Self.font.lineHeight))
+        return CGSize(width: width, height: max(uiView.fittingHeight(forWidth: width), Self.font.lineHeight))
     }
 
     private static var font: UIFont { .preferredFont(forTextStyle: .body) }
@@ -143,44 +136,14 @@ struct AnnotatedInstructionEditor: UIViewRepresentable {
         private var styled: (text: String, annotations: [InstructionAnnotation])?
         private var menuIngredients: [MenuIngredient]?
 
-        func restyle(_ textView: UITextView) {
+        func restyle(_ textView: UniChipTextView) {
             // Restyling mid-composition would cancel the input method's
             // marked text, as when typing Chinese.
             guard textView.markedTextRange == nil else { return }
             let content = (textView.text ?? "", parent.instruction.annotations)
             if let styled, styled.text == content.0, styled.annotations == content.1 { return }
             styled = content
-            let base: [NSAttributedString.Key: Any] = [
-                .font: AnnotatedInstructionEditor.font,
-                .foregroundColor: UIColor.label,
-            ]
-            let storage = textView.textStorage
-            let length = storage.length
-            storage.beginEditing()
-            storage.setAttributes(base, range: NSRange(location: 0, length: length))
-            for annotation in parent.instruction.annotations where NSMaxRange(annotation.range) <= length {
-                storage.addAttributes(Self.attributes(for: annotation), range: annotation.range)
-            }
-            storage.endEditing()
-            textView.typingAttributes = base
-        }
-
-        /// Distinct color and underline per kind, so the kinds differ by
-        /// more than color alone.
-        private static func attributes(for annotation: InstructionAnnotation) -> [NSAttributedString.Key: Any] {
-            switch annotation {
-            case .ingredient:
-                [
-                    .font: UIFont.preferredFont(forTextStyle: .body).withWeight(.semibold),
-                    .foregroundColor: UIColor(UniColor.ingredientLink),
-                    .underlineStyle: NSUnderlineStyle.single.rawValue,
-                ]
-            case .timer:
-                [
-                    .foregroundColor: UIColor(UniColor.timerLink),
-                    .underlineStyle: NSUnderlineStyle([.single, .patternDot]).rawValue,
-                ]
-            }
+            textView.applyChips(parent.instruction.annotations.map(\.chip), font: AnnotatedInstructionEditor.font, color: .label)
         }
 
         // MARK: Toolbar
@@ -254,14 +217,6 @@ struct AnnotatedInstructionEditor: UIViewRepresentable {
             instruction.removeAnnotations(touching: textView.selectedRange)
             parent.instruction = instruction
         }
-    }
-}
-
-private extension UIFont {
-    /// The same Dynamic Type font at another weight.
-    func withWeight(_ weight: UIFont.Weight) -> UIFont {
-        let descriptor = fontDescriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: weight]])
-        return UIFont(descriptor: descriptor, size: 0)
     }
 }
 

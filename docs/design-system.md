@@ -33,8 +33,8 @@ something to point at; reach for it directly only inside `Shared/`.
 | Destructive | `UniColor.destructive` | `#C8432F` | `#F0705C` | Text and outlines for deleting. Never a filled button |
 | Secondary text | `UniColor.ink3` | `#6B6A63` | `#B3AFA6` | Supporting lines under a title |
 | Meta | `UniColor.gray` | `#888780` | `#918D85` | Source sites, counts, captions |
-| Ingredient link | `UniColor.ingredientLink` | ink1 | ink1 | Step text linked to an ingredient, set semibold with a solid underline |
-| Timer link | `UniColor.timerLink` | `#B4521F` | `#E8A06B` | Step text that starts a timer, with a dotted underline |
+| Ingredient chip | `UniColor.ingredientChip`, `ingredientChipText` | `#E5E2DA`, ink1 | `#34322F`, ink1 | Step text linked to an ingredient |
+| Timer chip | `UniColor.timerChip`, `timerChipText` | terracotta wash, `#B4521F` | terracotta wash, `#E8A06B` | Step text that starts a timer, with a timer icon |
 
 Surfaces: `canvas` is the page; `surfaceWarm` and `surfaceWarm2` fill empty
 cover cells and placeholders; `hairline` and `hairlineStrong` draw dividers
@@ -248,6 +248,16 @@ these.
   a numbered badge and a "Step 2 of 7" overline. Until the recipe loads, each
   page shows a skeleton of its own shape.
 - The cook picks gallery or list once, in Profile (`RecipeViewMode`).
+
+### Chip text
+
+**`UniChipText`** is read-only text with chips: rounded pills drawn behind
+spans of it. An ingredient chip is a warm neutral pill; a timer chip is a
+terracotta wash with a timer icon in front. The words stay ordinary text, so
+they wrap, select and edit like the rest, and removing a chip never removes
+text. Room for each chip's padding is kerned into the characters around it.
+**`UniChipTextView`** is the same drawing in an editable text view, which the
+step editor uses.
 
 ### Folders
 

@@ -31,6 +31,14 @@ nonisolated enum InstructionAnnotation: Identifiable, Codable, Hashable {
         }
     }
 
+    /// How the annotation draws in step text.
+    var chip: UniChip {
+        switch self {
+        case .ingredient: UniChip(range: range, kind: .ingredient)
+        case .timer: UniChip(range: range, kind: .timer)
+        }
+    }
+
     /// The same annotation over the same text, `delta` code units along.
     func moved(by delta: Int) -> InstructionAnnotation {
         switch self {
