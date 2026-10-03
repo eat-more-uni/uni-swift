@@ -112,8 +112,8 @@ struct ComponentCatalog: View {
                 UniIconButton("Navigation", systemImage: "chevron.left", size: .navigation) {}
                 UniIconButton("Regular", systemImage: "plus") {}
                 UniIconMenu("Menu", systemImage: "ellipsis") { Button("Item") {} }
-                UniGlassButton("Glass", systemImage: "bookmark") {}
-                UniGlassMenu("Glass menu", systemImage: "ellipsis") { Button("Item") {} }
+                UniFloatingButton("Floating", systemImage: "bookmark") {}
+                UniFloatingButton("Options", action: {}) { UniOptionsGlyph() }
             }
             HStack(spacing: UniSpace.s3) {
                 UniTextButton("Plain") {}

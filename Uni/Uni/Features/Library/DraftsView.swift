@@ -151,7 +151,7 @@ struct DraftsView: View {
     /// cover deletes it.
     private func draftTile(_ draft: Recipe) -> some View {
         RecipeCard(recipe: draft, coverRefreshID: store.coverRefreshID(for: draft.id)) {
-            UniGlassButton("Delete \(draft.displayTitle)", systemImage: "trash") {
+            UniFloatingButton("Delete \(draft.displayTitle)", systemImage: "trash") {
                 draftToDelete = draft
             }
             .padding(UniSpace.s1)

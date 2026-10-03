@@ -55,11 +55,6 @@ enum UniColor {
         light: Color.white.opacity(0.70),
         dark: Color.white.opacity(0.14)
     )
-    /// Tints the dock's glass so the brighter selection bubble reads against it.
-    static let floatTint = Color(
-        light: surfaceWarm2.opacity(0.7),
-        dark: Color.black.opacity(0.35)
-    )
     /// Marks the selected item: the dock and view-toggle bubble, and the
     /// selected tag.
     static let selectionHighlight = Color(light: Color(hex: 0xDAD8D3), dark: Color(hex: 0x4A4A4A))
@@ -317,12 +312,6 @@ extension View {
             .overlay(shape.strokeBorder(UniColor.floatGlassEdge, lineWidth: 1))
     }
 
-    /// Floating chrome: system Liquid Glass on iOS 26, which reacts to touch;
-    /// the frosted fallback with a float shadow before that.
-    func uniFloatingGlass<S: InsettableShape>(in shape: S) -> some View {
-        modifier(UniFloatingGlass(shape: shape))
-    }
-
     /// The docks' glass: frosted and mostly opaque, so icons stay crisp over
     /// busy photos.
     func uniDockGlass<S: InsettableShape>(in shape: S) -> some View {
@@ -355,25 +344,6 @@ private struct UniDockGlass<S: InsettableShape>: ViewModifier {
 }
 
 /// One glass style for every piece of floating chrome.
-private struct UniFloatingGlass<S: InsettableShape>: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-    let shape: S
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content.glassEffect(glass, in: shape)
-        } else {
-            content.uniGlass(in: shape).uniShadow(.floatSmall)
-        }
-    }
-
-    @available(iOS 26, *)
-    private var glass: Glass {
-        let base: Glass = colorScheme == .dark ? .clear : .regular
-        return base.tint(UniColor.floatTint).interactive()
-    }
-}
-
 extension View {
     /// Puts the Uni canvas behind a screen, lists and forms included. On
     /// iOS 18 it also replaces the navigation container's own background so

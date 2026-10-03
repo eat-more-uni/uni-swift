@@ -87,8 +87,8 @@ Sentence case everywhere. Headings use `section`; nothing else is bold.
 ## Surfaces and glass
 
 - Page content sits on `canvas` with no glass.
-- Floating chrome uses glass: the docks (`uniDockGlass`, frosted at 73%) and
-  the round buttons over a recipe photo (`uniFloatingGlass`).
+- Floating chrome is frosted: the docks (`uniDockGlass`, frosted at 73%) and
+  the rounded squares over a photo (`uniGlass`, with a float shadow).
 - Colors inside glass are resolved from the color scheme directly, because a
   dynamic color inside glass keeps its old value until the view redraws.
 
@@ -134,7 +134,7 @@ sets a button style.
 | Kind of control | Feedback | Components |
 |---|---|---|
 | Glassless controls: icons, text, pills, chips | Grow to 108% | `UniIconButton`, `UniTextButton`, `UniWideButton`, `UniTagChip`, `UniSegmentedPicker` |
-| Cards, tiles and glass buttons | Shrink to 98% | `UniTileButton`, `UniTileLink`, `UniGlassButton`, `UniGlassMenu` |
+| Cards, tiles and floating buttons | Shrink to 98% | `UniTileButton`, `UniTileLink`, `UniFloatingButton` |
 
 ### Haptics
 
@@ -160,8 +160,13 @@ All live in `Uni/Uni/Features/Shared/` and appear in the component catalog
 - **`UniIconMenu`** is an icon that opens a menu, drawn like `UniIconButton`.
 - **`UniBackButton`** and **`UniCloseButton`** are the back chevron and the
   close cross, both `navigation` size.
-- **`UniGlassButton`** is a round glass button for chrome over photos, and
-  **`UniGlassMenu`** is the same button opening a menu.
+- **`UniFloatingButton`** is a frosted rounded square for chrome over a
+  photo: a recipe's back, save and options, a draft's trash. It takes an SF
+  Symbol or any glyph, like **`UniOptionsGlyph`**, two lines with the lower
+  one shorter, which stands for a screen's options. It sits
+  `UniFloatingButtonMetrics.inset` into the photo's corner with a corner
+  radius that runs concentric with it: radius 8 inset 8 in a recipe cover
+  rounded to 16, inset 4 in a card rounded to 12.
 - **`UniTagChip`** is a capsule filter tag, filled when selected.
 - **`UniSegmentedPicker`** switches between a few pages of one thing, like a
   recipe's ingredients and instructions: segments in a capsule track, the
@@ -191,9 +196,11 @@ from the top, sizes itself to its content up to half the screen, scrolls past
 that without a scroll bar, and closes with a grab bar swipe or a tap outside.
 Content that fits doesn't scroll. There's no close button.
 
-- **Bottom** panels hold actions on what's selected: remove from folder, add
-  to a folder, move to a folder.
-- **Top** panels hold heavier confirmations, like deleting a folder.
+- **Bottom** panels hold actions on what's selected, and a recipe's details
+  and folders. Picking folders for a recipe is a gallery of folder tiles
+  that file and unfile it on each tap.
+- **Top** panels hold heavier choices: a recipe's options, and
+  confirmations like deleting a folder or a recipe.
 - `.uniPanel(isPresented:edge:title:)` holds any content, like the folder
   picker; `.uniPanel(item:title:)` is the bottom version driven by a value.
 - `.uniConfirm(isPresented:edge:title:message:choice:)` is a confirmation: a

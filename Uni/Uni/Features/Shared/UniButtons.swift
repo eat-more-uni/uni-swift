@@ -427,69 +427,74 @@ struct UniTileLink<Destination: View, Label: View>: View {
     }
 }
 
-/// A round glass button for chrome that floats over a photo.
-struct UniGlassButton: View {
+enum UniFloatingButtonMetrics {
+    static let size: CGFloat = 40
+    /// Inset from a photo's corner. With `cornerRadius`, concentric with a
+    /// photo rounded to `UniRadius.lg`: 8 + 8 = 16.
+    static let inset = UniSpace.s2
+    static let cornerRadius = UniRadius.sm
+}
+
+/// A frosted rounded square for chrome that floats over a photo, like a
+/// recipe's back, save and options buttons.
+struct UniFloatingButton<Glyph: View>: View {
     @Environment(\.isEnabled) private var isEnabled
     @State private var taps = 0
 
     private let title: String
-    private let systemImage: String
     private let action: () -> Void
+    private let glyph: Glyph
 
-    init(_ title: String, systemImage: String, action: @escaping () -> Void) {
+    init(_ title: String, action: @escaping () -> Void, @ViewBuilder glyph: () -> Glyph) {
         self.title = title
-        self.systemImage = systemImage
         self.action = action
+        self.glyph = glyph()
     }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: UniFloatingButtonMetrics.cornerRadius)
         Button {
             taps += 1
             action()
         } label: {
-            UniGlassGlyph(systemImage: systemImage)
+            glyph
+                .foregroundStyle(UniColor.action)
+                .frame(width: UniFloatingButtonMetrics.size, height: UniFloatingButtonMetrics.size)
+                .contentShape(shape)
                 .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(UniShrinkStyle())
-        .uniFloatingGlass(in: Circle())
+        .uniGlass(in: shape)
+        .uniShadow(.floatSmall)
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .accessibilityLabel(title)
     }
 }
 
-/// A round glass button that opens a menu.
-struct UniGlassMenu<Content: View>: View {
-    private let title: String
-    private let systemImage: String
-    private let content: Content
-
-    init(_ title: String, systemImage: String, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.systemImage = systemImage
-        self.content = content()
-    }
-
-    var body: some View {
-        Menu {
-            content
-        } label: {
-            UniGlassGlyph(systemImage: systemImage)
-        }
-        .buttonStyle(UniShrinkStyle())
-        .uniFloatingGlass(in: Circle())
-        .accessibilityLabel(title)
+extension UniFloatingButton where Glyph == UniFloatingSymbol {
+    init(_ title: String, systemImage: String, action: @escaping () -> Void) {
+        self.init(title, action: action) { UniFloatingSymbol(systemImage: systemImage) }
     }
 }
 
-private struct UniGlassGlyph: View {
+struct UniFloatingSymbol: View {
     let systemImage: String
 
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(UniColor.action)
-            .frame(width: 44, height: 44)
-            .contentShape(Circle())
+    }
+}
+
+/// Two lines, the lower one shorter: a screen's options.
+struct UniOptionsGlyph: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Capsule().frame(width: 18, height: 2.25)
+            Capsule().frame(width: 11, height: 2.25)
+        }
+        .frame(width: 18, alignment: .leading)
+        .accessibilityHidden(true)
     }
 }
 
@@ -502,7 +507,7 @@ private struct UniGrowStyle: ButtonStyle {
     }
 }
 
-/// Cards, tiles and glass buttons shrink when pressed.
+/// Cards, tiles and floating buttons shrink when pressed.
 private struct UniShrinkStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
