@@ -35,11 +35,25 @@ final class RecipeEditorViewModel {
     struct EditableInstruction: Identifiable {
         /// The stored ID, or a new one made once when the cook adds the row.
         let id: UUID
-        /// Editing the text drops any annotation whose surface it changed.
+        /// Setting the text moves or removes annotations by the editing
+        /// rules, finding the edit by comparing old and new text. Editors that
+        /// know the exact edit call `replaceText(in:with:)` instead.
         var text = "" {
-            didSet { annotations.removeAll { !$0.fits(text) } }
+            didSet {
+                guard !isSettingText, let edit = AnnotationRanges.edit(from: oldValue, to: text) else { return }
+                annotations = AnnotationRanges.adjust(annotations, replacing: edit.range, withLength: edit.length)
+                    .filter { $0.fits(text) }
+            }
         }
         var annotations: [InstructionAnnotation] = []
+        private var isSettingText = false
+
+        /// Sets text whose annotations the caller has already adjusted.
+        mutating func setTextKeepingAnnotations(_ newText: String) {
+            isSettingText = true
+            text = newText
+            isSettingText = false
+        }
 
         init() {
             id = UUID()

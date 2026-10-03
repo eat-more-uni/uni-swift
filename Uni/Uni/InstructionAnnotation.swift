@@ -31,6 +31,18 @@ nonisolated enum InstructionAnnotation: Identifiable, Codable, Hashable {
         }
     }
 
+    /// The same annotation over the same text, `delta` code units along.
+    func moved(by delta: Int) -> InstructionAnnotation {
+        switch self {
+        case var .ingredient(annotation):
+            annotation.startUTF16 += delta
+            return .ingredient(annotation)
+        case var .timer(annotation):
+            annotation.startUTF16 += delta
+            return .timer(annotation)
+        }
+    }
+
     func overlaps(_ other: InstructionAnnotation) -> Bool {
         NSIntersectionRange(range, other.range).length > 0
     }
