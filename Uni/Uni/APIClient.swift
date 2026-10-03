@@ -309,15 +309,18 @@ nonisolated struct InstructionWrite: Encodable {
     /// The instruction's lasting ID, kept the way an ingredient's is.
     let id: UUID
     let text: String
+    let annotations: [InstructionAnnotation]
 
-    init(id: UUID, text: String) {
+    init(id: UUID, text: String, annotations: [InstructionAnnotation] = []) {
         self.id = id
         self.text = text
+        self.annotations = annotations
     }
 
     init(_ instruction: Instruction) {
         id = instruction.id
         text = instruction.text
+        annotations = instruction.annotations
     }
 }
 

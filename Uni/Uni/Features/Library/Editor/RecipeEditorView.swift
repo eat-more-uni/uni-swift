@@ -35,7 +35,11 @@ final class RecipeEditorViewModel {
     struct EditableInstruction: Identifiable {
         /// The stored ID, or a new one made once when the cook adds the row.
         let id: UUID
-        var text = ""
+        /// Editing the text drops any annotation whose surface it changed.
+        var text = "" {
+            didSet { annotations.removeAll { !$0.fits(text) } }
+        }
+        var annotations: [InstructionAnnotation] = []
 
         init() {
             id = UUID()
@@ -44,11 +48,13 @@ final class RecipeEditorViewModel {
         init(_ instruction: Instruction) {
             id = instruction.id
             text = instruction.text
+            annotations = instruction.annotations
         }
 
         init(_ instruction: InstructionWrite) {
             id = instruction.id
             text = instruction.text
+            annotations = instruction.annotations
         }
     }
 
@@ -112,6 +118,19 @@ final class RecipeEditorViewModel {
             || ingredients.map(\.id) != loadedSnapshot.ingredientIDs
             || instructions.map(\.text) != loadedSnapshot.instructions
             || instructions.map(\.id) != loadedSnapshot.instructionIDs
+            || instructions.map(\.annotations) != loadedSnapshot.annotations
+    }
+
+    /// Removes ingredients and the annotations that link them; the
+    /// instruction text stays.
+    func removeIngredients(atOffsets offsets: IndexSet) {
+        let removed = Set(offsets.map { ingredients[$0].id })
+        ingredients.remove(atOffsets: offsets)
+        for index in instructions.indices {
+            instructions[index].annotations.removeAll {
+                if case let .ingredient(link) = $0 { removed.contains(link.ingredientID) } else { false }
+            }
+        }
     }
 
     /// A recipe that was never saved counts as changed once it holds
@@ -264,7 +283,9 @@ final class RecipeEditorViewModel {
                     unit: $0.unit.nilIfBlank
                 )
             },
-            instructions: instructions.map { InstructionWrite(id: $0.id, text: $0.text) }
+            instructions: instructions.map {
+                InstructionWrite(id: $0.id, text: $0.text, annotations: $0.annotations)
+            }
         )
     }
 }
@@ -512,7 +533,7 @@ struct RecipeEditorView: View {
             ForEach($editor.ingredients) { $ingredient in
                 IngredientEditorRow(ingredient: $ingredient)
             }
-            .onDelete { editor.ingredients.remove(atOffsets: $0) }
+            .onDelete { editor.removeIngredients(atOffsets: $0) }
             .onMove { editor.ingredients.move(fromOffsets: $0, toOffset: $1) }
 
             Button("Add ingredient", systemImage: "plus") {
@@ -596,6 +617,7 @@ struct RecipeSnapshot: Equatable {
     let ingredientIDs: [UUID]
     let instructions: [String]
     let instructionIDs: [UUID]
+    let annotations: [[InstructionAnnotation]]
 
     init(_ recipe: Recipe) {
         title = recipe.title
@@ -610,6 +632,7 @@ struct RecipeSnapshot: Equatable {
         ingredientIDs = recipe.ingredients.map(\.id)
         instructions = recipe.instructions.map(\.text)
         instructionIDs = recipe.instructions.map(\.id)
+        annotations = recipe.instructions.map(\.annotations)
     }
 }
 

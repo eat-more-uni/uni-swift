@@ -1,0 +1,124 @@
+import Foundation
+
+/// Structure on a span of instruction text: a link to one of the recipe's
+/// ingredients, or a timer. The text itself stays plain; see
+/// docs/adr/0001-structured-instruction-annotations.md.
+///
+/// Spans count UTF-16 code units from zero, end exclusive, the way `NSRange`
+/// does. `surfaceText` repeats the span's text so a stale range shows up.
+nonisolated enum InstructionAnnotation: Identifiable, Codable, Hashable {
+    case ingredient(IngredientAnnotation)
+    case timer(TimerAnnotation)
+
+    var id: UUID {
+        switch self {
+        case let .ingredient(annotation): annotation.id
+        case let .timer(annotation): annotation.id
+        }
+    }
+
+    var range: NSRange {
+        switch self {
+        case let .ingredient(annotation): NSRange(location: annotation.startUTF16, length: annotation.lengthUTF16)
+        case let .timer(annotation): NSRange(location: annotation.startUTF16, length: annotation.lengthUTF16)
+        }
+    }
+
+    var surfaceText: String {
+        switch self {
+        case let .ingredient(annotation): annotation.surfaceText
+        case let .timer(annotation): annotation.surfaceText
+        }
+    }
+
+    /// Whether `text` still holds this annotation's surface at its range.
+    func fits(_ text: String) -> Bool {
+        let text = text as NSString
+        guard NSMaxRange(range) <= text.length else { return false }
+        return text.substring(with: range) == surfaceText
+    }
+
+    private enum Kind: String, Codable {
+        case ingredient
+        case timer
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+    }
+
+    init(from decoder: Decoder) throws {
+        switch try decoder.container(keyedBy: CodingKeys.self).decode(Kind.self, forKey: .kind) {
+        case .ingredient: self = .ingredient(try IngredientAnnotation(from: decoder))
+        case .timer: self = .timer(try TimerAnnotation(from: decoder))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case let .ingredient(annotation):
+            try container.encode(Kind.ingredient, forKey: .kind)
+            try annotation.encode(to: encoder)
+        case let .timer(annotation):
+            try container.encode(Kind.timer, forKey: .kind)
+            try annotation.encode(to: encoder)
+        }
+    }
+}
+
+nonisolated enum AnnotationOrigin: String, Codable, Hashable {
+    /// The cook marked it.
+    case manual
+    /// Auto annotate found it.
+    case automatic
+}
+
+nonisolated struct IngredientAnnotation: Codable, Hashable {
+    let id: UUID
+    var origin: AnnotationOrigin
+    var startUTF16: Int
+    var lengthUTF16: Int
+    var surfaceText: String
+    var ingredientID: UUID
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case origin
+        case startUTF16 = "start_utf16"
+        case lengthUTF16 = "length_utf16"
+        case surfaceText = "surface_text"
+        case ingredientID = "ingredient_id"
+    }
+}
+
+/// A fixed duration has equal minimum and maximum.
+nonisolated struct TimerAnnotation: Codable, Hashable {
+    let id: UUID
+    var origin: AnnotationOrigin
+    var startUTF16: Int
+    var lengthUTF16: Int
+    var surfaceText: String
+    var minimumSeconds: Int
+    var maximumSeconds: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case origin
+        case startUTF16 = "start_utf16"
+        case lengthUTF16 = "length_utf16"
+        case surfaceText = "surface_text"
+        case minimumSeconds = "minimum_seconds"
+        case maximumSeconds = "maximum_seconds"
+    }
+}
+
+/// Decodes one annotation, or nothing when it's malformed, so one bad row
+/// leaves its instruction as plain text instead of failing the recipe.
+nonisolated struct LossyAnnotation: Decodable {
+    let annotation: InstructionAnnotation?
+
+    init(from decoder: Decoder) throws {
+        annotation = try? InstructionAnnotation(from: decoder)
+    }
+}

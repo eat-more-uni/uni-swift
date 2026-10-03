@@ -143,7 +143,7 @@ final class RecipeStore {
             .from("recipes")
             .select(
                 "*, ingredients:recipe_ingredients(*), "
-                    + "instructions:recipe_instructions(*), "
+                    + "instructions:recipe_instructions(*, annotations:instruction_annotations(*)), "
                     + "recipe_folders(folder_id)"
             )
             .eq("id", value: id.uuidString)
