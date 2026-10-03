@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The two pages of a recipe's method card.
+/// The two pages of a recipe's method.
 enum RecipeMethodPage: Int, CaseIterable, Identifiable {
     case ingredients
     case instructions
@@ -24,9 +24,10 @@ enum RecipeMethodPage: Int, CaseIterable, Identifiable {
     }
 }
 
-/// Ingredients and instructions on one card, a page at a time. Ingredients
-/// come first; the toggle or a sideways swipe turns to the other page.
-struct RecipeMethodCard: View {
+/// Ingredients and instructions, a page at a time, straight on the page:
+/// each ingredient and step is its own tile. Ingredients come first; the
+/// toggle or a sideways swipe turns to the other page.
+struct RecipeMethodSection: View {
     let recipe: Recipe
     /// False shows a skeleton of each page until the recipe loads.
     let isLoaded: Bool
@@ -47,9 +48,6 @@ struct RecipeMethodCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
         }
-        .padding(UniSpace.s4)
-        .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.lg))
-        .uniShadow(.card)
         .contentShape(Rectangle())
         .simultaneousGesture(swipe)
     }
@@ -99,12 +97,9 @@ struct RecipeMethodCard: View {
     }
 
     private var ingredientSkeleton: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ForEach([96, 40, 128, 64, 24] as [CGFloat], id: \.self) { inset in
-                HStack(spacing: UniSpace.s3) {
-                    SkeletonBar(height: 16).frame(width: 56)
-                    SkeletonBar(height: 16).padding(.trailing, inset)
-                }
+        VStack(spacing: UniSpace.s2) {
+            ForEach(0..<5, id: \.self) { _ in
+                SkeletonBar(height: 46)
             }
         }
         .modifier(SkeletonPulse())
@@ -128,13 +123,8 @@ struct RecipeIngredientList: View {
         if ingredients.isEmpty {
             emptyPage("No ingredients yet.")
         } else {
-            VStack(spacing: 0) {
-                ForEach(Array(ingredients.enumerated()), id: \.offset) { index, ingredient in
-                    if index > 0 {
-                        Rectangle()
-                            .fill(UniColor.hairline)
-                            .frame(height: 1)
-                    }
+            VStack(spacing: UniSpace.s2) {
+                ForEach(Array(ingredients.enumerated()), id: \.offset) { _, ingredient in
                     row(ingredient)
                 }
             }
@@ -151,7 +141,9 @@ struct RecipeIngredientList: View {
                 .uniText(UniFont.body)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 11)
+        .padding(.horizontal, UniSpace.s4)
+        .padding(.vertical, UniSpace.s3)
+        .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
         .accessibilityElement(children: .combine)
     }
 
@@ -216,7 +208,7 @@ struct RecipeStep: View {
         }
         .padding(UniSpace.s4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(UniColor.canvas, in: RoundedRectangle(cornerRadius: UniRadius.md))
+        .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
         .accessibilityElement(children: .combine)
     }
 }
@@ -233,8 +225,8 @@ private struct SkeletonBar: View {
     let height: CGFloat
 
     var body: some View {
-        RoundedRectangle(cornerRadius: UniRadius.sm)
-            .fill(UniColor.surfaceWarm2)
+        RoundedRectangle(cornerRadius: UniRadius.md)
+            .fill(UniColor.surfaceWarm)
             .frame(maxWidth: .infinity)
             .frame(height: height)
     }

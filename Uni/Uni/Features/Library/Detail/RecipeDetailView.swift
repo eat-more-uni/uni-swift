@@ -4,8 +4,8 @@ import SwiftUI
 enum RecipeDetailMetrics {
     /// Space between the top safe area and the cover.
     static let heroTopMargin: CGFloat = 10
-    /// A guess at the title, source and folders under the cover.
-    static let estimatedSummaryHeight: CGFloat = 140
+    /// A guess at the title under the cover.
+    static let estimatedSummaryHeight: CGFloat = 72
 
     /// Where the cover's top sits: clear of the status bar, measured from the
     /// device rather than the view so it holds while the recipe zooms.
@@ -29,6 +29,7 @@ struct RecipeDetailView: View {
     @State private var isDeleting = false
     @State private var showsDeleteConfirmation = false
     @State private var showsFolders = false
+    @State private var showsRecipeDetails = false
     @State private var errorTitle = "Recipe Error"
     @State private var errorMessage: String?
 
@@ -51,7 +52,8 @@ struct RecipeDetailView: View {
                     store: store,
                     showsDetails: showsDetails,
                     methodPage: $methodPage,
-                    reportsLayout: true
+                    reportsLayout: true,
+                    showDetails: { showsRecipeDetails = true }
                 )
             }
 
@@ -94,6 +96,12 @@ struct RecipeDetailView: View {
         // A recipe opened from its cover drops the dock as part of the zoom.
         .hidesDock(closeRecipe == nil)
         .uniCanvasBackground()
+        .uniPanel(isPresented: $showsRecipeDetails, title: "Details") { _ in
+            RecipeDetailsPanel(
+                recipe: recipe,
+                folders: store.folders.filter { recipe.folderIDs.contains($0.id) }
+            )
+        }
         .sheet(isPresented: $showsFolders) {
             FolderAssignmentView(
                 store: store,

@@ -519,8 +519,7 @@ struct CoverZoomPageCopy: View {
             recipe: recipe,
             store: store,
             showsDetails: showsDetails,
-            methodPage: .constant(methodPage),
-            scrollsFolders: false
+            methodPage: .constant(methodPage)
         )
         // Lays out at its natural height, as the scroll view lets the page,
         // and is clipped rather than squeezed to the screen.

@@ -16,19 +16,18 @@ struct RecipeDetailContent: View {
     /// False shows a skeleton in place of the ingredients and instructions.
     let showsDetails: Bool
     @Binding var methodPage: RecipeMethodPage
-    /// The page reports where its cover and summary sit; the copy doesn't.
+    /// The page reports where its cover and title sit; the copy doesn't.
     var reportsLayout = false
-    /// The copy lays the folder chips out still, since they sit in a scroll
-    /// view too.
-    var scrollsFolders = true
+    /// Opens the details panel from the caret beside the title.
+    var showDetails: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             hero
 
             VStack(alignment: .leading, spacing: UniSpace.s6) {
-                summary
-                RecipeMethodCard(recipe: recipe, isLoaded: showsDetails, page: $methodPage)
+                titleRow
+                RecipeMethodSection(recipe: recipe, isLoaded: showsDetails, page: $methodPage)
                 if showsDetails {
                     notes
                 }
@@ -64,11 +63,14 @@ struct RecipeDetailContent: View {
         .padding(.bottom, UniSpace.s3)
     }
 
-    /// What the gallery already knows, so it shows while the rest loads.
-    private var summary: some View {
-        VStack(alignment: .leading, spacing: UniSpace.s6) {
-            header
-            folderChips
+    /// The title, first thing under the cover, with the caret that opens
+    /// the rest of what the gallery knows: source, folders, dates.
+    private var titleRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: UniSpace.s2) {
+            Text(recipe.displayTitle)
+                .uniText(UniFont.section)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            UniIconButton("Recipe details", systemImage: "chevron.down", size: .navigation, action: showDetails)
         }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).maxY } action: { bottom in
             report { $0.cardBottom = bottom + UniSpace.s4 }
@@ -80,91 +82,21 @@ struct RecipeDetailContent: View {
         coverZoom?.updateDetailLayout(for: recipe.id, update)
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(recipe.status == .draft ? "Draft" : "Published")
-                .font(UniFont.tag.font)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(statusColor.opacity(0.15), in: Capsule())
-                .foregroundStyle(statusColor)
-
-            Text(recipe.displayTitle)
-                .uniText(UniFont.section)
-
-            if let sourceURL = recipe.sourceURL.flatMap(URL.init(string:)) {
-                Link(destination: sourceURL) {
-                    Label(sourceLabel(for: sourceURL), systemImage: "arrow.up.right.square")
-                        .font(UniFont.label.font)
-                        .foregroundStyle(UniColor.active)
-                }
-            }
-        }
-    }
-
-    private var folderChips: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Folders")
-                .uniText(UniFont.title2)
-            if selectedFolders.isEmpty {
-                folderChip("Unfiled")
-            } else if scrollsFolders {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    chipRow
-                }
-            } else {
-                chipRow
-                    .fixedSize()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .clipped()
-            }
-        }
-    }
-
-    private var chipRow: some View {
-        HStack(spacing: 8) {
-            ForEach(selectedFolders) { folder in
-                folderChip(folder.name)
-            }
-        }
-    }
-
     @ViewBuilder
     private var notes: some View {
         if let notes = recipe.notes?.trimmingCharacters(in: .whitespacesAndNewlines),
            !notes.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: UniSpace.s3) {
                 Text("Notes")
                     .uniText(UniFont.title2)
                 Text(notes)
                     .uniText(UniFont.body)
+                    .lineSpacing(4)
+                    .padding(UniSpace.s4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
             }
+            .padding(.top, UniSpace.s2)
         }
     }
-
-    private var statusColor: Color {
-        recipe.status == .draft ? .orange : .green
-    }
-
-    private var selectedFolders: [Folder] {
-        store.folders.filter { recipe.folderIDs.contains($0.id) }
-    }
-
-    private func folderChip(_ name: String) -> some View {
-        Label(name, systemImage: "folder")
-            .uniText(UniFont.label)
-            .padding(.horizontal, UniSpace.s3)
-            .padding(.vertical, 6)
-            .background(UniColor.surfaceWarm2, in: Capsule())
-    }
-
-    private func sourceLabel(for url: URL) -> String {
-        recipe.sourceName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-            ?? url.host()
-            ?? "View source"
-    }
-}
-
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

@@ -242,11 +242,14 @@ these.
   recipes be dragged onto folders.
 - Cards take an `accessory` for anything layered on the cover, such as the
   selection check or the Drafts trash button. There are no card variants.
-- **`RecipeMethodCard`** is a recipe's ingredients and instructions on one
-  card, switched with a `UniSegmentedPicker` or a sideways swipe. Ingredients
-  put the amount in a column of its own; each instruction is a step tile with
-  a numbered badge and a "Step 2 of 7" overline. Until the recipe loads, each
-  page shows a skeleton of its own shape.
+- **`RecipeMethodSection`** is a recipe's ingredients and instructions,
+  switched with a `UniSegmentedPicker` or a sideways swipe, straight on the
+  page with no card around them. Each ingredient is a warm tile with its
+  amount in a column of its own; each instruction is a step tile with a
+  numbered badge, a "Step 2 of 7" overline, and its annotations as chips.
+  Until the recipe loads, each page shows a skeleton of its own shape.
+- A recipe page opens on its cover and title. The caret beside the title
+  opens a bottom panel with the source, folders, status and dates.
 - The cook picks gallery or list once, in Profile (`RecipeViewMode`).
 
 ### Chip text
