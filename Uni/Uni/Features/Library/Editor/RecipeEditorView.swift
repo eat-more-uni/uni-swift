@@ -70,6 +70,9 @@ final class RecipeEditorViewModel {
     private(set) var hasConflict = false
     private(set) var isLoading = false
     private(set) var isSaving = false
+    private(set) var isAnnotating = false
+    /// What the last Auto annotate run did, for the instructions footer.
+    private(set) var autoAnnotateSummary: String?
     private(set) var errorMessage: String?
     /// A new cover, uploaded when the recipe saves.
     private(set) var pendingCoverData: Data?
@@ -119,6 +122,82 @@ final class RecipeEditorViewModel {
             || instructions.map(\.text) != loadedSnapshot.instructions
             || instructions.map(\.id) != loadedSnapshot.instructionIDs
             || instructions.map(\.annotations) != loadedSnapshot.annotations
+    }
+
+    func autoAnnotate(using store: RecipeStore, undoManager: UndoManager?) async {
+        isAnnotating = true
+        errorMessage = nil
+        defer { isAnnotating = false }
+
+        do {
+            let found = try await store.findAnnotations(in: writeValues(status: .draft))
+            applyFoundAnnotations(found, undoManager: undoManager)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Adds Auto annotate's matches as one undoable change and returns how
+    /// many it added. A match is skipped if its text changed while the
+    /// request was out, its ingredient is gone, or it overlaps an
+    /// annotation the step already has.
+    @discardableResult
+    func applyFoundAnnotations(_ found: [FoundAnnotation], undoManager: UndoManager?) -> Int {
+        let added = addAnnotations(found.compactMap { match in
+            match.annotation(id: UUID()).map { (match.instructionID, $0) }
+        })
+        if !added.isEmpty {
+            registerUndo(removing: added, undoManager: undoManager)
+        }
+        autoAnnotateSummary = switch added.count {
+        case 0: "No new matches."
+        case 1: "Annotated 1 match."
+        default: "Annotated \(added.count) matches."
+        }
+        return added.count
+    }
+
+    private func addAnnotations(_ candidates: [(instructionID: UUID, annotation: InstructionAnnotation)])
+        -> [(instructionID: UUID, annotation: InstructionAnnotation)]
+    {
+        let ingredientIDs = Set(ingredients.map(\.id))
+        var added: [(instructionID: UUID, annotation: InstructionAnnotation)] = []
+        for (instructionID, annotation) in candidates {
+            guard let index = instructions.firstIndex(where: { $0.id == instructionID }),
+                  annotation.fits(instructions[index].text),
+                  !instructions[index].annotations.contains(where: { $0.overlaps(annotation) })
+            else { continue }
+            if case let .ingredient(link) = annotation, !ingredientIDs.contains(link.ingredientID) { continue }
+            instructions[index].annotations.append(annotation)
+            instructions[index].annotations.sort { $0.range.location < $1.range.location }
+            added.append((instructionID, annotation))
+        }
+        return added
+    }
+
+    /// Undo removes exactly the run's annotations, so later edits stay; redo
+    /// adds back those that still fit.
+    private func registerUndo(
+        removing run: [(instructionID: UUID, annotation: InstructionAnnotation)],
+        undoManager: UndoManager?
+    ) {
+        undoManager?.registerUndo(withTarget: self) { editor in
+            MainActor.assumeIsolated {
+                let ids = Set(run.map(\.annotation.id))
+                for index in editor.instructions.indices {
+                    editor.instructions[index].annotations.removeAll { ids.contains($0.id) }
+                }
+                editor.autoAnnotateSummary = nil
+                undoManager?.registerUndo(withTarget: editor) { editor in
+                    MainActor.assumeIsolated {
+                        let restored = editor.addAnnotations(run)
+                        editor.registerUndo(removing: restored, undoManager: undoManager)
+                    }
+                }
+                undoManager?.setActionName("Auto Annotate")
+            }
+        }
+        undoManager?.setActionName("Auto Annotate")
     }
 
     /// Removes ingredients and the annotations that link them; the
@@ -292,6 +371,7 @@ final class RecipeEditorViewModel {
 
 struct RecipeEditorView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.undoManager) private var undoManager
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var editor: RecipeEditorViewModel
     @State private var showsExitConfirmation = false
@@ -553,6 +633,19 @@ struct RecipeEditorView: View {
         }
     }
 
+    @ViewBuilder
+    private var autoAnnotateFeedback: some View {
+        if let summary = editor.autoAnnotateSummary {
+            HStack(spacing: UniSpace.s2) {
+                Text(summary)
+                if undoManager?.undoActionName == "Auto Annotate" {
+                    Button("Undo") { undoManager?.undo() }
+                        .accessibilityIdentifier("recipe-auto-annotate-undo")
+                }
+            }
+        }
+    }
+
     private var instructionsSection: some View {
         Section {
             ForEach($editor.instructions) { $instruction in
@@ -565,15 +658,25 @@ struct RecipeEditorView: View {
                 editor.instructions.append(.init())
             }
             .accessibilityIdentifier("recipe-add-instruction")
+
+            Button("Auto annotate", systemImage: "wand.and.sparkles") {
+                Task { await editor.autoAnnotate(using: store, undoManager: undoManager) }
+            }
+            .disabled(editor.instructions.isEmpty || editor.isAnnotating)
+            .accessibilityHint("Links ingredient names and durations in the steps")
+            .accessibilityIdentifier("recipe-auto-annotate")
         } header: {
             Text("Instructions")
                 .foregroundStyle(
                     editor.missingFields.contains("instructions") ? UniColor.destructive : Color.primary
                 )
         } footer: {
-            if editor.missingFields.contains("instructions") {
-                Text("Add at least one instruction before publishing.")
-                    .foregroundStyle(UniColor.destructive)
+            VStack(alignment: .leading, spacing: UniSpace.s1) {
+                if editor.missingFields.contains("instructions") {
+                    Text("Add at least one instruction before publishing.")
+                        .foregroundStyle(UniColor.destructive)
+                }
+                autoAnnotateFeedback
             }
         }
     }
@@ -704,9 +807,28 @@ private struct InstructionEditorRow: View {
     }
 
     private var instructionField: some View {
-        TextField("Instruction", text: $instruction.text, axis: .vertical)
-            .lineLimit(2...5)
-            .accessibilityIdentifier("recipe-instruction-\(instruction.id)")
+        VStack(alignment: .leading, spacing: UniSpace.s1) {
+            TextField("Instruction", text: $instruction.text, axis: .vertical)
+                .lineLimit(2...5)
+                .accessibilityIdentifier("recipe-instruction-\(instruction.id)")
+            if !instruction.annotations.isEmpty {
+                Text(annotationSummary)
+                    .uniText(UniFont.meta)
+                    .foregroundStyle(UniColor.gray)
+                    .accessibilityIdentifier("recipe-instruction-annotations-\(instruction.id)")
+            }
+        }
+    }
+
+    /// What the step links, until the annotated editor shows it in place.
+    private var annotationSummary: String {
+        instruction.annotations.map { annotation in
+            switch annotation {
+            case .ingredient: "Ingredient: \(annotation.surfaceText)"
+            case .timer: "Timer: \(annotation.surfaceText)"
+            }
+        }
+        .joined(separator: " · ")
     }
 }
 

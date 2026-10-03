@@ -111,6 +111,10 @@ final class RecipeStore {
         return try await (recipes, folders)
     }
 
+    func findAnnotations(in draft: RecipeWrite) async throws -> [FoundAnnotation] {
+        try await apiClient.findAnnotations(in: draft)
+    }
+
     func update(_ recipe: Recipe) async throws {
         let saved = try await apiClient.update(recipe)
         merge(saved)

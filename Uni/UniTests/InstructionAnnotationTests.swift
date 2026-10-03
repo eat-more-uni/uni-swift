@@ -139,3 +139,183 @@ struct EditorAnnotationTests {
         #expect(editor.instructions[0].annotations.map(\.id) == [saltNoteID, restTimerID])
     }
 }
+
+private let mixID = UUID(uuidString: "00000000-0000-0000-0000-0000000000E1")!
+
+private func found(_ json: String) throws -> [FoundAnnotation] {
+    try JSONDecoder().decode(FoundAnnotations.self, from: Data(#"{"annotations":[\#(json)]}"#.utf8)).annotations
+}
+
+private let foundFlour = #"{"instruction_id":"00000000-0000-0000-0000-0000000000E1","kind":"ingredient","start_utf16":4,"length_utf16":5,"surface_text":"flour","ingredient_id":"00000000-0000-0000-0000-0000000000F1"}"#
+private let foundSalt = #"{"instruction_id":"00000000-0000-0000-0000-0000000000E1","kind":"ingredient","start_utf16":14,"length_utf16":4,"surface_text":"salt","ingredient_id":"00000000-0000-0000-0000-0000000000F2"}"#
+private let foundRest = #"{"instruction_id":"00000000-0000-0000-0000-0000000000E1","kind":"timer","start_utf16":25,"length_utf16":13,"surface_text":"10-15 minutes","minimum_seconds":600,"maximum_seconds":900}"#
+
+/// An undo manager that groups only what a test wraps, since tests have no
+/// run loop to close the automatic groups.
+private func undoManager() -> UndoManager {
+    let undo = UndoManager()
+    undo.groupsByEvent = false
+    return undo
+}
+
+@MainActor
+private func autoAnnotate(_ editor: RecipeEditorViewModel, _ annotations: [FoundAnnotation], undo: UndoManager) -> Int {
+    undo.beginUndoGrouping()
+    defer { undo.endUndoGrouping() }
+    return editor.applyFoundAnnotations(annotations, undoManager: undo)
+}
+
+struct FoundAnnotationTests {
+    @Test func decodes_an_ingredient_match_as_automatic() throws {
+        let match = try #require(try found(foundFlour).first)
+        let id = UUID()
+
+        #expect(match.instructionID == mixID)
+        #expect(match.annotation(id: id) == .ingredient(IngredientAnnotation(
+            id: id, origin: .automatic, startUTF16: 4, lengthUTF16: 5, surfaceText: "flour", ingredientID: flourID
+        )))
+    }
+
+    @Test func decodes_a_timer_range_as_automatic() throws {
+        let match = try #require(try found(foundRest).first)
+        let id = UUID()
+
+        #expect(match.annotation(id: id) == .timer(TimerAnnotation(
+            id: id, origin: .automatic, startUTF16: 25, lengthUTF16: 13, surfaceText: "10-15 minutes",
+            minimumSeconds: 600, maximumSeconds: 900
+        )))
+    }
+
+    @Test func ingredient_match_without_an_ingredient_is_unusable() throws {
+        let match = try #require(try found(#"{"instruction_id":"00000000-0000-0000-0000-0000000000E1","kind":"ingredient","start_utf16":4,"length_utf16":5,"surface_text":"flour"}"#).first)
+
+        #expect(match.annotation(id: UUID()) == nil)
+    }
+}
+
+@MainActor
+struct AutoAnnotateTests {
+    @Test func applies_every_match() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([]))
+
+        let added = autoAnnotate(editor, try found([foundRest, foundFlour, foundSalt].joined(separator: ",")), undo: undoManager())
+
+        #expect(added == 3)
+        #expect(editor.instructions[0].annotations.map(\.surfaceText) == ["flour", "salt", "10-15 minutes"])
+    }
+
+    @Test func running_again_adds_nothing() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([]))
+        let undo = undoManager()
+        let matches = try found([foundFlour, foundRest].joined(separator: ","))
+        _ = autoAnnotate(editor, matches, undo: undo)
+        let first = editor.instructions[0].annotations
+
+        let added = autoAnnotate(editor, matches, undo: undo)
+
+        #expect(added == 0)
+        #expect(editor.instructions[0].annotations == first)
+    }
+
+    @Test func manual_annotation_wins_over_an_overlapping_match() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([flourNote]))
+
+        let added = autoAnnotate(editor, try found(foundFlour), undo: undoManager())
+
+        #expect(added == 0)
+        #expect(editor.instructions[0].annotations.map(\.id) == [flourNoteID])
+    }
+
+    @Test func one_undo_removes_the_whole_run() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([saltNote]))
+        let undo = undoManager()
+        _ = autoAnnotate(editor, try found([foundFlour, foundRest].joined(separator: ",")), undo: undo)
+
+        undo.undo()
+
+        #expect(editor.instructions[0].annotations.map(\.id) == [saltNoteID])
+    }
+
+    @Test func redo_brings_the_run_back() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([]))
+        let undo = undoManager()
+        _ = autoAnnotate(editor, try found([foundFlour, foundRest].joined(separator: ",")), undo: undo)
+        let applied = editor.instructions[0].annotations
+
+        undo.undo()
+        undo.redo()
+
+        #expect(editor.instructions[0].annotations == applied)
+    }
+
+    @Test func undo_names_the_action() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([]))
+        let undo = undoManager()
+
+        _ = autoAnnotate(editor, try found(foundFlour), undo: undo)
+
+        #expect(undo.undoActionName == "Auto Annotate")
+    }
+
+    @Test func run_with_no_matches_leaves_nothing_to_undo() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([]))
+        let undo = undoManager()
+
+        _ = autoAnnotate(editor, [], undo: undo)
+
+        #expect(undo.undoActionName.isEmpty)
+    }
+
+    @Test func skips_a_match_whose_text_changed_meanwhile() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([]))
+        editor.instructions[0].text = "Mix flowr and salt, rest 10-15 minutes."
+
+        let added = autoAnnotate(editor, try found([foundFlour, foundSalt].joined(separator: ",")), undo: undoManager())
+
+        #expect(added == 1)
+        #expect(editor.instructions[0].annotations.map(\.surfaceText) == ["salt"])
+    }
+
+    @Test func skips_a_link_to_an_ingredient_deleted_meanwhile() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([]))
+        editor.removeIngredients(atOffsets: [0])
+
+        let added = autoAnnotate(editor, try found(foundFlour), undo: undoManager())
+
+        #expect(added == 0)
+    }
+
+    @Test func summary_counts_the_matches_added() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([]))
+
+        _ = autoAnnotate(editor, try found([foundFlour, foundRest].joined(separator: ",")), undo: undoManager())
+
+        #expect(editor.autoAnnotateSummary == "Annotated 2 matches.")
+    }
+
+    @Test func summary_says_when_nothing_was_new() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([flourNote]))
+
+        _ = autoAnnotate(editor, try found(foundFlour), undo: undoManager())
+
+        #expect(editor.autoAnnotateSummary == "No new matches.")
+    }
+
+    @Test func undo_clears_the_summary() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([]))
+        let undo = undoManager()
+        _ = autoAnnotate(editor, try found(foundFlour), undo: undo)
+
+        undo.undo()
+
+        #expect(editor.autoAnnotateSummary == nil)
+    }
+
+    @Test func auto_annotating_is_unsaved_work() throws {
+        let editor = RecipeEditorViewModel(recipe: try annotatedBread([]))
+
+        _ = autoAnnotate(editor, try found(foundFlour), undo: undoManager())
+
+        #expect(editor.isDirty)
+    }
+}

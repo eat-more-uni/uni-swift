@@ -31,6 +31,10 @@ nonisolated enum InstructionAnnotation: Identifiable, Codable, Hashable {
         }
     }
 
+    func overlaps(_ other: InstructionAnnotation) -> Bool {
+        NSIntersectionRange(range, other.range).length > 0
+    }
+
     /// Whether `text` still holds this annotation's surface at its range.
     func fits(_ text: String) -> Bool {
         let text = text as NSString
@@ -120,5 +124,54 @@ nonisolated struct LossyAnnotation: Decodable {
 
     init(from decoder: Decoder) throws {
         annotation = try? InstructionAnnotation(from: decoder)
+    }
+}
+
+/// Auto annotate's answer: new matches only, without IDs.
+nonisolated struct FoundAnnotations: Decodable {
+    let annotations: [FoundAnnotation]
+}
+
+/// One match Auto annotate found in an instruction.
+nonisolated struct FoundAnnotation: Decodable {
+    let instructionID: UUID
+    let kind: String
+    let startUTF16: Int
+    let lengthUTF16: Int
+    let surfaceText: String
+    let ingredientID: UUID?
+    let minimumSeconds: Int?
+    let maximumSeconds: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case instructionID = "instruction_id"
+        case kind
+        case startUTF16 = "start_utf16"
+        case lengthUTF16 = "length_utf16"
+        case surfaceText = "surface_text"
+        case ingredientID = "ingredient_id"
+        case minimumSeconds = "minimum_seconds"
+        case maximumSeconds = "maximum_seconds"
+    }
+
+    /// The match as an automatic annotation under `id`, or nil when its
+    /// payload doesn't fit its kind.
+    func annotation(id: UUID) -> InstructionAnnotation? {
+        switch kind {
+        case "ingredient":
+            guard let ingredientID else { return nil }
+            return .ingredient(IngredientAnnotation(
+                id: id, origin: .automatic, startUTF16: startUTF16, lengthUTF16: lengthUTF16,
+                surfaceText: surfaceText, ingredientID: ingredientID
+            ))
+        case "timer":
+            guard let minimumSeconds, let maximumSeconds else { return nil }
+            return .timer(TimerAnnotation(
+                id: id, origin: .automatic, startUTF16: startUTF16, lengthUTF16: lengthUTF16,
+                surfaceText: surfaceText, minimumSeconds: minimumSeconds, maximumSeconds: maximumSeconds
+            ))
+        default:
+            return nil
+        }
     }
 }

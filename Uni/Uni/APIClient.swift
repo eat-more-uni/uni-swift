@@ -105,6 +105,17 @@ struct APIClient {
         )
     }
 
+    /// New annotations for a draft's instructions. Sends the draft as a save
+    /// would; nothing is saved.
+    func findAnnotations(in draft: RecipeWrite) async throws -> [FoundAnnotation] {
+        let found: FoundAnnotations = try await send(
+            method: "POST",
+            path: "v1/annotations/parse",
+            body: draft
+        )
+        return found.annotations
+    }
+
     func importRecipe(from url: String) async throws -> ImportedRecipe {
         try await send(
             method: "POST",
