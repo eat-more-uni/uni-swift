@@ -663,7 +663,9 @@ struct RecipeEditorView: View {
     private var instructionsSection: some View {
         Section {
             ForEach($editor.instructions) { $instruction in
-                InstructionEditorRow(instruction: $instruction)
+                InstructionEditorRow(instruction: $instruction, ingredients: editor.ingredients) {
+                    Task { await editor.autoAnnotate(using: store, undoManager: undoManager) }
+                }
             }
             .onDelete { editor.instructions.remove(atOffsets: $0) }
             .onMove { editor.instructions.move(fromOffsets: $0, toOffset: $1) }
@@ -805,6 +807,10 @@ private struct IngredientEditorRow: View {
 private struct InstructionEditorRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding var instruction: RecipeEditorViewModel.EditableInstruction
+    let ingredients: [RecipeEditorViewModel.EditableIngredient]
+    let autoAnnotate: () -> Void
+    /// The selection a timer is being chosen for.
+    @State private var timerSelection: NSRange?
 
     var body: some View {
         Group {
@@ -818,31 +824,38 @@ private struct InstructionEditorRow: View {
             }
         }
         .padding(.vertical, 4)
+        .sheet(isPresented: Binding(get: { timerSelection != nil }, set: { if !$0 { timerSelection = nil } })) {
+            if let selection = timerSelection {
+                TimerDurationPicker(selectedText: selectedText(selection)) { duration in
+                    instruction.addTimer(duration, selection: selection)
+                }
+                .presentationDetents([.medium, .large])
+            }
+        }
     }
 
     private var instructionField: some View {
-        VStack(alignment: .leading, spacing: UniSpace.s1) {
-            TextField("Instruction", text: $instruction.text, axis: .vertical)
-                .lineLimit(2...5)
-                .accessibilityIdentifier("recipe-instruction-\(instruction.id)")
-            if !instruction.annotations.isEmpty {
-                Text(annotationSummary)
-                    .uniText(UniFont.meta)
-                    .foregroundStyle(UniColor.gray)
-                    .accessibilityIdentifier("recipe-instruction-annotations-\(instruction.id)")
+        AnnotatedInstructionEditor(
+            instruction: $instruction,
+            ingredients: ingredients,
+            chooseDuration: { timerSelection = $0 },
+            autoAnnotate: autoAnnotate
+        )
+        .frame(minHeight: 44, alignment: .topLeading)
+        .overlay(alignment: .topLeading) {
+            if instruction.text.isEmpty {
+                Text("Instruction")
+                    .foregroundStyle(.tertiary)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
     }
 
-    /// What the step links, until the annotated editor shows it in place.
-    private var annotationSummary: String {
-        instruction.annotations.map { annotation in
-            switch annotation {
-            case .ingredient: "Ingredient: \(annotation.surfaceText)"
-            case .timer: "Timer: \(annotation.surfaceText)"
-            }
-        }
-        .joined(separator: " · ")
+    private func selectedText(_ selection: NSRange) -> String? {
+        let text = instruction.text as NSString
+        guard selection.length > 0, NSMaxRange(selection) <= text.length else { return nil }
+        return text.substring(with: selection)
     }
 }
 

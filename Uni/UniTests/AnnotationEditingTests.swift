@@ -220,3 +220,18 @@ struct InstructionEditingTests {
         #expect(step.annotations(touching: NSRange(location: 9, length: 0)).count == 1)
     }
 }
+
+struct DurationPartsTests {
+    @Test func splits_seconds_for_the_wheels() {
+        let parts = DurationParts(seconds: 3725)
+
+        #expect((parts.hours, parts.minutes, parts.seconds) == (1, 2, 5))
+        #expect(parts.totalSeconds == 3725)
+    }
+
+    @Test func under_a_minute_is_only_seconds() {
+        let parts = DurationParts(seconds: 59)
+
+        #expect((parts.hours, parts.minutes, parts.seconds) == (0, 0, 59))
+    }
+}
