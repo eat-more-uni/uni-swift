@@ -33,6 +33,8 @@ something to point at; reach for it directly only inside `Shared/`.
 | Destructive | `UniColor.destructive` | `#C8432F` | `#F0705C` | Text and outlines for deleting. Never a filled button |
 | Secondary text | `UniColor.ink3` | `#6B6A63` | `#B3AFA6` | Supporting lines under a title |
 | Meta | `UniColor.gray` | `#888780` | `#918D85` | Source sites, counts, captions |
+| Ingredient link | `UniColor.ingredientLink` | ink1 | ink1 | Step text linked to an ingredient, set semibold with a solid underline |
+| Timer link | `UniColor.timerLink` | `#B4521F` | `#E8A06B` | Step text that starts a timer, with a dotted underline |
 
 Surfaces: `canvas` is the page; `surfaceWarm` and `surfaceWarm2` fill empty
 cover cells and placeholders; `hairline` and `hairlineStrong` draw dividers

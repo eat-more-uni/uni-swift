@@ -81,6 +81,12 @@ enum UniColor {
     static let selected = teal
     /// The selected color used as text or icons.
     static let selectedInk = tealInk
+    /// Step text linked to an ingredient: ink, set semibold and underlined
+    /// so the link doesn't rely on color. Not teal, which means selected.
+    static let ingredientLink = ink1
+    /// Step text that starts a timer, dot-underlined as well. The only
+    /// accent in a step, since terracotta and teal never share a control.
+    static let timerLink = terracottaInk
     /// Deleting. Text and outlines only, never a fill.
     static let destructive = Color(light: Color(hex: 0xC8432F), dark: Color(hex: 0xF0705C))
 }

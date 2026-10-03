@@ -57,6 +57,8 @@ struct ComponentCatalog: View {
                 ("selected", UniColor.selected),
                 ("selectedInk", UniColor.selectedInk),
                 ("destructive", UniColor.destructive),
+                ("ingredientLink", UniColor.ingredientLink),
+                ("timerLink", UniColor.timerLink),
                 ("ink3", UniColor.ink3),
                 ("gray", UniColor.gray),
                 ("surfaceWarm2", UniColor.surfaceWarm2),
