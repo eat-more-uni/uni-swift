@@ -128,9 +128,7 @@ struct LibraryView: View {
             if showsTopBar {
                 topBar.transition(.move(edge: .top).combined(with: .opacity))
             }
-            if !isSearching {
-                tagBar.transition(.move(edge: .top).combined(with: .opacity))
-            }
+            tagBar
         }
         .clipped()
         .background(UniColor.canvas.ignoresSafeArea(edges: .top))
@@ -165,12 +163,12 @@ struct LibraryView: View {
                         ForEach(selectedSearchTags, id: \.self) { tag in
                             searchTag(tag)
                         }
-                        TextField("Search your kitchen", text: $searchText)
-                            .font(UniFont.body.font)
-                            .foregroundStyle(UniColor.ink1)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .focused($searchIsFocused)
+                        BackspaceTextField(
+                            text: $searchText,
+                            focus: $searchIsFocused,
+                            placeholder: "Search your kitchen",
+                            onDeleteBackward: deleteLastSearchTag
+                        )
                             .frame(minWidth: selectedSearchTags.isEmpty ? 150 : 110)
                     }
                 }
@@ -298,7 +296,7 @@ struct LibraryView: View {
     }
 
     private var pinnedHeaderHeight: CGFloat {
-        UniTopBarMetrics.height + (isSearching ? 0 : tagBarHeight)
+        UniTopBarMetrics.height + tagBarHeight
     }
 
     private func beginSearch() {
@@ -336,6 +334,11 @@ struct LibraryView: View {
     private func removeSearchTag(_ tag: String) {
         selectedSearchTags.removeAll { $0.caseInsensitiveCompare(tag) == .orderedSame }
         searchIsFocused = true
+    }
+
+    private func deleteLastSearchTag() {
+        guard searchText.isEmpty, !selectedSearchTags.isEmpty else { return }
+        selectedSearchTags.removeLast()
     }
 
     private func openSearchRecipe(_ recipe: Recipe) {

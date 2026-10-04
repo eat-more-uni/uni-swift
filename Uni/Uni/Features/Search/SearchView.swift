@@ -1,4 +1,73 @@
 import SwiftUI
+import UIKit
+
+struct BackspaceTextField: UIViewRepresentable {
+    @Binding var text: String
+    let focus: FocusState<Bool>.Binding
+    let placeholder: String
+    let onDeleteBackward: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeUIView(context: Context) -> BackspaceAwareTextField {
+        let field = BackspaceAwareTextField()
+        field.delegate = context.coordinator
+        field.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .editingChanged)
+        field.autocapitalizationType = .none
+        field.autocorrectionType = .no
+        field.borderStyle = .none
+        field.font = .preferredFont(forTextStyle: .body)
+        field.textColor = .label
+        field.placeholder = placeholder
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateUIView(_ field: BackspaceAwareTextField, context: Context) {
+        context.coordinator.parent = self
+        field.text = text
+        field.placeholder = placeholder
+        field.onDeleteBackward = onDeleteBackward
+        if focus.wrappedValue, !field.isFirstResponder {
+            field.becomeFirstResponder()
+        } else if !focus.wrappedValue, field.isFirstResponder {
+            field.resignFirstResponder()
+        }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: BackspaceTextField
+
+        init(_ parent: BackspaceTextField) {
+            self.parent = parent
+        }
+
+        @objc func changed(_ field: UITextField) {
+            parent.text = field.text ?? ""
+        }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            parent.focus.wrappedValue = true
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            parent.focus.wrappedValue = false
+        }
+    }
+}
+
+final class BackspaceAwareTextField: UITextField {
+    var onDeleteBackward: (() -> Void)?
+
+    override func deleteBackward() {
+        if text?.isEmpty != false {
+            onDeleteBackward?()
+        }
+        super.deleteBackward()
+    }
+}
 
 nonisolated enum KitchenSearch {
     struct RecipeResult: Identifiable {
