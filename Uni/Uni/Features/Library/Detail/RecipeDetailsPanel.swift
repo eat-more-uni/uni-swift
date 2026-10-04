@@ -56,7 +56,10 @@ struct RecipeDetailsPanel: View {
                             .uniText(UniFont.label)
                             .padding(.horizontal, UniSpace.s3)
                             .frame(height: 28)
-                            .background(UniColor.surfaceWarm2, in: Capsule())
+                            .background {
+                                TagChipFill()
+                                    .fill(UniColor.surfaceWarm2, style: FillStyle(eoFill: true))
+                            }
                         }
                     }
                 }

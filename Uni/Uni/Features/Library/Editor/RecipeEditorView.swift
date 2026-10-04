@@ -1080,7 +1080,10 @@ struct RecipeEditorView: View {
                         .padding(.leading, UniSpace.s3)
                         .padding(.trailing, 6)
                         .frame(height: 34)
-                        .background(UniColor.surfaceWarm2, in: Capsule())
+                        .background {
+                            TagChipFill()
+                                .fill(UniColor.surfaceWarm2, style: FillStyle(eoFill: true))
+                        }
                     }
                 }
             }
@@ -1135,7 +1138,10 @@ struct RecipeEditorView: View {
                         .uniText(UniFont.meta)
                         .padding(.horizontal, UniSpace.s3)
                         .frame(height: 30)
-                        .background(UniColor.surfaceWarm2, in: Capsule())
+                        .background {
+                            TagChipFill()
+                                .fill(UniColor.surfaceWarm2, style: FillStyle(eoFill: true))
+                        }
                         .accessibilityLabel("Add tag \(suggestion)")
                     }
                 }
