@@ -483,6 +483,7 @@ private enum RecipeEditorField: Hashable {
     case title
     case source
     case notes
+    case tag
     case ingredient(UUID, IngredientPart)
     case instruction(UUID)
 }
@@ -1052,7 +1053,7 @@ struct RecipeEditorView: View {
             VStack(alignment: .leading, spacing: UniSpace.s1) {
                 Text("Tags")
                     .uniText(UniFont.title2)
-                Text("Anything you'd search for")
+                Text("Make it easy to find your recipe!")
                     .uniText(UniFont.meta)
                     .foregroundStyle(UniColor.ink3)
             }
@@ -1062,7 +1063,7 @@ struct RecipeEditorView: View {
                     ForEach(editor.tags, id: \.self) { tag in
                         HStack(spacing: UniSpace.s1) {
                             Circle()
-                                .fill(UniColor.hairlineStrong)
+                                .fill(Color.clear)
                                 .frame(width: 5, height: 5)
                             Text(tag)
                                 .uniText(UniFont.label)
@@ -1079,9 +1080,7 @@ struct RecipeEditorView: View {
                         .padding(.leading, UniSpace.s3)
                         .padding(.trailing, 6)
                         .frame(height: 34)
-                        .overlay {
-                            Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
-                        }
+                        .background(UniColor.surfaceWarm2, in: Capsule())
                     }
                 }
             }
@@ -1090,6 +1089,7 @@ struct RecipeEditorView: View {
                 TextField("Add tag", text: $editor.tagInput)
                     .textInputAutocapitalization(.words)
                     .submitLabel(.done)
+                    .focused($focusedField, equals: .tag)
                     .onSubmit { performEdit { editor.addTag() } }
                     .accessibilityIdentifier("recipe-tag-input")
 
@@ -1103,9 +1103,13 @@ struct RecipeEditorView: View {
                 .accessibilityLabel("Add tag")
             }
             .padding(.horizontal, UniSpace.s3)
+            .frame(minHeight: 52)
             .overlay {
                 RoundedRectangle(cornerRadius: UniRadius.md)
-                    .stroke(UniColor.hairlineStrong, lineWidth: 1)
+                    .strokeBorder(
+                        focusedField == .tag ? UniColor.selected : UniColor.hairlineStrong,
+                        lineWidth: focusedField == .tag ? 2 : 1
+                    )
             }
 
             if let message = editor.tagErrorMessage {
@@ -1122,7 +1126,7 @@ struct RecipeEditorView: View {
                         } label: {
                             HStack(spacing: UniSpace.s2) {
                                 Circle()
-                                    .fill(UniColor.hairlineStrong)
+                                    .fill(Color.clear)
                                     .frame(width: 5, height: 5)
                                 Text(suggestion)
                             }
@@ -1131,9 +1135,7 @@ struct RecipeEditorView: View {
                         .uniText(UniFont.meta)
                         .padding(.horizontal, UniSpace.s3)
                         .frame(height: 30)
-                        .overlay {
-                            Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
-                        }
+                        .background(UniColor.surfaceWarm2, in: Capsule())
                         .accessibilityLabel("Add tag \(suggestion)")
                     }
                 }

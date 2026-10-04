@@ -301,32 +301,26 @@ struct UniWideButton: View {
     }
 }
 
-/// An outlined tag filter. Its dot and border share the selection color.
+/// A compact tag filter, filled gray while selected and outlined otherwise.
 struct UniTagChip: View {
     let title: String
     let isSelected: Bool
     let action: () -> Void
 
-    private var outline: Color {
-        isSelected ? UniColor.selected : UniColor.hairlineStrong
-    }
-
     var body: some View {
         Button(action: action) {
-            HStack(spacing: UniSpace.s2) {
-                Circle()
-                    .fill(outline)
-                    .frame(width: 5, height: 5)
-                Text(title)
-                    .font(UniFont.tag.font)
-                    .foregroundStyle(isSelected ? UniColor.ink1 : UniColor.ink2)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, UniSpace.s3)
-            .frame(height: 26)
-            .overlay {
-                Capsule().strokeBorder(outline, lineWidth: isSelected ? 1.5 : 1)
-            }
+            Text(title)
+                .font(UniFont.tag.font)
+                .foregroundStyle(isSelected ? UniColor.ink1 : UniColor.ink2)
+                .lineLimit(1)
+                .padding(.horizontal, UniSpace.s3)
+                .frame(height: 26)
+                .background(isSelected ? UniColor.selectionHighlight : .clear, in: Capsule())
+                .overlay {
+                    if !isSelected {
+                        Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
+                    }
+                }
         }
         .buttonStyle(UniGrowStyle())
         .sensoryFeedback(.selection, trigger: isSelected)

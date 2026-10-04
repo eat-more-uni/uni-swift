@@ -49,16 +49,14 @@ struct RecipeDetailsPanel: View {
                         ForEach(recipe.tags, id: \.self) { tag in
                             HStack(spacing: UniSpace.s2) {
                                 Circle()
-                                    .fill(UniColor.hairlineStrong)
+                                    .fill(Color.clear)
                                     .frame(width: 5, height: 5)
                                 Text(tag)
                             }
                             .uniText(UniFont.label)
                             .padding(.horizontal, UniSpace.s3)
                             .frame(height: 28)
-                            .overlay {
-                                Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
-                            }
+                            .background(UniColor.surfaceWarm2, in: Capsule())
                         }
                     }
                 }
