@@ -132,7 +132,7 @@ struct RecipeMethodSection: View {
             }
         case (.instructions, true):
             VStack(alignment: .leading, spacing: UniSpace.s4) {
-                RecipeStepList(instructions: recipe.instructions)
+                RecipeStepList(instructions: recipe.instructions, ingredients: recipe.ingredients)
                 countFooter(recipe.instructions.count, singular: "instruction")
             }
         case (.ingredients, false):
@@ -233,7 +233,7 @@ struct RecipeIngredientList: View {
                 .containerRelativeFrame(.horizontal, alignment: .leading) { length, _ in
                     max(0, length * 0.70 - UniSpace.s3)
                 }
-            Text(amount(of: ingredient))
+            Text(ingredient.amountText)
                 .font(UniFont.body.font.weight(.semibold))
                 .foregroundStyle(UniColor.ink3)
                 .multilineTextAlignment(.trailing)
@@ -243,33 +243,59 @@ struct RecipeIngredientList: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func amount(of ingredient: Ingredient) -> String {
-        [ingredient.quantity, ingredient.unit]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-    }
-
 }
 
-/// Every instruction as a step of its own.
+/// Every instruction as a step of its own. Tapping an ingredient chip shows
+/// its amount; tapping a timer chip picks its length, then starts it in cook
+/// mode at that step.
 struct RecipeStepList: View {
+    @Environment(\.startCooking) private var startCooking
+    /// The page's popovers, hosted above its scroll view so none is clipped.
+    @Environment(ChipPopovers.self) private var hostedPopovers: ChipPopovers?
+    @State private var ownPopovers = ChipPopovers()
+
     let instructions: [Instruction]
+    var ingredients: [Ingredient] = []
+
+    private var popovers: ChipPopovers { hostedPopovers ?? ownPopovers }
 
     var body: some View {
         if instructions.isEmpty {
             emptyPage("No instructions yet.")
         } else {
-            VStack(spacing: UniSpace.s6) {
+            let steps = VStack(spacing: UniSpace.s6) {
                 ForEach(Array(instructions.enumerated()), id: \.offset) { index, instruction in
                     RecipeStep(
                         number: index + 1,
                         text: instruction.text,
-                        chips: instruction.annotations.map(\.chip)
-                    )
+                        chips: instruction.chipSpans(ingredients: ingredients)
+                    ) { chip, chipFrame in
+                        popovers.show(chip, at: chipFrame, in: instruction, ingredients: ingredients)
+                    }
                 }
             }
+            // A hosted popover stays put while the page scrolls, so it closes.
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { _ in
+                if hostedPopovers?.shown != nil { hostedPopovers?.shown = nil }
+            }
+
+            if hostedPopovers == nil {
+                steps.chipPopovers(ownPopovers, opensCookModeAt: stepNumber) { choice in
+                    startTimer(choice)
+                }
+            } else {
+                steps
+            }
         }
+    }
+
+    private func stepNumber(of stepID: UUID) -> Int? {
+        instructions.firstIndex { $0.id == stepID }.map { $0 + 1 }
+    }
+
+    private func startTimer(_ choice: TimerChoice) {
+        guard let index = instructions.firstIndex(where: { $0.id == choice.stepID }) else { return }
+        startCooking?(CookStart(stepIndex: index, timerSeconds: choice.seconds))
     }
 }
 
@@ -277,7 +303,8 @@ struct RecipeStepList: View {
 struct RecipeStep: View {
     let number: Int
     let text: String
-    var chips: [UniChip] = []
+    var chips: [UniChipSpan] = []
+    var chipTapped: ((UniChip, CGRect) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s3) {
@@ -291,7 +318,7 @@ struct RecipeStep: View {
                         .lineSpacing(4)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    UniChipText(text: text, chips: chips)
+                    UniChipText(text: text, spans: chips, chipTapped: chipTapped)
                 }
             }
         }

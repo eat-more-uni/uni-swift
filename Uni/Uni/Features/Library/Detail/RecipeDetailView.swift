@@ -39,6 +39,9 @@ struct RecipeDetailView: View {
     @State private var showsRecipeDetails = false
     @State private var showsOptions = false
     @State private var isEditing = false
+    @State private var pendingCook: CookStart?
+    @State private var chipPopovers = ChipPopovers()
+    @Environment(CookMode.self) private var cookMode: CookMode?
     @State private var isMethodHeaderPinned = false
     @State private var errorTitle = "Recipe Error"
     @State private var errorMessage: String?
@@ -64,8 +67,12 @@ struct RecipeDetailView: View {
                     methodPage: $methodPage,
                     methodHeaderPinned: $isMethodHeaderPinned,
                     reportsLayout: true,
-                    showDetails: { showsRecipeDetails = true }
+                    showDetails: { showsRecipeDetails = true },
+                    save: { Task { await bookmark() } },
+                    cook: { startCooking(CookStart(stepIndex: $0)) }
                 )
+                .environment(\.startCooking) { startCooking($0) }
+                .environment(chipPopovers)
             }
 
             UniColor.canvas
@@ -83,6 +90,16 @@ struct RecipeDetailView: View {
             .allowsHitTesting(!isMoving)
             .animation(UniMotion.reveal, value: isMethodHeaderPinned)
             .animation(.smooth(duration: 0.2), value: isMoving)
+        }
+        .chipPopovers(chipPopovers, opensCookModeAt: { stepID in
+            recipe.instructions.firstIndex { $0.id == stepID }.map { $0 + 1 }
+        }, isAtTimerLimit: {
+            // Cooking another recipe replaces its session, so only this
+            // recipe's own timers count.
+            cookMode?.isCooking(recipe.id) == true && cookMode?.session?.canStartTimer == false
+        }) { choice in
+            guard let index = recipe.instructions.firstIndex(where: { $0.id == choice.stepID }) else { return }
+            startCooking(CookStart(stepIndex: index, timerSeconds: choice.seconds))
         }
         .coordinateSpace(.named(RecipeDetailContent.space))
         .ignoresSafeArea(edges: .top)
@@ -116,6 +133,20 @@ struct RecipeDetailView: View {
             message: "This also deletes its ingredients and instructions. This cannot be undone.",
             choice: .destructive("Delete") { Task { await deleteRecipe() } }
         )
+        .uniConfirm(
+            isPresented: Binding(get: { pendingCook != nil }, set: { if !$0 { pendingCook = nil } }),
+            edge: .top,
+            title: "Stop cooking \(cookMode?.recipeWithTimers(otherThan: recipe.id) ?? "")?",
+            message: "Its timers stop when you start this recipe.",
+            choice: .destructive("Stop and cook this") {
+                guard let start = pendingCook else { return }
+                pendingCook = nil
+                cookMode?.open(recipe, at: start, coverRefreshID: store.coverRefreshID(for: recipe.id))
+            }
+        )
+        .onChange(of: cookMode?.finishedRecipeID) { _, finished in
+            if finished == recipe.id { close() }
+        }
         .navigationDestination(isPresented: $isEditing) {
             RecipeEditorView(store: store, recipe: recipe) {
                 Task { await load() }
@@ -160,20 +191,13 @@ struct RecipeDetailView: View {
         .allowsHitTesting(false)
     }
 
-    /// Back, save and options, inset into the cover's top corners so their
+    /// Back and options, inset into the cover's top corners so their
     /// corners run concentric with it.
     private var floatingControls: some View {
         HStack(spacing: UniSpace.s2) {
             UniFloatingButton("Back", systemImage: "chevron.left") { close() }
 
             Spacer()
-
-            UniFloatingButton(isSaved ? "Saved" : "Save", action: { Task { await bookmark() } }) {
-                UniFloatingSymbol(systemImage: isSaved ? "bookmark.fill" : "bookmark")
-                    .foregroundStyle(isSaved ? UniColor.selected : UniColor.action)
-            }
-            .disabled(isDeleting)
-            .accessibilityIdentifier("recipe-save")
 
             UniFloatingButton("Recipe options", action: { showsOptions = true }) {
                 UniOptionsGlyph()
@@ -182,6 +206,16 @@ struct RecipeDetailView: View {
         }
         .padding(.horizontal, GalleryLayoutMetrics.bezel + RecipeDetailMetrics.chromeInset)
         .padding(.top, RecipeDetailMetrics.heroTop + RecipeDetailMetrics.chromeInset)
+    }
+
+    /// Opens cook mode, asking first when another recipe's timers would stop.
+    private func startCooking(_ start: CookStart) {
+        guard let cookMode else { return }
+        if cookMode.recipeWithTimers(otherThan: recipe.id) != nil {
+            pendingCook = start
+        } else {
+            cookMode.open(recipe, at: start, coverRefreshID: store.coverRefreshID(for: recipe.id))
+        }
     }
 
     /// Closes a panel, then acts once it has lifted away, so one panel never
@@ -205,11 +239,6 @@ struct RecipeDetailView: View {
         } catch {
             recipe.folderIDs.removeAll { $0 == saved }
         }
-    }
-
-    /// Filed in any folder, not only Saved.
-    private var isSaved: Bool {
-        !recipe.folderIDs.isEmpty
     }
 
     private var showsError: Binding<Bool> {

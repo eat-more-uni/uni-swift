@@ -490,6 +490,178 @@ struct UniUnderlinedPicker<Option: Hashable>: View {
     }
 }
 
+/// The dock's way back into cook mode: a terracotta disc with a play
+/// glyph. With a timer running, a white ring around the glyph drains with
+/// it; when one is up, the glyph turns to a ringing bell.
+struct UniDockPlayButton: View {
+    /// The soonest timer, as the button shows it.
+    enum Timer: Equatable {
+        case running(endsAt: Date, duration: TimeInterval)
+        case paused(fraction: Double)
+        case done
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var taps = 0
+    @State private var isBreathing = false
+
+    let title: String
+    var timer: Timer?
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            taps += 1
+            action()
+        } label: {
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isCounting)) { context in
+                disc(at: context.date)
+            }
+            .frame(width: Self.side, height: Self.side)
+            .contentShape(Circle())
+        }
+        .buttonStyle(UniShrinkStyle())
+        .sensoryFeedback(.impact(weight: .medium), trigger: taps)
+        .sensoryFeedback(.warning, trigger: timer == .done) { _, isDone in isDone }
+        .accessibilityLabel(title)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { isBreathing = true }
+        }
+    }
+
+    private var isCounting: Bool {
+        if case .running = timer { true } else { false }
+    }
+
+    private func disc(at now: Date) -> some View {
+        ZStack {
+            Circle()
+                .fill(UniColor.terracotta.opacity(0.35))
+                .scaleEffect(isBreathing ? 1.28 : 1)
+                .opacity(isBreathing && timer != nil ? 0 : timer == .done ? 0.6 : 0)
+            Circle().fill(UniGradient.cta)
+
+            if let fraction = fraction(at: now) {
+                Circle()
+                    .stroke(UniColor.white.opacity(0.3), lineWidth: 2.5)
+                    .padding(3)
+                Circle()
+                    .trim(from: 0, to: fraction)
+                    .stroke(UniColor.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .padding(3)
+            }
+
+            Image(systemName: glyph)
+                .font(.system(size: timer == nil ? 15 : 12, weight: .bold))
+                .foregroundStyle(UniColor.white)
+                .offset(x: glyph == "play.fill" ? 1 : 0)
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.wiggle, options: .repeating, isActive: timer == .done && !reduceMotion)
+        }
+    }
+
+    private var glyph: String {
+        switch timer {
+        case .done: "bell.fill"
+        case .paused: "pause.fill"
+        default: "play.fill"
+        }
+    }
+
+    private func fraction(at now: Date) -> Double? {
+        switch timer {
+        case let .running(endsAt, duration):
+            guard duration > 0 else { return 0 }
+            return max(0, min(1, endsAt.timeIntervalSince(now) / duration))
+        case let .paused(fraction):
+            return fraction
+        case .done, nil:
+            return nil
+        }
+    }
+
+    /// A dock item's height, so it sits inside the dock's glass.
+    static let side = UniDockMetrics.itemHeight
+}
+
+/// A screen's main action, like Cook: a filled capsule with a symbol and a
+/// short verb, sized to its label.
+struct UniActionButton: View {
+    enum Size {
+        case regular
+        case small
+
+        var height: CGFloat { self == .regular ? 44 : 38 }
+        var iconSize: CGFloat { self == .regular ? 15 : 13 }
+        var font: Font { self == .regular ? UniFont.button.font : UniFont.buttonSmall.font }
+    }
+
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var taps = 0
+
+    let title: String
+    let systemImage: String
+    var tint: Color = UniColor.terracotta
+    var size: Size = .regular
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            taps += 1
+            action()
+        } label: {
+            HStack(spacing: UniSpace.s2) {
+                Image(systemName: systemImage)
+                    .font(.system(size: size.iconSize, weight: .bold))
+                Text(title)
+                    .font(size.font)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(UniColor.white)
+            .padding(.horizontal, UniSpace.s4)
+            .frame(height: size.height)
+            .background(tint, in: Capsule())
+            .contentShape(Capsule())
+            .opacity(isEnabled ? 1 : 0.4)
+        }
+        .buttonStyle(UniGrowStyle())
+        .sensoryFeedback(.impact(weight: .medium), trigger: taps)
+    }
+}
+
+/// An outlined symbol that fills in `tint` while on, like Save. It springs
+/// and ticks as it changes.
+struct UniToggleIconButton: View {
+    let title: String
+    /// What VoiceOver reads while on, like "Saved".
+    let onTitle: String
+    let systemImage: String
+    let isOn: Bool
+    var tint: Color = UniColor.selected
+    var iconSize: CGFloat = 22
+    var side: CGFloat = 44
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .symbolVariant(isOn ? .fill : .none)
+                .font(.system(size: iconSize, weight: .regular))
+                .foregroundStyle(isOn ? tint : UniColor.action)
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.bounce, value: isOn)
+                .frame(width: side, height: side)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(UniGrowStyle())
+        .sensoryFeedback(.selection, trigger: isOn)
+        .accessibilityLabel(isOn ? onTitle : title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
 /// A card or tile that does something when tapped.
 struct UniTileButton<Label: View>: View {
     @State private var taps = 0

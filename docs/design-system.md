@@ -179,6 +179,9 @@ All live in `Uni/Uni/Features/Shared/` and appear in the component catalog
   `UniFloatingButtonMetrics.inset` into the photo's corner and uses the
   standard `sm` radius. A mode toggle uses the dock-selection gray while
   active.
+- **`UniToggleIconButton`** is an outlined symbol that fills in `tint` while
+  on, with a bounce and a selection tick as it changes. Save uses it, in
+  teal; later row actions like like and share will too.
 - **`UniTagChip`** is a capsule filter tag, filled when selected.
 - **`UniSegmentedPicker`** switches between a few pages of one thing, like a
   recipe's ingredients and instructions: segments in a capsule track, the
@@ -276,22 +279,75 @@ these.
   switched with a `UniUnderlinedPicker` or a sideways swipe. Ingredients are
   plain rows with the larger name in the left three quarters and muted amount
   text on the right. An instruction keeps its "Step 2" label and annotations
-  inside one warm text block.
+  inside one warm text block. Tapping an ingredient chip opens a
+  `UniPopover` over the step with its amount. A timer chip opens the
+  duration wheels at its length (a range's longest) with Start timer, which
+  opens cook mode at that step with the timer running.
   Until the recipe loads, each page shows a skeleton of its own shape.
+- **`RecipeActionRow`** sits just under the cover, above the title: Save on
+  the left, Cook on the right. A skeleton pill holds Cook's place while the
+  steps load; it reads Resume when the recipe has a cook mode in progress,
+  known before the page draws. Save no longer floats over the cover.
 - A recipe page opens on its cover and title, with the source's name under
   the title ("Your recipe" when there's none). The caret beside the source
   opens a bottom panel with the link, folders, status and dates.
 - The cook picks gallery or list once, in Profile (`RecipeViewMode`).
 
+### Cook mode
+
+**`CookModeView`** covers the screen while the cook follows a recipe. Its
+header has Leave (a chevron that keeps the session), the recipe's name, and
+an ✕ that ends it, which stops the session after asking if timers are running. "Step 2 of
+8" sits as a small label above a thin terracotta progress bar, and the
+screen stays awake. Dragging along the bar scrubs through the steps: a
+terracotta bubble over the finger names the step, each new step ticks, and
+the carousel follows. VoiceOver adjusts it a step at a time. A step taller than the screen scrolls freely; snapping
+only happens on crossing into another step. Starting a timer scrolls its
+card into view. The steps
+form a vertical carousel that snaps one step at a time: the step at the
+focus line is lit and full size, the rest dim to 38% and shrink slightly
+(no shrinking with Reduce Motion), and each change ticks. Timers started
+from a step sit under it as **`CookTimerCard`**s, with a draining ring, the
+time left, pause or resume, and stop; a finished one rings until it's
+dismissed. A session runs at most 6 timers; at the limit the timer
+popover reads "Woah, multitasking too much? Too many timers open." instead
+of the wheels. Timers from other steps stay in sight as **`CookTimerTray`**
+capsules under the bar, and tapping one goes back to its step. There is one
+cook mode at a time (**`CookMode`**): leaving keeps its step and timers, Cook
+reads Resume, a terracotta **`UniDockPlayButton`** joins the navigation
+dock's glass on the left, behind a divider and outside the scrubbable
+destinations, to go back to it. A white ring around its glyph drains with
+the soonest timer, pause shows when that timer is paused, and a ringing
+bell replaces it when a timer is up; and cooking another recipe asks before
+stopping the first one's timers. Steps stop at fixed points: the first at the
+top, every later one with the bottom of the one before showing; a swipe
+moves one step and lands where a tap would. The last step's Finish opens **`CookFinishedView`**: the cover
+as hero, a terracotta seal in a burst of confetti, and Back to recipes. **`UniDurationPicker`** gives the editor
+and cook mode the same hour, minute and second wheels; only the editor
+shows Range.
+
+### Popover
+
+**`UniPopover`** is a small card floating over content: a rounded rectangle
+in `UniColor.popover` with the `pop` shadow and a hairline edge, which is
+what lifts it off a dark page. `.uniPopover(item:anchor:content:)` places it
+just under the anchor, or above when there isn't room under, and always fully
+inside the safe area. Host it on a view that doesn't scroll, like the recipe
+page or cook mode, so a scroll view can't clip it; a chip popover closes when
+its steps scroll.
+
 ### Chip text
 
-**`UniChipText`** is read-only text with chips: rounded pills drawn behind
-spans of it. An ingredient chip is a warm neutral pill; a timer chip is a
-terracotta wash with a timer icon in front. The words stay ordinary text, so
-they wrap, select and edit like the rest, and removing a chip never removes
-text. Room for each chip's padding is kerned into the characters around it.
-**`UniChipTextView`** is the same drawing in an editable text view, which the
-step editor uses.
+**`UniChipText`** is read-only text with chips. Each chip replaces its words
+with one attachment character drawn as a pill holding those words in a
+slightly smaller semibold face: an ingredient chip is a warm neutral pill; a
+timer chip is a terracotta wash with a timer icon in front. A chip is never
+wider than the line and truncates its words when it would be. Tapping a chip
+calls `chipTapped`; VoiceOver reads the plain sentence and offers each chip
+as an action. Copying writes the chips' words as plain text.
+**`UniChipTextView`** is the same text view, editable, which the step editor
+uses. The caret can't enter a chip, and deleting a chip deletes its words.
+`UniChipContent` converts between plain text with spans and chip text.
 
 ### Folders
 

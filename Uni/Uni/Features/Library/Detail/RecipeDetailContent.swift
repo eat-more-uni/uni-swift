@@ -7,6 +7,9 @@ import SwiftUI
 /// where it sits on screen and re-lays itself out, and the content would jump.
 struct RecipeDetailContent: View {
     @Environment(CoverZoomCoordinator.self) private var coverZoom: CoverZoomCoordinator?
+    /// Read here rather than passed in, so the copy standing in during the
+    /// cover zoom knows Cook from Resume as well as the page does.
+    @Environment(CookMode.self) private var cookMode: CookMode?
 
     /// The page's coordinate space, which cover zoom measures in.
     nonisolated static let space = "recipeDetail"
@@ -21,39 +24,32 @@ struct RecipeDetailContent: View {
     var reportsLayout = false
     /// Opens the details panel from the caret beside the title.
     var showDetails: () -> Void = {}
+    /// Saves the recipe from the action row above the title.
+    var save: () -> Void = {}
+    /// Opens cook mode at a step.
+    var cook: (_ stepIndex: Int) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             hero
 
             VStack(alignment: .leading, spacing: UniSpace.s6) {
-                RecipeMethodSection(
-                    recipe: recipe,
-                    isLoaded: showsDetails,
-                    page: $methodPage,
-                    showDetails: showDetails,
-                    titleBottomChanged: { bottom in
-                        report { $0.cardBottom = bottom + UniSpace.s4 }
-                    }
-                )
-                .background(alignment: .top) {
-                    if reportsLayout {
-                        Color.clear
-                            .frame(height: 1)
-                            .onGeometryChange(for: Bool.self) { geometry in
-                                geometry.frame(in: .named(Self.space)).minY
-                                    <= RecipeDetailMetrics.pinnedHeaderTop
-                            } action: { isPinned in
-                                guard methodHeaderPinned.wrappedValue != isPinned else { return }
-                                methodHeaderPinned.wrappedValue = isPinned
-                            }
-                    }
+                VStack(alignment: .leading, spacing: UniSpace.s3) {
+                    RecipeActionRow(
+                        isSaved: !recipe.folderIDs.isEmpty,
+                        cook: cookState,
+                        startCooking: { cook(0) },
+                        save: save
+                    )
+                    methodSection
                 }
                 if showsDetails {
                     notes
                 }
             }
-            .padding(UniSpace.s4)
+            .padding(.horizontal, UniSpace.s4)
+            .padding(.top, UniSpace.s2)
+            .padding(.bottom, UniSpace.s4)
         }
         .animation(.smooth(duration: 0.25), value: showsDetails)
     }
@@ -84,6 +80,37 @@ struct RecipeDetailContent: View {
         .padding(.horizontal, GalleryLayoutMetrics.bezel)
         .padding(.top, RecipeDetailMetrics.heroTop)
         .padding(.bottom, UniSpace.s3)
+    }
+
+    private var cookState: RecipeActionRow.Cook {
+        guard showsDetails else { return .loading }
+        if recipe.instructions.isEmpty { return .unavailable }
+        return .ready(isCooking: cookMode?.isCooking(recipe.id) == true)
+    }
+
+    private var methodSection: some View {
+        RecipeMethodSection(
+            recipe: recipe,
+            isLoaded: showsDetails,
+            page: $methodPage,
+            showDetails: showDetails,
+            titleBottomChanged: { bottom in
+                report { $0.cardBottom = bottom + UniSpace.s4 }
+            }
+        )
+        .background(alignment: .top) {
+            if reportsLayout {
+                Color.clear
+                    .frame(height: 1)
+                    .onGeometryChange(for: Bool.self) { geometry in
+                        geometry.frame(in: .named(Self.space)).minY
+                            <= RecipeDetailMetrics.pinnedHeaderTop
+                    } action: { isPinned in
+                        guard methodHeaderPinned.wrappedValue != isPinned else { return }
+                        methodHeaderPinned.wrappedValue = isPinned
+                    }
+            }
+        }
     }
 
     private func report(_ update: (inout CoverZoomDetailLayout) -> Void) {

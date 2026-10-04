@@ -226,12 +226,19 @@ struct ComponentCatalog: View {
     private var chips: some View {
         section("Chip text") {
             let text = "Toast the bread, then rest 5–10 minutes before adding the butter."
-            UniChipText(text: text, chips: [
-                UniChip(range: (text as NSString).range(of: "bread"), kind: .ingredient),
-                UniChip(range: (text as NSString).range(of: "5–10 minutes"), kind: .timer),
-                UniChip(range: (text as NSString).range(of: "butter"), kind: .ingredient),
-            ])
+            UniChipText(text: text, spans: [
+                span("bread", .ingredient, in: text),
+                span("5–10 minutes", .timer, in: text),
+                span("butter", .ingredient, in: text),
+            ]) { _, _ in }
         }
+    }
+
+    private func span(_ title: String, _ kind: UniChip.Kind, in text: String) -> UniChipSpan {
+        UniChipSpan(
+            chip: UniChip(id: UUID(), kind: kind, title: title),
+            range: (text as NSString).range(of: title)
+        )
     }
 
     private func section<Content: View>(

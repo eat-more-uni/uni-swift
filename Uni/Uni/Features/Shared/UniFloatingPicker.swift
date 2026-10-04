@@ -20,14 +20,18 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
     private let systemImage: (Item) -> String
     private let title: (Item) -> String
     private let photo: (Item) -> URL?
+    /// False when the picker sits inside a dock that draws the glass.
+    private let drawsGlass: Bool
 
     init(
         selection: Binding<Item>,
         items: [Item],
         systemImage: @escaping (Item) -> String,
         title: @escaping (Item) -> String,
-        photo: @escaping (Item) -> URL? = { _ in nil }
+        photo: @escaping (Item) -> URL? = { _ in nil },
+        drawsGlass: Bool = true
     ) {
+        self.drawsGlass = drawsGlass
         _selection = selection
         self.items = items
         self.systemImage = systemImage
@@ -46,7 +50,7 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .contentShape(Capsule())
         .gesture(scrubGesture)
-        .uniDockGlass(in: Capsule())
+        .modifier(DockGlassIfNeeded(isOn: drawsGlass))
         .sensoryFeedback(.selection, trigger: target)
     }
 
@@ -145,5 +149,19 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
             .accessibilityAction {
                 withAnimation(UniMotion.liquid) { selection = item }
             }
+    }
+}
+
+/// The dock's glass, unless something around the picker already draws it.
+private struct DockGlassIfNeeded: ViewModifier {
+    let isOn: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isOn {
+            content.uniDockGlass(in: Capsule())
+        } else {
+            content
+        }
     }
 }

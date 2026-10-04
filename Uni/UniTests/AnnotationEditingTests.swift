@@ -162,9 +162,36 @@ struct InstructionEditingTests {
 
         step.link(ingredientID: flourID, name: "flour", selection: NSRange(location: 4, length: 0))
 
-        #expect(step.text == "Add floursalt.")
+        #expect(step.text == "Add flour salt.")
         #expect(step.annotations.map(\.surfaceText) == ["flour", "salt"])
-        #expect(step.annotations.last?.range.location == 9)
+        #expect(step.annotations.last?.range.location == 10)
+    }
+
+    @Test func inserting_at_the_caret_keeps_words_from_touching() {
+        var step = instruction("Bake forIf")
+
+        step.addTimer(TimerDuration(minimumSeconds: 600, maximumSeconds: 600), selection: NSRange(location: 8, length: 0))
+
+        #expect(step.text == "Bake for 10 minutes If")
+        #expect(step.annotations.first?.range == NSRange(location: 9, length: 10))
+    }
+
+    @Test func deleting_a_chip_deletes_its_annotation_and_words() {
+        let salt = InstructionAnnotation.ingredient(IngredientAnnotation(
+            id: UUID(), origin: .manual, startUTF16: 14, lengthUTF16: 4, surfaceText: "salt", ingredientID: saltID
+        ))
+        var step = instruction("Mix flour and salt.", [flour, salt])
+        let remaining = salt.span().chip
+
+        let deleted = step.applyDisplayed(
+            "Mix  and salt.",
+            spans: [UniChipSpan(chip: remaining, range: NSRange(location: 9, length: 4))]
+        )
+
+        #expect(deleted)
+        #expect(step.text == "Mix  and salt.")
+        #expect(step.annotations.map(\.id) == [salt.id])
+        #expect(step.annotations.first?.range == NSRange(location: 9, length: 4))
     }
 
     @Test func linking_over_an_annotation_replaces_it() {

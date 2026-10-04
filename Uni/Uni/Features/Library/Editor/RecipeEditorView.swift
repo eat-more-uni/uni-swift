@@ -1058,7 +1058,6 @@ struct RecipeEditorView: View {
                 InstructionEditorRow(
                     number: index + 1,
                     instruction: $editor.instructions[index],
-                    ingredients: editor.ingredients,
                     showsControls: managesInstructions,
                     isEditing: activeInstructionID == instruction.id,
                     isInvalid: editor.missingFields.contains("instructions")
@@ -1066,15 +1065,12 @@ struct RecipeEditorView: View {
                     editingBegan: { beginInstructionEdit(instruction.id) },
                     editingEnded: endFocusedEdit,
                     selectionChanged: { instructionSelections[instruction.id] = $0 },
+                    annotationEdit: performInstructionEdit,
                     remove: { performEdit { editor.instructions.remove(at: index) } },
                     draggedID: $draggedInstructionID,
                     beginDrag: { beginInstructionDrag(instruction.id) },
                     move: moveInstruction,
-                    endDrag: endInstructionDrag,
-                    addTimer: { duration, selection in
-                        performEdit { editor.instructions[index].addTimer(duration, selection: selection) }
-                    },
-                    autoAnnotate: { autoAnnotate(resuming: instruction.id) }
+                    endDrag: endInstructionDrag
                 )
             }
 
@@ -1554,22 +1550,18 @@ private struct IngredientEditorRow: View {
 private struct InstructionEditorRow: View {
     let number: Int
     @Binding var instruction: RecipeEditorViewModel.EditableInstruction
-    let ingredients: [RecipeEditorViewModel.EditableIngredient]
     let showsControls: Bool
     let isEditing: Bool
     let isInvalid: Bool
     let editingBegan: () -> Void
     let editingEnded: () -> Void
     let selectionChanged: (NSRange) -> Void
+    let annotationEdit: (() -> Void) -> Void
     let remove: () -> Void
     @Binding var draggedID: UUID?
     let beginDrag: () -> Void
     let move: (UUID, UUID) -> Void
     let endDrag: () -> Void
-    let addTimer: (TimerDuration, NSRange) -> Void
-    let autoAnnotate: () -> Void
-    /// The selection a timer is being chosen for.
-    @State private var timerSelection: NSRange?
     @State private var isDropTarget = false
 
     var body: some View {
@@ -1627,25 +1619,15 @@ private struct InstructionEditorRow: View {
                 finish: endDrag
             )
         )
-        .sheet(isPresented: Binding(get: { timerSelection != nil }, set: { if !$0 { timerSelection = nil } })) {
-            if let selection = timerSelection {
-                TimerDurationPicker(selectedText: selectedText(selection)) { duration in
-                    addTimer(duration, selection)
-                }
-                .presentationDetents([.medium, .large])
-            }
-        }
     }
 
     private var instructionField: some View {
         AnnotatedInstructionEditor(
             instruction: $instruction,
-            ingredients: ingredients,
-            chooseDuration: { timerSelection = $0 },
-            autoAnnotate: autoAnnotate,
             editingBegan: editingBegan,
             editingEnded: editingEnded,
-            selectionChanged: selectionChanged
+            selectionChanged: selectionChanged,
+            annotationEdit: annotationEdit
         )
         .frame(minHeight: 52, alignment: .topLeading)
         .padding(UniSpace.s4)
@@ -1654,8 +1636,7 @@ private struct InstructionEditorRow: View {
             if instruction.text.isEmpty {
                 Text("Instruction")
                     .foregroundStyle(.tertiary)
-                    .padding(.top, UniSpace.s4 + UniChipStyle.padding)
-                    .padding(.leading, UniSpace.s4 + UniChipStyle.padding)
+                    .padding(UniSpace.s4)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -1663,12 +1644,6 @@ private struct InstructionEditorRow: View {
     }
 
     private var controlGutter: CGFloat { 44 }
-
-    private func selectedText(_ selection: NSRange) -> String? {
-        let text = instruction.text as NSString
-        guard selection.length > 0, NSMaxRange(selection) <= text.length else { return nil }
-        return text.substring(with: selection)
-    }
 }
 
 private struct IngredientAmountPanel: View {

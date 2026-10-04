@@ -47,8 +47,8 @@ nonisolated enum AnnotationRanges {
 
 /// A timer's length: fixed when both ends are equal.
 nonisolated struct TimerDuration: Equatable {
-    let minimumSeconds: Int
-    let maximumSeconds: Int
+    var minimumSeconds: Int
+    var maximumSeconds: Int
 }
 
 /// Reads and writes durations like "10 minutes" and "5–10 min", by the same
@@ -113,6 +113,21 @@ extension RecipeEditorViewModel.EditableInstruction {
         setTextKeepingAnnotations(updated)
     }
 
+    /// Takes the text a chip editor shows after an edit. A chip the edit
+    /// deleted takes its annotation with it; the rest move with their words.
+    /// Returns whether any annotation was deleted.
+    @discardableResult
+    mutating func applyDisplayed(_ newText: String, spans: [UniChipSpan]) -> Bool {
+        let locations = Dictionary(spans.map { ($0.chip.id, $0.range.location) }, uniquingKeysWith: { first, _ in first })
+        let kept = annotations.compactMap { annotation in
+            locations[annotation.id].map { annotation.moved(by: $0 - annotation.range.location) }
+        }
+        let deletedAny = kept.count < annotations.count
+        annotations = kept
+        setTextKeepingAnnotations(newText)
+        return deletedAny
+    }
+
     /// Links the selected text to an ingredient, or with only a caret,
     /// inserts the ingredient's name there and links that. Returns the
     /// linked range.
@@ -161,10 +176,25 @@ extension RecipeEditorViewModel.EditableInstruction {
         annotations.removeAll { touched.contains($0.id) }
     }
 
+    /// The selection, or with only a caret, `insertion` typed there with a
+    /// space either side where a neighboring word would otherwise touch it.
     private mutating func selectOrInsert(_ insertion: String, at selection: NSRange) -> NSRange {
         guard selection.length == 0 else { return selection }
-        replaceText(in: selection, with: insertion)
-        return NSRange(location: selection.location, length: (insertion as NSString).length)
+        let text = self.text as NSString
+        let before = selection.location > 0 ? text.substring(with: NSRange(location: selection.location - 1, length: 1)) : nil
+        let after = selection.location < text.length ? text.substring(with: NSRange(location: selection.location, length: 1)) : nil
+        let leading = before.map { !Self.isSpace($0) } ?? false
+        let trailing = after.map { !Self.isSpace($0) && !Self.closesPhrase($0) } ?? false
+        replaceText(in: selection, with: (leading ? " " : "") + insertion + (trailing ? " " : ""))
+        return NSRange(location: selection.location + (leading ? 1 : 0), length: (insertion as NSString).length)
+    }
+
+    private static func isSpace(_ character: String) -> Bool {
+        character.unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains)
+    }
+
+    private static func closesPhrase(_ character: String) -> Bool {
+        ".,;:!?)]}”’".contains(character)
     }
 
     /// Adds an annotation, replacing any it overlaps: the cook's latest

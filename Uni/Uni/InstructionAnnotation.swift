@@ -31,12 +31,14 @@ nonisolated enum InstructionAnnotation: Identifiable, Codable, Hashable {
         }
     }
 
-    /// How the annotation draws in step text.
-    var chip: UniChip {
-        switch self {
-        case .ingredient: UniChip(range: range, kind: .ingredient)
-        case .timer: UniChip(range: range, kind: .timer)
+    /// The chip that stands in for the annotation's text. `detail` is what
+    /// VoiceOver reads after it, like the ingredient's amount.
+    func span(detail: String? = nil) -> UniChipSpan {
+        let kind: UniChip.Kind = switch self {
+        case .ingredient: .ingredient
+        case .timer: .timer
         }
+        return UniChipSpan(chip: UniChip(id: id, kind: kind, title: surfaceText, detail: detail), range: range)
     }
 
     /// The same annotation over the same text, `delta` code units along.

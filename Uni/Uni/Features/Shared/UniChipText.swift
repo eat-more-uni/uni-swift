@@ -1,64 +1,49 @@
 import SwiftUI
 import UIKit
 
-/// A span of text drawn as a chip: a rounded pill behind the words, with a
-/// timer icon in front for timers. The words stay ordinary text, so they
-/// wrap, select and edit like the rest; removing a chip never removes text.
-struct UniChip: Equatable {
+/// A span of text shown as a chip: one attachment character drawn as a
+/// rounded pill with the span's words inside, and a timer icon in front for
+/// timers. A chip is whole: the caret can't enter it, and deleting it
+/// deletes its words.
+nonisolated struct UniChip: Equatable, Identifiable {
     enum Kind: Equatable {
         case ingredient
         case timer
     }
 
-    let range: NSRange
+    let id: UUID
     let kind: Kind
-}
+    /// The words the chip stands for, exactly as they read in the text.
+    let title: String
+    /// What VoiceOver adds after the title and kind, like an amount.
+    var detail: String?
 
-extension NSAttributedString.Key {
-    /// Marks text drawn as a chip; the value is its `UniChip.Kind`.
-    static let uniChip = NSAttributedString.Key("UniChip")
-}
-
-/// How chip text is laid out and drawn.
-enum UniChipStyle {
-    /// Space between a chip's edge and its rendered content.
-    static let padding: CGFloat = 1.5
-    /// Space between a chip and the text beside it.
-    static let gap: CGFloat = 4
-    static let iconSize: CGFloat = 14
-    static let lineSpacing: CGFloat = 8
-
-    /// Room kerned in before a chip's first character: the gap, the padding,
-    /// and for a timer, its icon.
-    static func leadingSpace(for kind: UniChip.Kind) -> CGFloat {
-        gap + padding + (kind == .timer ? iconSize + 3 : 0)
+    var accessibilityLabel: String {
+        let kind = kind == .timer ? "timer" : "ingredient"
+        return [title, kind, detail].compactMap { $0 }.joined(separator: ", ")
     }
+}
 
-    /// Room kerned in after a chip's last character.
-    static let trailingSpace = padding + gap
+/// A chip and the span of plain text it stands for, in UTF-16 code units.
+nonisolated struct UniChipSpan: Equatable {
+    let chip: UniChip
+    let range: NSRange
+}
 
-    /// `text` with each chip marked and room made around it. A chip at the
-    /// very start has no character before it to kern, so the first line is
-    /// indented instead.
-    static func attributedText(_ text: String, chips: [UniChip], font: UIFont, color: UIColor) -> NSAttributedString {
-        let result = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
-        let length = result.length
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = lineSpacing
-        for chip in chips where chip.range.length > 0 && NSMaxRange(chip.range) <= length {
-            result.addAttributes(
-                [.uniChip: chip.kind, .foregroundColor: UIColor(textColor(for: chip.kind))],
-                range: chip.range
-            )
-            if chip.range.location > 0 {
-                result.addAttribute(.kern, value: leadingSpace(for: chip.kind), range: NSRange(location: chip.range.location - 1, length: 1))
-            } else {
-                paragraph.firstLineHeadIndent = leadingSpace(for: chip.kind) - gap
-            }
-            result.addAttribute(.kern, value: trailingSpace, range: NSRange(location: NSMaxRange(chip.range) - 1, length: 1))
-        }
-        result.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: length))
-        return result
+/// How chips are sized and drawn.
+enum UniChipStyle {
+    static let horizontalPadding: CGFloat = 6
+    static let verticalPadding: CGFloat = 2
+    /// Clear space either side of the pill, so a chip never touches the
+    /// words beside it.
+    static let margin: CGFloat = 2
+    static let iconGap: CGFloat = 3
+    static let lineSpacing: CGFloat = 8
+    /// The chip's words are a little smaller than the text around them.
+    static let fontScale: CGFloat = 0.875
+
+    static func font(for textFont: UIFont) -> UIFont {
+        .systemFont(ofSize: (textFont.pointSize * fontScale).rounded(), weight: .semibold)
     }
 
     static func fillColor(for kind: UniChip.Kind) -> Color {
@@ -70,134 +55,414 @@ enum UniChipStyle {
     }
 }
 
-/// Draws chip backgrounds under their text. A line never breaks inside or
-/// just before a chip, so each chip stays whole and keeps the room kerned
-/// in front of it, unless it's wider than a line.
-final class UniChipLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
-    override init() {
-        super.init()
-        delegate = self
+/// The attachment character a chip occupies.
+final class UniChipAttachment: NSTextAttachment {
+    let chip: UniChip
+
+    init(chip: UniChip, textFont: UIFont, maxWidth: CGFloat, traits: UITraitCollection) {
+        self.chip = chip
+        super.init(data: nil, ofType: nil)
+        render(textFont: textFont, maxWidth: maxWidth, traits: traits)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func layoutManager(
-        _ layoutManager: NSLayoutManager,
-        shouldBreakLineByWordBeforeCharacterAt charIndex: Int
-    ) -> Bool {
-        guard let storage = textStorage, charIndex > 0, charIndex < storage.length else { return true }
-        return storage.attribute(.uniChip, at: charIndex, effectiveRange: nil) == nil
-    }
+    /// Draws the pill no wider than `maxWidth`, truncating its words, and
+    /// centers it on the text's capital letters.
+    func render(textFont: UIFont, maxWidth: CGFloat, traits: UITraitCollection) {
+        let font = UniChipStyle.font(for: textFont)
+        let ink = UIColor(UniChipStyle.textColor(for: chip.kind)).resolvedColor(with: traits)
+        let fill = UIColor(UniChipStyle.fillColor(for: chip.kind)).resolvedColor(with: traits)
+        let icon = chip.kind == .timer
+            ? UIImage(systemName: "timer", withConfiguration: UIImage.SymbolConfiguration(font: font))?
+                .withTintColor(ink, renderingMode: .alwaysOriginal)
+            : nil
+        let iconWidth = icon.map { $0.size.width + UniChipStyle.iconGap } ?? 0
+        let chrome = UniChipStyle.margin * 2 + UniChipStyle.horizontalPadding * 2 + iconWidth
+        let titleAttributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink]
+        let fullTitleWidth = (chip.title as NSString).size(withAttributes: titleAttributes).width.rounded(.up)
+        let titleWidth = max(0, min(fullTitleWidth, maxWidth - chrome))
+        let pillHeight = (font.lineHeight + UniChipStyle.verticalPadding * 2).rounded(.up)
+        let size = CGSize(width: titleWidth + chrome, height: pillHeight)
 
-    override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
-        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
-        guard let storage = textStorage, let container = textContainers.first else { return }
-        let characters = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
-        storage.enumerateAttribute(.uniChip, in: characters) { value, range, _ in
-            guard let kind = value as? UniChip.Kind else { return }
-            let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-            var lines: [CGRect] = []
-            enumerateEnclosingRects(
-                forGlyphRange: glyphs,
-                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                in: container
-            ) { rect, _ in
-                lines.append(rect.offsetBy(dx: origin.x, dy: origin.y))
+        let format = UIGraphicsImageRendererFormat(for: traits)
+        image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let pill = CGRect(x: UniChipStyle.margin, y: 0, width: size.width - UniChipStyle.margin * 2, height: pillHeight)
+            fill.setFill()
+            UIBezierPath(roundedRect: pill, cornerRadius: pillHeight / 2).fill()
+
+            var x = pill.minX + UniChipStyle.horizontalPadding
+            if let icon {
+                icon.draw(at: CGPoint(x: x, y: pill.midY - icon.size.height / 2))
+                x += iconWidth
             }
-            for (index, line) in lines.enumerated() {
-                self.drawChip(kind, around: line, isFirst: index == 0, isLast: index == lines.count - 1)
-            }
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byTruncatingTail
+            var attributes = titleAttributes
+            attributes[.paragraphStyle] = paragraph
+            (chip.title as NSString).draw(
+                with: CGRect(x: x, y: pill.midY - font.lineHeight / 2, width: titleWidth, height: font.lineHeight),
+                options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                attributes: attributes,
+                context: nil
+            )
         }
-    }
-
-    /// The chip's first line has room kerned in before it, its last line room
-    /// after; where it wraps, the padding spills into the line's margins.
-    private func drawChip(_ kind: UniChip.Kind, around glyphs: CGRect, isFirst: Bool, isLast: Bool) {
-        let lead = isFirst ? UniChipStyle.leadingSpace(for: kind) - UniChipStyle.gap : UniChipStyle.padding
-        let trail = isLast ? -UniChipStyle.gap : UniChipStyle.padding
-        // The enclosing rect includes the line spacing below the text.
-        let height = glyphs.height - UniChipStyle.lineSpacing + UniChipStyle.padding * 2
-        let chip = CGRect(
-            x: glyphs.minX - lead,
-            y: glyphs.minY - UniChipStyle.padding,
-            width: glyphs.width + lead + trail,
-            height: height
+        image?.accessibilityLabel = chip.accessibilityLabel
+        bounds = CGRect(
+            x: 0,
+            y: ((textFont.capHeight - pillHeight) / 2).rounded(),
+            width: size.width,
+            height: pillHeight
         )
-        UIColor(UniChipStyle.fillColor(for: kind)).setFill()
-        UIBezierPath(roundedRect: chip, cornerRadius: chip.height / 2).fill()
-
-        guard kind == .timer, isFirst else { return }
-        let configuration = UIImage.SymbolConfiguration(pointSize: UniChipStyle.iconSize - 1, weight: .semibold)
-        let icon = UIImage(systemName: "timer", withConfiguration: configuration)?
-            .withTintColor(UIColor(UniChipStyle.textColor(for: kind)), renderingMode: .alwaysOriginal)
-        let size = UniChipStyle.iconSize
-        icon?.draw(in: CGRect(
-            x: chip.minX + UniChipStyle.padding,
-            y: chip.midY - size / 2,
-            width: size,
-            height: size
-        ))
     }
 }
 
-/// A text view that draws chips, on its own TextKit 1 stack so a layout
-/// manager can paint behind the text.
+/// Turns plain text with chip spans into text whose spans are chips, and
+/// back. Chips stand in for their words, so the plain text survives a round
+/// trip unchanged.
+enum UniChipContent {
+    /// `text` with each valid span replaced by its chip. Spans out of bounds,
+    /// empty, or overlapping an earlier one stay plain text.
+    static func attributedText(
+        _ text: String,
+        spans: [UniChipSpan],
+        attributes: [NSAttributedString.Key: Any],
+        attachment: (UniChip) -> NSTextAttachment
+    ) -> NSAttributedString {
+        let result = NSMutableAttributedString(string: text, attributes: attributes)
+        var accepted: [UniChipSpan] = []
+        var end = 0
+        for span in spans.sorted(by: { $0.range.location < $1.range.location }) {
+            guard span.range.length > 0, span.range.location >= end, NSMaxRange(span.range) <= result.length else { continue }
+            accepted.append(span)
+            end = NSMaxRange(span.range)
+        }
+        for span in accepted.reversed() {
+            var chipAttributes = attributes
+            chipAttributes[.attachment] = attachment(span.chip)
+            result.replaceCharacters(
+                in: span.range,
+                with: NSAttributedString(string: attachmentCharacter, attributes: chipAttributes)
+            )
+        }
+        return result
+    }
+
+    /// The plain text `attributed` stands for, with where each chip's words
+    /// fall in it.
+    static func plainText(from attributed: NSAttributedString) -> (text: String, spans: [UniChipSpan]) {
+        var text = ""
+        var spans: [UniChipSpan] = []
+        var location = 0
+        forEachPiece(of: attributed) { piece in
+            switch piece {
+            case let .text(string):
+                text += string
+                location += (string as NSString).length
+            case let .chip(chip):
+                let length = (chip.title as NSString).length
+                spans.append(UniChipSpan(chip: chip, range: NSRange(location: location, length: length)))
+                text += chip.title
+                location += length
+            }
+        }
+        return (text, spans)
+    }
+
+    /// Where `range` of `attributed` falls in its plain text. A range that
+    /// covers part of a chip covers all of its words.
+    static func plainRange(for range: NSRange, in attributed: NSAttributedString) -> NSRange {
+        let start = plainOffset(for: range.location, in: attributed)
+        let end = plainOffset(for: NSMaxRange(range), in: attributed)
+        return NSRange(location: start, length: end - start)
+    }
+
+    /// Where `range` of plain text falls in `attributed`. An end inside a
+    /// chip's words moves past the chip; a start inside moves before it.
+    static func displayRange(for range: NSRange, in attributed: NSAttributedString) -> NSRange {
+        let start = displayOffset(for: range.location, in: attributed, roundingUp: false)
+        guard range.length > 0 else { return NSRange(location: start, length: 0) }
+        let end = displayOffset(for: NSMaxRange(range), in: attributed, roundingUp: true)
+        return NSRange(location: start, length: max(0, end - start))
+    }
+
+    static let attachmentCharacter = "\u{FFFC}"
+
+    private enum Piece {
+        case text(String)
+        case chip(UniChip)
+    }
+
+    /// Plain runs and chips in order. An attachment character that isn't a
+    /// chip reads as nothing.
+    private static func forEachPiece(of attributed: NSAttributedString, _ body: (Piece) -> Void) {
+        let string = attributed.string as NSString
+        attributed.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attributed.length)) { value, range, _ in
+            guard let chipAttachment = value as? UniChipAttachment else {
+                body(.text(string.substring(with: range).replacingOccurrences(of: attachmentCharacter, with: "")))
+                return
+            }
+            // One attribute run can hold the chip and typed text after it.
+            for offset in 0..<range.length {
+                let character = string.substring(with: NSRange(location: range.location + offset, length: 1))
+                body(character == attachmentCharacter ? .chip(chipAttachment.chip) : .text(character))
+            }
+        }
+    }
+
+    private static func plainOffset(for displayOffset: Int, in attributed: NSAttributedString) -> Int {
+        var display = 0
+        var plain = 0
+        forEachPiece(of: attributed) { piece in
+            guard display < displayOffset else { return }
+            switch piece {
+            case let .text(string):
+                let length = (string as NSString).length
+                let taken = min(length, displayOffset - display)
+                display += taken
+                plain += taken
+            case let .chip(chip):
+                display += 1
+                plain += (chip.title as NSString).length
+            }
+        }
+        return plain
+    }
+
+    private static func displayOffset(for plainOffset: Int, in attributed: NSAttributedString, roundingUp: Bool) -> Int {
+        var display = 0
+        var plain = 0
+        forEachPiece(of: attributed) { piece in
+            guard plain < plainOffset else { return }
+            switch piece {
+            case let .text(string):
+                let length = (string as NSString).length
+                let taken = min(length, plainOffset - plain)
+                display += taken
+                plain += taken
+            case let .chip(chip):
+                let length = (chip.title as NSString).length
+                if plain + length <= plainOffset || roundingUp {
+                    display += 1
+                }
+                plain += length
+            }
+        }
+        return display
+    }
+}
+
+/// A text view whose chips are attachments, editable or read-only.
 final class UniChipTextView: UITextView {
-    private let chipStorage: NSTextStorage
+    var textFont: UIFont = .preferredFont(forTextStyle: .body) {
+        didSet { typingAttributes = textAttributes }
+    }
+    var plainTextColor: UIColor = .label {
+        didSet { typingAttributes = textAttributes }
+    }
+    /// Called with a tapped chip and its frame in global coordinates while
+    /// the view isn't editable.
+    var chipTapped: ((UniChip, CGRect) -> Void)?
+
+    private var renderedWidth: CGFloat = 0
+    private lazy var tapDelegate = ChipTapDelegate(view: self)
 
     init() {
-        let storage = NSTextStorage()
-        let layoutManager = UniChipLayoutManager()
-        storage.addLayoutManager(layoutManager)
-        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
-        container.widthTracksTextView = true
-        // Room on the leading edge for a chip that starts a wrapped line.
-        container.lineFragmentPadding = UniChipStyle.padding
-        layoutManager.addTextContainer(container)
-        chipStorage = storage
-        super.init(frame: .zero, textContainer: container)
+        super.init(frame: .zero, textContainer: nil)
         isScrollEnabled = false
         backgroundColor = .clear
-        // Count the chip's vertical overflow in intrinsic measurement so its
-        // containing card cannot clip it against adjacent content.
-        textContainerInset = UIEdgeInsets(
-            top: UniChipStyle.padding,
-            left: 0,
-            bottom: UniChipStyle.padding,
-            right: 0
-        )
+        textContainerInset = .zero
+        textContainer.lineFragmentPadding = 0
         adjustsFontForContentSizeCategory = true
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        typingAttributes = textAttributes
+
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
+        tap.delegate = tapDelegate
+        addGestureRecognizer(tap)
+
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]) {
+            (view: UniChipTextView, _) in view.rerenderChips()
+        }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Restyles in place, keeping the selection and any marked text.
-    func applyChips(_ chips: [UniChip], font: UIFont, color: UIColor) {
-        let styled = UniChipStyle.attributedText(text ?? "", chips: chips, font: font, color: color)
-        let selection = selectedRange
-        textStorage.beginEditing()
-        styled.enumerateAttributes(in: NSRange(location: 0, length: styled.length)) { attributes, range, _ in
-            textStorage.setAttributes(attributes, range: range)
+    var textAttributes: [NSAttributedString.Key: Any] {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = UniChipStyle.lineSpacing
+        return [.font: textFont, .foregroundColor: plainTextColor, .paragraphStyle: paragraph]
+    }
+
+    /// The plain text shown and where its chips fall.
+    var content: (text: String, spans: [UniChipSpan]) {
+        UniChipContent.plainText(from: attributedText ?? NSAttributedString())
+    }
+
+    /// The selection in plain-text coordinates.
+    var plainSelection: NSRange {
+        get { UniChipContent.plainRange(for: selectedRange, in: attributedText ?? NSAttributedString()) }
+        set { selectedRange = UniChipContent.displayRange(for: newValue, in: attributedText ?? NSAttributedString()) }
+    }
+
+    func show(_ text: String, spans: [UniChipSpan]) {
+        let maxWidth = chipMaxWidth
+        let traits = traitCollection
+        let font = textFont
+        attributedText = UniChipContent.attributedText(text, spans: spans, attributes: textAttributes) { chip in
+            UniChipAttachment(chip: chip, textFont: font, maxWidth: maxWidth, traits: traits)
         }
-        textStorage.endEditing()
-        selectedRange = selection
-        typingAttributes = [.font: font, .foregroundColor: color]
+        renderedWidth = bounds.width
+        typingAttributes = textAttributes
+        refreshAccessibility()
     }
 
     func fittingHeight(forWidth width: CGFloat) -> CGFloat {
-        sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        if abs(width - renderedWidth) > 0.5 {
+            renderedWidth = width
+            rerenderChips(maxWidth: width)
+        }
+        return sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if bounds.width > 0, abs(bounds.width - renderedWidth) > 0.5 {
+            renderedWidth = bounds.width
+            rerenderChips()
+        }
+    }
+
+    private var chipMaxWidth: CGFloat {
+        bounds.width > 0 ? bounds.width : 240
+    }
+
+    /// Redraws every chip for the current width, appearance and text size,
+    /// keeping the selection.
+    private func rerenderChips(maxWidth: CGFloat? = nil) {
+        let storage = textStorage
+        guard storage.length > 0 else { return }
+        let maxWidth = maxWidth ?? chipMaxWidth
+        let selection = selectedRange
+        storage.beginEditing()
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let old = value as? UniChipAttachment else { return }
+            // The text view rescales its own fonts for the text size setting.
+            let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont ?? textFont
+            let attachment = UniChipAttachment(chip: old.chip, textFont: font, maxWidth: maxWidth, traits: traitCollection)
+            storage.addAttribute(.attachment, value: attachment, range: range)
+        }
+        storage.endEditing()
+        selectedRange = selection
+    }
+
+    // MARK: Copying
+
+    /// Copies the selection's words, chips included, as plain text.
+    override func copy(_ sender: Any?) {
+        guard let attributedText, selectedRange.length > 0 else { return }
+        UIPasteboard.general.string = UniChipContent.plainText(
+            from: attributedText.attributedSubstring(from: selectedRange)
+        ).text
+    }
+
+    override func cut(_ sender: Any?) {
+        copy(sender)
+        guard let range = selectedTextRange else { return }
+        replace(range, withText: "")
+    }
+
+    // MARK: Tapping
+
+    fileprivate func chip(at point: CGPoint) -> UniChip? {
+        let storage = textStorage
+        guard storage.length > 0, let position = closestPosition(to: point) else { return nil }
+        let offset = self.offset(from: beginningOfDocument, to: position)
+        for candidate in [offset, offset - 1] where (0..<storage.length).contains(candidate) {
+            guard let attachment = storage.attribute(.attachment, at: candidate, effectiveRange: nil) as? UniChipAttachment,
+                  let frame = frameOfCharacter(at: candidate),
+                  frame.insetBy(dx: -4, dy: -4).contains(point)
+            else { continue }
+            return attachment.chip
+        }
+        return nil
+    }
+
+    /// Where a chip sits on screen, in window coordinates, which SwiftUI
+    /// calls global.
+    private func screenFrame(of chip: UniChip) -> CGRect {
+        var frame = CGRect.null
+        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, range, stop in
+            guard (value as? UniChipAttachment)?.chip.id == chip.id, let characterFrame = frameOfCharacter(at: range.location) else { return }
+            frame = characterFrame
+            stop.pointee = true
+        }
+        return frame.isNull ? convert(bounds, to: nil) : convert(frame, to: nil)
+    }
+
+    private func frameOfCharacter(at offset: Int) -> CGRect? {
+        guard let start = position(from: beginningOfDocument, offset: offset),
+              let end = position(from: start, offset: 1),
+              let range = textRange(from: start, to: end)
+        else { return nil }
+        return firstRect(for: range)
+    }
+
+    @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
+        guard let chip = chip(at: recognizer.location(in: self)) else { return }
+        chipTapped?(chip, screenFrame(of: chip))
+    }
+
+    // MARK: Accessibility
+
+    /// Read-only chip text reads as its plain words, with each chip offered
+    /// as an action.
+    private func refreshAccessibility() {
+        guard !isEditable else { return }
+        let content = content
+        accessibilityLabel = content.text
+        accessibilityCustomActions = chipTapped == nil ? nil : content.spans.map { span in
+            UIAccessibilityCustomAction(name: span.chip.accessibilityLabel) { [weak self] _ in
+                guard let self else { return false }
+                chipTapped?(span.chip, screenFrame(of: span.chip))
+                return true
+            }
+        }
     }
 }
 
-/// Read-only text with chips: selectable, not editable.
+/// Lets the chip tap begin only on a chip of read-only text, so taps and
+/// presses elsewhere keep selecting text.
+private final class ChipTapDelegate: NSObject, UIGestureRecognizerDelegate {
+    weak var view: UniChipTextView?
+
+    init(view: UniChipTextView) {
+        self.view = view
+    }
+
+    func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        guard let view, !view.isEditable, view.chipTapped != nil else { return false }
+        return view.chip(at: recognizer.location(in: view)) != nil
+    }
+
+    func gestureRecognizer(
+        _ recognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
+}
+
+/// Read-only text with chips. Tapping a chip calls `chipTapped` with the
+/// chip and its frame in global coordinates.
 struct UniChipText: UIViewRepresentable {
     let text: String
-    let chips: [UniChip]
+    let spans: [UniChipSpan]
     var font: UIFont = .systemFont(ofSize: UniFont.body.size)
     var color: Color = UniFont.body.color
+    var chipTapped: ((UniChip, CGRect) -> Void)?
 
     func makeUIView(context: Context) -> UniChipTextView {
         let view = UniChipTextView()
@@ -207,11 +472,13 @@ struct UniChipText: UIViewRepresentable {
     }
 
     func updateUIView(_ view: UniChipTextView, context: Context) {
-        let content = Content(text: text, chips: chips, font: font)
+        view.chipTapped = chipTapped
+        let content = Content(text: text, spans: spans, font: font)
         guard context.coordinator.shown != content else { return }
         context.coordinator.shown = content
-        view.text = text
-        view.applyChips(chips, font: font, color: UIColor(color))
+        view.textFont = font
+        view.plainTextColor = UIColor(color)
+        view.show(text, spans: spans)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UniChipTextView, context: Context) -> CGSize? {
@@ -221,11 +488,10 @@ struct UniChipText: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    /// What was last drawn, so an unchanged update doesn't restyle and
-    /// invalidate layout again.
+    /// What was last shown, so an unchanged update doesn't rebuild the text.
     struct Content: Equatable {
         let text: String
-        let chips: [UniChip]
+        let spans: [UniChipSpan]
         let font: UIFont
     }
 

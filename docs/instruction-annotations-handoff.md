@@ -193,10 +193,15 @@ The editor owns range maintenance while the user types.
   length.
 - An insertion at the annotation's start is treated as before it and shifts
   the annotation.
-- An insertion strictly inside an annotation removes the annotation.
 - An insertion at the annotation's end leaves it unchanged.
-- A deletion or replacement that overlaps any covered code unit removes the
-  annotation.
+- The editor shows each annotation as a chip that replaces its words, so the
+  caret can't enter it. Deleting a chip deletes its words and its annotation
+  as one undo step.
+- Inserting an annotation at the caret adds a space on either side where a
+  neighboring word would otherwise touch it.
+- Code that changes the text directly still follows the model rules: an
+  insertion strictly inside an annotation, or a deletion or replacement that
+  overlaps it, removes the annotation and keeps the text.
 - Edits after an annotation do not affect it.
 - Removing an annotation never removes or replaces instruction characters.
 - Deleting an ingredient removes local annotations that reference it. The
