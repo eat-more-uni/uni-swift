@@ -1,73 +1,94 @@
+import Foundation
 import Testing
 import UIKit
 @testable import Uni
 
 @MainActor
-struct UniChipTextTests {
+struct UniChipContentTests {
     private let font = UIFont.systemFont(ofSize: 16)
 
-    private func styled(_ text: String, _ chips: [UniChip]) -> NSAttributedString {
-        UniChipStyle.attributedText(text, chips: chips, font: font, color: .label)
+    private func span(_ title: String, in text: String, kind: UniChip.Kind = .ingredient) -> UniChipSpan {
+        UniChipSpan(chip: UniChip(id: UUID(), kind: kind, title: title), range: (text as NSString).range(of: title))
     }
 
-    private func kern(_ text: NSAttributedString, at index: Int) -> CGFloat {
-        text.attribute(.kern, at: index, effectiveRange: nil) as? CGFloat ?? 0
+    private func chipped(_ text: String, _ spans: [UniChipSpan]) -> NSAttributedString {
+        UniChipContent.attributedText(text, spans: spans, attributes: [.font: font]) { chip in
+            UniChipAttachment(chip: chip, textFont: font, maxWidth: 300, traits: UITraitCollection())
+        }
     }
 
-    @Test func keeps_the_text() {
-        let text = styled("Mix flour.", [UniChip(range: NSRange(location: 4, length: 5), kind: .ingredient)])
+    @Test func each_chip_replaces_its_words_with_one_character() {
+        let text = "Mix flour and salt."
+        let shown = chipped(text, [span("flour", in: text), span("salt", in: text)])
 
-        #expect(text.string == "Mix flour.")
+        #expect(shown.string == "Mix \u{FFFC} and \u{FFFC}.")
     }
 
-    @Test func marks_the_chip_range() {
-        let text = styled("Mix flour.", [UniChip(range: NSRange(location: 4, length: 5), kind: .ingredient)])
-        var range = NSRange()
+    @Test func plain_text_survives_a_round_trip() {
+        let text = "Mix flour, rest 5–10 minutes. 🍞 done"
+        let spans = [span("flour", in: text), span("5–10 minutes", in: text, kind: .timer)]
 
-        let kind = text.attribute(
-            .uniChip, at: 4, longestEffectiveRange: &range, in: NSRange(location: 0, length: text.length)
-        ) as? UniChip.Kind
+        let plain = UniChipContent.plainText(from: chipped(text, spans))
 
-        #expect(kind == .ingredient)
-        #expect(range == NSRange(location: 4, length: 5))
-        #expect(text.attribute(.uniChip, at: 3, effectiveRange: nil) == nil)
+        #expect(plain.text == text)
+        #expect(plain.spans == spans)
     }
 
-    @Test func makes_room_on_both_sides_of_a_chip() {
-        let text = styled("Mix flour.", [UniChip(range: NSRange(location: 4, length: 5), kind: .ingredient)])
+    @Test func spans_that_dont_fit_stay_plain_text() {
+        let text = "Mix flour."
+        let flour = span("flour", in: text)
+        let overlapping = UniChipSpan(chip: UniChip(id: UUID(), kind: .timer, title: "our."), range: NSRange(location: 6, length: 4))
+        let outOfBounds = UniChipSpan(chip: UniChip(id: UUID(), kind: .timer, title: "x"), range: NSRange(location: 40, length: 1))
 
-        #expect(kern(text, at: 3) == UniChipStyle.leadingSpace(for: .ingredient))
-        #expect(kern(text, at: 8) == UniChipStyle.trailingSpace)
-        #expect(kern(text, at: 5) == 0)
+        let plain = UniChipContent.plainText(from: chipped(text, [flour, overlapping, outOfBounds]))
+
+        #expect(plain.text == text)
+        #expect(plain.spans.map(\.chip) == [flour.chip])
     }
 
-    @Test func makes_more_room_before_a_timer_for_its_icon() {
-        #expect(UniChipStyle.leadingSpace(for: .timer) > UniChipStyle.leadingSpace(for: .ingredient))
+    @Test func deleting_a_chip_deletes_its_words_and_moves_later_chips() {
+        let text = "Mix flour and salt."
+        let salt = span("salt", in: text)
+        let shown = NSMutableAttributedString(attributedString: chipped(text, [span("flour", in: text), salt]))
+
+        shown.deleteCharacters(in: NSRange(location: 4, length: 1))
+        let plain = UniChipContent.plainText(from: shown)
+
+        #expect(plain.text == "Mix  and salt.")
+        #expect(plain.spans.map(\.chip) == [salt.chip])
+        #expect(plain.spans.first?.range == NSRange(location: 9, length: 4))
     }
 
-    @Test func chip_at_the_start_indents_the_first_line_instead() {
-        let text = styled("Flour first.", [UniChip(range: NSRange(location: 0, length: 5), kind: .timer)])
+    @Test func a_selection_over_a_chip_covers_all_its_words() {
+        let text = "Mix flour now."
+        let shown = chipped(text, [span("flour", in: text)])
 
-        let paragraph = text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
-
-        #expect(paragraph?.firstLineHeadIndent == UniChipStyle.leadingSpace(for: .timer) - UniChipStyle.gap)
+        #expect(UniChipContent.plainRange(for: NSRange(location: 4, length: 1), in: shown) == NSRange(location: 4, length: 5))
+        #expect(UniChipContent.plainRange(for: NSRange(location: 6, length: 0), in: shown) == NSRange(location: 10, length: 0))
     }
 
-    @Test func text_without_chips_is_not_indented() {
-        let text = styled("Mix.", [])
+    @Test func a_plain_caret_inside_a_chip_lands_beside_it() {
+        let text = "Mix flour now."
+        let shown = chipped(text, [span("flour", in: text)])
 
-        let paragraph = text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
-
-        #expect(paragraph?.firstLineHeadIndent == 0)
+        #expect(UniChipContent.displayRange(for: NSRange(location: 6, length: 0), in: shown) == NSRange(location: 4, length: 0))
+        #expect(UniChipContent.displayRange(for: NSRange(location: 4, length: 5), in: shown) == NSRange(location: 4, length: 1))
+        #expect(UniChipContent.displayRange(for: NSRange(location: 10, length: 0), in: shown) == NSRange(location: 6, length: 0))
     }
 
-    @Test func ignores_a_chip_past_the_end() {
-        let text = styled("Mix.", [UniChip(range: NSRange(location: 2, length: 9), kind: .ingredient)])
+    @Test func a_long_chip_is_no_wider_than_the_line() {
+        let chip = UniChip(id: UUID(), kind: .ingredient, title: String(repeating: "unsalted butter ", count: 10))
 
-        #expect(text.attribute(.uniChip, at: 2, effectiveRange: nil) == nil)
+        let attachment = UniChipAttachment(chip: chip, textFont: font, maxWidth: 120, traits: UITraitCollection())
+
+        #expect(attachment.bounds.width <= 120)
     }
 
-    @Test func styles_empty_text() {
-        #expect(styled("", []).length == 0)
+    @Test func voiceover_reads_the_chip_kind_and_detail() {
+        let butter = UniChip(id: UUID(), kind: .ingredient, title: "Butter", detail: "2 tablespoons")
+        let rest = UniChip(id: UUID(), kind: .timer, title: "5 to 10 minutes")
+
+        #expect(butter.accessibilityLabel == "Butter, ingredient, 2 tablespoons")
+        #expect(rest.accessibilityLabel == "5 to 10 minutes, timer")
     }
 }

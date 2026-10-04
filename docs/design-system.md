@@ -285,13 +285,16 @@ these.
 
 ### Chip text
 
-**`UniChipText`** is read-only text with chips: rounded pills drawn behind
-spans of it. An ingredient chip is a warm neutral pill; a timer chip is a
-terracotta wash with a timer icon in front. The words stay ordinary text, so
-they wrap, select and edit like the rest, and removing a chip never removes
-text. Room for each chip's padding is kerned into the characters around it.
-**`UniChipTextView`** is the same drawing in an editable text view, which the
-step editor uses.
+**`UniChipText`** is read-only text with chips. Each chip replaces its words
+with one attachment character drawn as a pill holding those words in a
+slightly smaller semibold face: an ingredient chip is a warm neutral pill; a
+timer chip is a terracotta wash with a timer icon in front. A chip is never
+wider than the line and truncates its words when it would be. Tapping a chip
+calls `chipTapped`; VoiceOver reads the plain sentence and offers each chip
+as an action. Copying writes the chips' words as plain text.
+**`UniChipTextView`** is the same text view, editable, which the step editor
+uses. The caret can't enter a chip, and deleting a chip deletes its words.
+`UniChipContent` converts between plain text with spans and chip text.
 
 ### Folders
 

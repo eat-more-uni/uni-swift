@@ -132,7 +132,7 @@ struct RecipeMethodSection: View {
             }
         case (.instructions, true):
             VStack(alignment: .leading, spacing: UniSpace.s4) {
-                RecipeStepList(instructions: recipe.instructions)
+                RecipeStepList(instructions: recipe.instructions, ingredients: recipe.ingredients)
                 countFooter(recipe.instructions.count, singular: "instruction")
             }
         case (.ingredients, false):
@@ -255,6 +255,7 @@ struct RecipeIngredientList: View {
 /// Every instruction as a step of its own.
 struct RecipeStepList: View {
     let instructions: [Instruction]
+    var ingredients: [Ingredient] = []
 
     var body: some View {
         if instructions.isEmpty {
@@ -265,11 +266,28 @@ struct RecipeStepList: View {
                     RecipeStep(
                         number: index + 1,
                         text: instruction.text,
-                        chips: instruction.annotations.map(\.chip)
+                        chips: chips(for: instruction)
                     )
                 }
             }
         }
+    }
+
+    /// Annotations whose words still match the step, so a stale one reads as
+    /// plain text. VoiceOver hears an ingredient's amount with its chip.
+    private func chips(for instruction: Instruction) -> [UniChipSpan] {
+        instruction.annotations
+            .filter { $0.fits(instruction.text) }
+            .map { annotation in
+                guard case let .ingredient(link) = annotation,
+                      let ingredient = ingredients.first(where: { $0.id == link.ingredientID })
+                else { return annotation.span() }
+                let amount = [ingredient.quantity, ingredient.unit]
+                    .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " ")
+                return annotation.span(detail: amount.isEmpty ? nil : amount)
+            }
     }
 }
 
@@ -277,7 +295,7 @@ struct RecipeStepList: View {
 struct RecipeStep: View {
     let number: Int
     let text: String
-    var chips: [UniChip] = []
+    var chips: [UniChipSpan] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s3) {
@@ -291,7 +309,7 @@ struct RecipeStep: View {
                         .lineSpacing(4)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    UniChipText(text: text, chips: chips)
+                    UniChipText(text: text, spans: chips)
                 }
             }
         }

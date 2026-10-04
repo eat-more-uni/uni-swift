@@ -176,6 +176,24 @@ struct InstructionEditingTests {
         #expect(step.annotations.first?.range == NSRange(location: 9, length: 10))
     }
 
+    @Test func deleting_a_chip_deletes_its_annotation_and_words() {
+        let salt = InstructionAnnotation.ingredient(IngredientAnnotation(
+            id: UUID(), origin: .manual, startUTF16: 14, lengthUTF16: 4, surfaceText: "salt", ingredientID: saltID
+        ))
+        var step = instruction("Mix flour and salt.", [flour, salt])
+        let remaining = salt.span().chip
+
+        let deleted = step.applyDisplayed(
+            "Mix  and salt.",
+            spans: [UniChipSpan(chip: remaining, range: NSRange(location: 9, length: 4))]
+        )
+
+        #expect(deleted)
+        #expect(step.text == "Mix  and salt.")
+        #expect(step.annotations.map(\.id) == [salt.id])
+        #expect(step.annotations.first?.range == NSRange(location: 9, length: 4))
+    }
+
     @Test func linking_over_an_annotation_replaces_it() {
         var step = instruction("Mix flour.", [flour])
 
