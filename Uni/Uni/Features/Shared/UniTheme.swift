@@ -84,6 +84,9 @@ enum UniColor {
     /// never share a control. Its timer icon tells it apart without color.
     static let timerChip = terracottaWash
     static let timerChipText = terracottaInk
+    /// A popover floating over the page. Lighter than the page in dark mode,
+    /// where a shadow alone wouldn't lift it.
+    static let popover = Color(light: white, dark: Color(hex: 0x2C2A27))
     /// Deleting. Text and outlines only, never a fill.
     static let destructive = Color(light: Color(hex: 0xC8432F), dark: Color(hex: 0xF0705C))
 }

@@ -250,8 +250,8 @@ struct RecipeIngredientList: View {
 /// it's a range.
 struct RecipeStepList: View {
     @Environment(\.timerLauncher) private var timerLauncher
-    @State private var ingredientCard: IngredientCard?
-    @State private var timerAdjustment: TimerAdjustment?
+    @State private var popover: ChipPopover?
+    @State private var frame: CGRect = .zero
 
     let instructions: [Instruction]
     var ingredients: [Ingredient] = []
@@ -266,32 +266,49 @@ struct RecipeStepList: View {
                         number: index + 1,
                         text: instruction.text,
                         chips: instruction.chipSpans(ingredients: ingredients)
-                    ) { chip in
-                        tap(chip, in: instruction)
+                    ) { chip, chipFrame in
+                        tap(chip, at: chipFrame, in: instruction)
                     }
                 }
             }
-            .uniPanel(item: $ingredientCard, title: { $0.name }) { card, _ in
-                IngredientCardPanel(card: card)
-            }
-            .uniPanel(item: $timerAdjustment, title: { _ in "Timer" }) { adjustment, dismiss in
-                TimerAdjustmentPanel(adjustment: adjustment, dismiss: dismiss)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+            .uniPopover(item: $popover, anchor: \.anchor) { popover in
+                switch popover.content {
+                case let .ingredient(card):
+                    IngredientCardView(card: card)
+                case let .timer(adjustment):
+                    TimerAdjuster(adjustment: adjustment) { self.popover = nil }
+                }
             }
         }
     }
 
-    private func tap(_ chip: UniChip, in instruction: Instruction) {
+    private func tap(_ chip: UniChip, at chipFrame: CGRect, in instruction: Instruction) {
+        let anchor = chipFrame.offsetBy(dx: -frame.minX, dy: -frame.minY)
         switch ChipAction(chipID: chip.id, in: instruction, ingredients: ingredients) {
         case let .showIngredient(card):
-            ingredientCard = card
+            popover = ChipPopover(id: chip.id, anchor: anchor, content: .ingredient(card))
         case let .startTimer(seconds, context):
+            popover = nil
             timerLauncher?.launch(seconds: seconds, context: context)
         case let .adjustTimer(adjustment):
-            timerAdjustment = adjustment
+            popover = ChipPopover(id: chip.id, anchor: anchor, content: .timer(adjustment))
         case nil:
-            break
+            popover = nil
         }
     }
+}
+
+/// What a tapped chip shows over the step, and where the chip is.
+private struct ChipPopover: Identifiable {
+    enum Content {
+        case ingredient(IngredientCard)
+        case timer(TimerAdjustment)
+    }
+
+    let id: UUID
+    let anchor: CGRect
+    let content: Content
 }
 
 /// One step: its number over the step text, with annotations drawn as chips.
@@ -299,7 +316,7 @@ struct RecipeStep: View {
     let number: Int
     let text: String
     var chips: [UniChipSpan] = []
-    var chipTapped: ((UniChip) -> Void)?
+    var chipTapped: ((UniChip, CGRect) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s3) {
