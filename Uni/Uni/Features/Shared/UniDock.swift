@@ -85,78 +85,139 @@ extension View {
     }
 }
 
-/// The action dock: the navigation dock's glass bar and metrics, carrying
-/// labelled actions instead of destinations. A tapped action flashes the
-/// dock's selection bubble.
+/// Screen actions in the dock's space: compact labeled floating buttons.
 struct UniActionDock: View {
     let actions: [UniDockAction]
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: UniSpace.s3) {
             ForEach(actions) { action in
                 UniDockActionButton(action: action)
             }
         }
-        .padding(UniSpace.s1)
-        .uniDockGlass(in: Capsule())
         .padding(.horizontal, UniSpace.s4)
     }
 }
 
-private struct UniDockActionButton: View {
-    @State private var taps = 0
-    @State private var isFlashing = false
+/// A text-only dock for moving between the steps of a focused workflow.
+/// The bound selection can also be driven by a paging container.
+struct UniPageDock<Option: Hashable>: View {
+    @Binding var selection: Option
+    @State private var width: CGFloat = 0
+    @State private var scrubX: CGFloat?
+    @State private var landingX: CGFloat?
 
-    let action: UniDockAction
+    let options: [Option]
+    let title: (Option) -> String
+    var scrubProgress: Binding<CGFloat?>? = nil
 
     var body: some View {
-        Button {
-            taps += 1
-            flash()
-            action.action()
-        } label: {
-            VStack(spacing: 2) {
-                Image(systemName: action.systemImage)
-                    .font(.system(size: UniDockMetrics.iconSize, weight: .regular))
-                    .symbolVariant(.fill)
-                    .frame(height: 24)
-                Text(action.title)
-                    .font(UniFont.dockLabel.font)
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { option in
+                Text(title(option))
+                    .font(UniFont.buttonSmall.font)
+                    .foregroundStyle(option == target ? UniColor.ink1 : UniColor.ink3)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: UniDockMetrics.itemHeight)
+                    .contentShape(Rectangle())
+                    .accessibilityElement()
+                    .accessibilityLabel(title(option))
+                    .accessibilityAddTraits(
+                        option == selection ? [.isButton, .isSelected] : .isButton
+                    )
+                    .accessibilityAction {
+                        withAnimation(UniMotion.glide) { selection = option }
+                    }
             }
-            .foregroundStyle(UniColor.dockIconSolid)
-            .opacity(action.isEnabled ? 1 : 0.4)
-            .frame(maxWidth: .infinity)
-            .frame(height: 46)
-            .contentShape(Capsule())
         }
-        .buttonStyle(UniDockActionStyle(isFlashing: isFlashing))
-        .disabled(!action.isEnabled)
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+        .padding(UniDockMetrics.inset)
+        .background(alignment: .leading) { selectionBubble }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+            guard $0.isFinite, $0 > 0, abs(width - $0) > 0.5 else { return }
+            width = $0
+        }
+        .contentShape(Capsule())
+        .gesture(scrubGesture)
+        .uniDockGlass(in: Capsule())
+        .padding(.horizontal, UniSpace.s4)
+        .sensoryFeedback(.selection, trigger: target)
     }
 
-    /// Holds the bubble a moment past the touch so a quick tap still shows it.
-    private func flash() {
-        isFlashing = true
-        Task {
-            try? await Task.sleep(for: .milliseconds(280))
-            withAnimation(UniMotion.liquid) { isFlashing = false }
+    private var itemWidth: CGFloat {
+        guard !options.isEmpty else { return 0 }
+        return max(0, width - UniDockMetrics.inset * 2) / CGFloat(options.count)
+    }
+
+    private var target: Option {
+        guard let scrubX, itemWidth > 0 else { return selection }
+        let index = Int((scrubX - UniDockMetrics.inset) / itemWidth)
+        return options[min(options.count - 1, max(0, index))]
+    }
+
+    private var selectionBubble: some View {
+        UniSelectionBubble()
+            .frame(width: itemWidth, height: UniDockMetrics.itemHeight)
+            .scaleEffect(scrubX == nil ? 1 : UniDockMetrics.scrubScale)
+            .offset(x: bubbleX)
+            .allowsHitTesting(false)
+    }
+
+    private var bubbleX: CGFloat {
+        let inset = UniDockMetrics.inset
+        guard itemWidth > 0 else { return inset }
+        if let scrubX {
+            return min(
+                max(inset, scrubX - itemWidth / 2),
+                inset + itemWidth * CGFloat(options.count - 1)
+            )
         }
+        let index = options.firstIndex(of: selection) ?? 0
+        return inset + itemWidth * CGFloat(index)
+    }
+
+    private var scrubGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                landingX = value.location.x
+                guard abs(value.translation.width) > UniSpace.s1 else { return }
+                scrubX = value.location.x
+                scrubProgress?.wrappedValue = progress(at: value.location.x)
+            }
+            .onEnded { _ in
+                let landed = option(at: landingX) ?? selection
+                withAnimation(UniMotion.glide) {
+                    selection = landed
+                    scrubProgress?.wrappedValue = nil
+                    scrubX = nil
+                    landingX = nil
+                }
+            }
+    }
+
+    private func progress(at x: CGFloat) -> CGFloat {
+        guard itemWidth > 0, !options.isEmpty else { return 0 }
+        let maximum = CGFloat(options.count - 1)
+        return min(maximum, max(0, (x - UniDockMetrics.inset) / itemWidth - 0.5))
+    }
+
+    private func option(at x: CGFloat?) -> Option? {
+        guard let x, itemWidth > 0, !options.isEmpty else { return nil }
+        let index = Int((x - UniDockMetrics.inset) / itemWidth)
+        return options[min(options.count - 1, max(0, index))]
     }
 }
 
-private struct UniDockActionStyle: ButtonStyle {
-    let isFlashing: Bool
+private struct UniDockActionButton: View {
+    let action: UniDockAction
 
-    func makeBody(configuration: Configuration) -> some View {
-        let isHighlighted = configuration.isPressed || isFlashing
-        configuration.label
-            .background {
-                UniSelectionBubble()
-                    .opacity(isHighlighted ? 1 : 0)
-                    .scaleEffect(isHighlighted ? 1 : 0.9)
-            }
-            .scaleEffect(configuration.isPressed ? UniMotion.growScale : 1)
-            .animation(UniMotion.liquid, value: isHighlighted)
+    var body: some View {
+        UniLabeledIconButton(
+            title: action.title,
+            systemImage: action.systemImage,
+            action: action.action
+        )
+        .disabled(!action.isEnabled)
     }
 }
 

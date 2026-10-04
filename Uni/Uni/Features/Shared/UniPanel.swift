@@ -295,15 +295,13 @@ struct UniPanelAction: Identifiable {
     }
 
     let title: String
-    let systemImage: String
     let role: Role
     let action: () -> Void
 
     var id: String { title }
 
-    init(_ title: String, systemImage: String, role: Role = .normal, action: @escaping () -> Void) {
+    init(_ title: String, role: Role = .normal, action: @escaping () -> Void) {
         self.title = title
-        self.systemImage = systemImage
         self.role = role
         self.action = action
     }
@@ -323,18 +321,18 @@ struct UniPanelActionList: View {
                         .frame(height: 0.5)
                 }
                 Button(action: action.action) {
-                    Label(action.title, systemImage: action.systemImage)
-                        .uniText(UniFont.body)
+                    Text(action.title)
+                        .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(action.role == .destructive ? UniColor.destructive : UniColor.ink1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, UniSpace.s4)
+                        .padding(.vertical, UniSpace.s3)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(UniPanelRowStyle())
             }
         }
         .padding(.horizontal, UniSpace.s5)
-        .padding(.bottom, UniSpace.s4)
+        .padding(.bottom, UniSpace.s2)
     }
 }
 

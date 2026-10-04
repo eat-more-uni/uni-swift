@@ -116,10 +116,10 @@ enum UniGradient {
 
 /// The bigger and more photographic the surface, the larger the radius.
 enum UniRadius {
-    static let xs: CGFloat = 4
-    static let sm: CGFloat = 8
-    static let md: CGFloat = 12
-    static let lg: CGFloat = 16
+    static let xs: CGFloat = 6
+    static let sm: CGFloat = 12
+    static let md: CGFloat = 16
+    static let lg: CGFloat = 20
     static let pill: CGFloat = 999
 }
 
@@ -231,6 +231,7 @@ enum UniFont {
         size: 17, weight: .semibold, color: UniColor.ink1
     )
     static let body = UniTextStyle(size: 16, weight: .regular)
+    static let bodyLarge = UniTextStyle(size: 18, weight: .regular)
     static let bodySmall = UniTextStyle(size: 14, weight: .regular)
     static let label = UniTextStyle(size: 14, weight: .medium)
     static let meta = UniTextStyle(size: 12, weight: .medium, color: UniColor.gray)

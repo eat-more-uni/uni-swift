@@ -85,8 +85,8 @@ struct RecipeDetailView: View {
         .onDisappear { coverZoom?.setDetailOnTop(false, for: recipe.id) }
         .uniPanel(isPresented: $showsOptions) { dismiss in
             UniPanelActionList(actions: [
-                UniPanelAction("Edit recipe", systemImage: "pencil") { after(dismiss) { isEditing = true } },
-                UniPanelAction("Delete recipe", systemImage: "trash", role: .destructive) {
+                UniPanelAction("Edit recipe") { after(dismiss) { isEditing = true } },
+                UniPanelAction("Delete recipe", role: .destructive) {
                     after(dismiss) { showsDeleteConfirmation = true }
                 },
             ])

@@ -16,6 +16,9 @@ a value or a control that isn't here, add it here first, then build it.
   `UniFont.cardTitle`, never a hex code or a point size.
 - **One way to do each thing.** One press style per kind of control, one sheet
   primitive, one empty state. Variation is a parameter, not a copy.
+- **One surface per group.** Do not nest rounded cards or stack fills to show
+  hierarchy. Use spacing, a divider, or one filled header within an outlined
+  card.
 - **Motion answers a touch.** Every animation starts from something the cook
   did, and none of them loop or decorate.
 
@@ -69,12 +72,21 @@ text and outlines.
 
 Sentence case everywhere. Headings use `section`; nothing else is bold.
 
+### Editable fields
+
+Heading edits keep their display typography and use a single underline. Other
+text and value inputs use an unfilled rounded outline. A compound input uses
+one outline; spacing or a hairline may separate its values. Management
+controls sit inside reserved edge padding, so showing them does not resize the
+field. A field never combines an underline and an outline. Label outlined
+fields when their value is not clear from context.
+
 ## Space, radius and geometry
 
 - **Spacing** is a 4pt scale: `UniSpace.s1` (4) through `s12` (48). Use the
   scale, not literals.
-- **Radius** grows with the surface: `sm` 8 for thumbnails, `md` 12 for covers
-  and cards, `pill` for capsules.
+- **Radius** grows with the surface: `xs` 6, `sm` 12, `md` 16, and `lg` 20.
+  Reserve `pill` for capsules.
 - **Gallery:** an 8pt margin to the screen edge (`GalleryLayoutMetrics.bezel`),
   12pt between columns, 16pt between rows. Columns target 180pt, with at
   least two.
@@ -164,14 +176,18 @@ All live in `Uni/Uni/Features/Shared/` and appear in the component catalog
   photo: a recipe's back, save and options, a draft's trash. It takes an SF
   Symbol or any glyph, like **`UniOptionsGlyph`**, two lines with the lower
   one shorter, which stands for a screen's options. It sits
-  `UniFloatingButtonMetrics.inset` into the photo's corner with a corner
-  radius that runs concentric with it: radius 8 inset 8 in a recipe cover
-  rounded to 16, inset 4 in a card rounded to 12.
+  `UniFloatingButtonMetrics.inset` into the photo's corner and uses the
+  standard `sm` radius. A mode toggle uses the dock-selection gray while
+  active.
 - **`UniTagChip`** is a capsule filter tag, filled when selected.
 - **`UniSegmentedPicker`** switches between a few pages of one thing, like a
   recipe's ingredients and instructions: segments in a capsule track, the
   picked one on a raised bubble that slides, with an optional count after
   each title.
+- **`UniUnderlinedPicker`** switches between peer sections without enclosing
+  them in another shape. Its selected heading has a 4pt underline that moves
+  and resizes to the next title. Tapping or scrubbing the headings changes the
+  selection.
 - **`UniTileButton`** wraps a card or tile so it shrinks on press, and
   **`UniTileLink`** does the same for one that opens another screen.
 
@@ -219,6 +235,9 @@ Content that fits doesn't scroll. There's no close button.
   in a white ring that turns `active` when selected.
 - **`UniActionDock`** replaces it during selection mode, with labelled
   actions under their icons.
+- **`UniPageDock`** is a text-only dock for a short sequence of editing pages.
+  The selected page uses the dock bubble, and the page content may also move
+  with a horizontal swipe.
 - **`.hidesDock()`** sends whichever dock is showing off the bottom of the
   screen while a page shows, like a recipe or the editor. The dock stays
   away while any page still asks, and the recipe zoom asks the same way.
@@ -254,10 +273,10 @@ these.
 - Cards take an `accessory` for anything layered on the cover, such as the
   selection check or the Drafts trash button. There are no card variants.
 - **`RecipeMethodSection`** is a recipe's ingredients and instructions,
-  switched with a `UniSegmentedPicker` or a sideways swipe, straight on the
-  page with no card around them. Each ingredient is a warm tile with its
-  amount in a column of its own; each instruction is a step tile with a
-  numbered badge, a "Step 2 of 7" overline, and its annotations as chips.
+  switched with a `UniUnderlinedPicker` or a sideways swipe. Ingredients are
+  plain rows with the larger name in the left three quarters and muted amount
+  text on the right. An instruction keeps its "Step 2" label and annotations
+  inside one warm text block.
   Until the recipe loads, each page shows a skeleton of its own shape.
 - A recipe page opens on its cover and title, with the source's name under
   the title ("Your recipe" when there's none). The caret beside the source

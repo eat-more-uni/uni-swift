@@ -21,12 +21,12 @@ extension NSAttributedString.Key {
 
 /// How chip text is laid out and drawn.
 enum UniChipStyle {
-    /// Space between a chip's edge and its words.
-    static let padding: CGFloat = 6
+    /// Space between a chip's edge and its rendered content.
+    static let padding: CGFloat = 1.5
     /// Space between a chip and the text beside it.
-    static let gap: CGFloat = 3
-    static let iconSize: CGFloat = 13
-    static let lineSpacing: CGFloat = 6
+    static let gap: CGFloat = 4
+    static let iconSize: CGFloat = 14
+    static let lineSpacing: CGFloat = 8
 
     /// Room kerned in before a chip's first character: the gap, the padding,
     /// and for a timer, its icon.
@@ -117,10 +117,10 @@ final class UniChipLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         let lead = isFirst ? UniChipStyle.leadingSpace(for: kind) - UniChipStyle.gap : UniChipStyle.padding
         let trail = isLast ? -UniChipStyle.gap : UniChipStyle.padding
         // The enclosing rect includes the line spacing below the text.
-        let height = glyphs.height - UniChipStyle.lineSpacing + 2
+        let height = glyphs.height - UniChipStyle.lineSpacing + UniChipStyle.padding * 2
         let chip = CGRect(
             x: glyphs.minX - lead,
-            y: glyphs.minY - 1,
+            y: glyphs.minY - UniChipStyle.padding,
             width: glyphs.width + lead + trail,
             height: height
         )
@@ -159,7 +159,14 @@ final class UniChipTextView: UITextView {
         super.init(frame: .zero, textContainer: container)
         isScrollEnabled = false
         backgroundColor = .clear
-        textContainerInset = .zero
+        // Count the chip's vertical overflow in intrinsic measurement so its
+        // containing card cannot clip it against adjacent content.
+        textContainerInset = UIEdgeInsets(
+            top: UniChipStyle.padding,
+            left: 0,
+            bottom: UniChipStyle.padding,
+            right: 0
+        )
         adjustsFontForContentSizeCategory = true
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }

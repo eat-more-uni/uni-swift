@@ -44,8 +44,8 @@ struct ComponentCatalog: View {
         )
         .uniPanel(isPresented: $showsActionPanel) { dismiss in
             UniPanelActionList(actions: [
-                UniPanelAction("Edit", systemImage: "pencil", action: dismiss),
-                UniPanelAction("Delete", systemImage: "trash", role: .destructive, action: dismiss),
+                UniPanelAction("Edit", action: dismiss),
+                UniPanelAction("Delete", role: .destructive, action: dismiss),
             ])
         }
         .uniConfirm(
@@ -126,6 +126,11 @@ struct ComponentCatalog: View {
                 UniTextButton("Plain") {}
                 UniTextButton("Filled", tint: UniColor.selected, style: .filled) {}
                 UniTextButton("Delete", tint: UniColor.destructive) {}
+            }
+            HStack(spacing: UniSpace.s3) {
+                UniLabeledIconButton(title: "Auto", systemImage: "wand.and.stars") {}
+                UniLabeledIconButton(title: "Ingredient", systemImage: "carrot.fill") {}
+                UniLabeledIconButton(title: "Timer", systemImage: "timer") {}
             }
             HStack(spacing: UniSpace.s3) {
                 UniWideButton("Confirm", tint: UniColor.selected) {}
