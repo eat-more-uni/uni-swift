@@ -4,14 +4,12 @@ import SwiftUI
 /// actions like Save sit on the left; Cook sits on the right.
 struct RecipeActionRow: View {
     enum Cook: Equatable {
-        /// Still working out whether it reads Cook or Resume: a play circle.
-        case pending
+        /// The steps are still loading: a skeleton holds Cook's place.
+        case loading
         case ready(isCooking: Bool)
         /// No steps to cook.
         case unavailable
     }
-
-    @State private var isRevealed = false
 
     let isSaved: Bool
     let cook: Cook
@@ -34,30 +32,24 @@ struct RecipeActionRow: View {
 
             Spacer(minLength: 0)
 
-            if cook != .unavailable {
+            switch cook {
+            case .loading:
+                Capsule()
+                    .fill(UniColor.surfaceWarm)
+                    .frame(width: 92, height: UniActionButton.Size.small.height)
+                    .accessibilityHidden(true)
+            case let .ready(isCooking):
                 UniActionButton(
                     title: isCooking ? "Resume" : "Cook",
                     systemImage: "play.fill",
                     size: .small,
-                    isExpanded: cook != .pending && isRevealed,
-                    action: { if cook != .pending { startCooking() } }
+                    action: startCooking
                 )
                 .accessibilityHint(isCooking ? "Goes back to cook mode" : "Steps through the instructions one at a time")
                 .accessibilityIdentifier("recipe-cook")
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
+            case .unavailable:
+                EmptyView()
             }
         }
-        .animation(.spring(response: 0.42, dampingFraction: 0.74), value: cook)
-        // Grows a beat after it settles, so the grow plays on screen even when
-        // the page appears already knowing the label.
-        .task(id: cook == .pending) {
-            guard cook != .pending, !isRevealed else { return }
-            try? await Task.sleep(for: .milliseconds(180))
-            isRevealed = true
-        }
-    }
-
-    private var isCooking: Bool {
-        cook == .ready(isCooking: true)
     }
 }

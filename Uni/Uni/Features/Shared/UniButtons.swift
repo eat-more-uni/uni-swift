@@ -587,9 +587,7 @@ struct UniDockPlayButton: View {
 }
 
 /// A screen's main action, like Cook: a filled capsule with a symbol and a
-/// short verb, sized to its label. Collapsed, it's a circle holding just the
-/// symbol, as while the screen works out what the verb should be; expanding
-/// grows the label out of it.
+/// short verb, sized to its label.
 struct UniActionButton: View {
     enum Size {
         case regular
@@ -602,14 +600,11 @@ struct UniActionButton: View {
 
     @Environment(\.isEnabled) private var isEnabled
     @State private var taps = 0
-    /// The pill's full width, measured from its label.
-    @State private var expandedWidth: CGFloat = 0
 
     let title: String
     let systemImage: String
     var tint: Color = UniColor.terracotta
     var size: Size = .regular
-    var isExpanded = true
     let action: () -> Void
 
     var body: some View {
@@ -617,44 +612,22 @@ struct UniActionButton: View {
             taps += 1
             action()
         } label: {
-            // The label is always laid out; the capsule's width opens over it,
-            // so collapsing and expanding is one continuous horizontal grow.
-            // The slot is always the full pill, so the row never reflows; the
-            // capsule is pinned to its trailing edge and grows leftward.
-            label
-                .fixedSize()
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { expandedWidth = $0 }
-                .frame(width: isExpanded ? max(size.height, expandedWidth) : size.height, alignment: .leading)
-                .frame(height: size.height)
-                .background(tint, in: Capsule())
-                .clipShape(Capsule())
-                .contentShape(Capsule())
-                .frame(width: max(size.height, expandedWidth), alignment: .trailing)
-                .opacity(isEnabled ? 1 : 0.4)
+            HStack(spacing: UniSpace.s2) {
+                Image(systemName: systemImage)
+                    .font(.system(size: size.iconSize, weight: .bold))
+                Text(title)
+                    .font(size.font)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(UniColor.white)
+            .padding(.horizontal, UniSpace.s4)
+            .frame(height: size.height)
+            .background(tint, in: Capsule())
+            .contentShape(Capsule())
+            .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(UniGrowStyle())
-        .animation(.spring(response: 0.55, dampingFraction: 0.86), value: isExpanded)
         .sensoryFeedback(.impact(weight: .medium), trigger: taps)
-        .accessibilityLabel(title)
-    }
-
-    private var label: some View {
-        HStack(spacing: UniSpace.s2) {
-            Image(systemName: systemImage)
-                .font(.system(size: size.iconSize, weight: .bold))
-                .frame(width: size.iconSize + 2)
-            Text(title)
-                .font(size.font)
-                .lineLimit(1)
-                // The hidden label may change as it resolves; never cross-fade it.
-                .contentTransition(.identity)
-                .opacity(isExpanded ? 1 : 0)
-                .animation(.easeOut(duration: 0.28).delay(isExpanded ? 0.12 : 0), value: isExpanded)
-        }
-        .foregroundStyle(UniColor.white)
-        // Centers the symbol in the circle; the pill keeps the same inset.
-        .padding(.leading, (size.height - size.iconSize - 2) / 2)
-        .padding(.trailing, UniSpace.s4)
     }
 }
 

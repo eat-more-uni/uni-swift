@@ -285,9 +285,9 @@ these.
   opens cook mode at that step with the timer running.
   Until the recipe loads, each page shows a skeleton of its own shape.
 - **`RecipeActionRow`** sits just under the cover, above the title: Save on
-  the left, Cook on the right. Cook starts as a play circle while the page
-  works out whether it reads Cook or Resume, then grows its label out of
-  the circle. Save no longer floats over the cover.
+  the left, Cook on the right. A skeleton pill holds Cook's place while the
+  steps load; it reads Resume when the recipe has a cook mode in progress,
+  known before the page draws. Save no longer floats over the cover.
 - A recipe page opens on its cover and title, with the source's name under
   the title ("Your recipe" when there's none). The caret beside the source
   opens a bottom panel with the link, folders, status and dates.

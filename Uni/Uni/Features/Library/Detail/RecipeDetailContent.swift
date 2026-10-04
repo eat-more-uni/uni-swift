@@ -7,6 +7,9 @@ import SwiftUI
 /// where it sits on screen and re-lays itself out, and the content would jump.
 struct RecipeDetailContent: View {
     @Environment(CoverZoomCoordinator.self) private var coverZoom: CoverZoomCoordinator?
+    /// Read here rather than passed in, so the copy standing in during the
+    /// cover zoom knows Cook from Resume as well as the page does.
+    @Environment(CookMode.self) private var cookMode: CookMode?
 
     /// The page's coordinate space, which cover zoom measures in.
     nonisolated static let space = "recipeDetail"
@@ -23,10 +26,6 @@ struct RecipeDetailContent: View {
     var showDetails: () -> Void = {}
     /// Saves the recipe from the action row above the title.
     var save: () -> Void = {}
-    /// Whether this recipe has a cook mode session to go back to.
-    var isCooking = false
-    /// True while the cover zoom is carrying the page in or out.
-    var isMoving = false
     /// Opens cook mode at a step.
     var cook: (_ stepIndex: Int) -> Void = { _ in }
 
@@ -83,13 +82,10 @@ struct RecipeDetailContent: View {
         .padding(.bottom, UniSpace.s3)
     }
 
-    /// Cook settles once the steps have loaded and this is the page itself,
-    /// not the copy standing in while the cover zooms, which can't know
-    /// about a cook mode in progress.
     private var cookState: RecipeActionRow.Cook {
-        guard showsDetails else { return .pending }
+        guard showsDetails else { return .loading }
         if recipe.instructions.isEmpty { return .unavailable }
-        return reportsLayout && !isMoving ? .ready(isCooking: isCooking) : .pending
+        return .ready(isCooking: cookMode?.isCooking(recipe.id) == true)
     }
 
     private var methodSection: some View {
