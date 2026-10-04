@@ -132,19 +132,14 @@ struct AnnotatedInstructionEditor: UIViewRepresentable {
 /// Picks a fixed duration or a range for a timer annotation.
 struct TimerDurationPicker: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var minimum = DurationParts(seconds: 600)
-    @State private var maximum = DurationParts(seconds: 900)
-    @State private var isRange = false
+    @State private var duration = TimerDuration(minimumSeconds: 600, maximumSeconds: 600)
 
     /// The selected text the timer will cover, or nil to insert new text.
     let selectedText: String?
     let add: (TimerDuration) -> Void
 
-    private var duration: TimerDuration? {
-        let low = minimum.totalSeconds
-        let high = isRange ? maximum.totalSeconds : low
-        guard low > 0, high >= low else { return nil }
-        return TimerDuration(minimumSeconds: low, maximumSeconds: high)
+    private var isValid: Bool {
+        duration.minimumSeconds > 0 && duration.maximumSeconds >= duration.minimumSeconds
     }
 
     var body: some View {
@@ -155,14 +150,8 @@ struct TimerDurationPicker: View {
                         Text(selectedText)
                     }
                 }
-                Section(isRange ? "At least" : "Length") {
-                    DurationWheels(parts: $minimum)
-                }
                 Section {
-                    Toggle("Range", isOn: $isRange)
-                    if isRange {
-                        DurationWheels(parts: $maximum)
-                    }
+                    UniDurationPicker(duration: $duration, allowsRange: true)
                 }
             }
             .navigationTitle("Timer")
@@ -173,53 +162,13 @@ struct TimerDurationPicker: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
-                        guard let duration else { return }
                         add(duration)
                         dismiss()
                     }
-                    .disabled(duration == nil)
+                    .disabled(!isValid)
                     .accessibilityIdentifier("timer-duration-add")
                 }
             }
         }
-    }
-}
-
-/// A duration split for the hour, minute and second wheels.
-struct DurationParts: Equatable {
-    var hours: Int
-    var minutes: Int
-    var seconds: Int
-
-    init(seconds total: Int) {
-        hours = total / 3600
-        minutes = total % 3600 / 60
-        seconds = total % 60
-    }
-
-    var totalSeconds: Int { hours * 3600 + minutes * 60 + seconds }
-}
-
-private struct DurationWheels: View {
-    @Binding var parts: DurationParts
-
-    var body: some View {
-        HStack(spacing: 0) {
-            wheel("hr", selection: $parts.hours, range: 0..<24)
-            wheel("min", selection: $parts.minutes, range: 0..<60)
-            wheel("sec", selection: $parts.seconds, range: 0..<60)
-        }
-        .frame(height: 140)
-    }
-
-    private func wheel(_ unit: String, selection: Binding<Int>, range: Range<Int>) -> some View {
-        Picker(unit, selection: selection) {
-            ForEach(range, id: \.self) { value in
-                Text("\(value) \(unit)").tag(value)
-            }
-        }
-        .pickerStyle(.wheel)
-        .frame(maxWidth: .infinity)
-        .clipped()
     }
 }

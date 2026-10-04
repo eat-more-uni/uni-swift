@@ -47,8 +47,8 @@ nonisolated enum AnnotationRanges {
 
 /// A timer's length: fixed when both ends are equal.
 nonisolated struct TimerDuration: Equatable {
-    let minimumSeconds: Int
-    let maximumSeconds: Int
+    var minimumSeconds: Int
+    var maximumSeconds: Int
 }
 
 /// Reads and writes durations like "10 minutes" and "5–10 min", by the same
