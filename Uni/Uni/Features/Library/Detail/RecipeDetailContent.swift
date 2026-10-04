@@ -25,6 +25,8 @@ struct RecipeDetailContent: View {
     var save: () -> Void = {}
     /// Whether this recipe has a cook mode session to go back to.
     var isCooking = false
+    /// True while the cover zoom is carrying the page in or out.
+    var isMoving = false
     /// Opens cook mode at a step.
     var cook: (_ stepIndex: Int) -> Void = { _ in }
 
@@ -87,7 +89,7 @@ struct RecipeDetailContent: View {
     private var cookState: RecipeActionRow.Cook {
         guard showsDetails else { return .pending }
         if recipe.instructions.isEmpty { return .unavailable }
-        return reportsLayout ? .ready(isCooking: isCooking) : .pending
+        return reportsLayout && !isMoving ? .ready(isCooking: isCooking) : .pending
     }
 
     private var methodSection: some View {

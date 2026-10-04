@@ -11,6 +11,8 @@ struct RecipeActionRow: View {
         case unavailable
     }
 
+    @State private var isRevealed = false
+
     let isSaved: Bool
     let cook: Cook
     let startCooking: () -> Void
@@ -37,7 +39,7 @@ struct RecipeActionRow: View {
                     title: isCooking ? "Resume" : "Cook",
                     systemImage: "play.fill",
                     size: .small,
-                    isExpanded: cook != .pending,
+                    isExpanded: cook != .pending && isRevealed,
                     action: { if cook != .pending { startCooking() } }
                 )
                 .accessibilityHint(isCooking ? "Goes back to cook mode" : "Steps through the instructions one at a time")
@@ -46,6 +48,13 @@ struct RecipeActionRow: View {
             }
         }
         .animation(.spring(response: 0.42, dampingFraction: 0.74), value: cook)
+        // Grows a beat after it settles, so the grow plays on screen even when
+        // the page appears already knowing the label.
+        .task(id: cook == .pending) {
+            guard cook != .pending, !isRevealed else { return }
+            try? await Task.sleep(for: .milliseconds(180))
+            isRevealed = true
+        }
     }
 
     private var isCooking: Bool {

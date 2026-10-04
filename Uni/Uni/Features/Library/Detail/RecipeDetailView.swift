@@ -70,6 +70,7 @@ struct RecipeDetailView: View {
                     showDetails: { showsRecipeDetails = true },
                     save: { Task { await bookmark() } },
                     isCooking: cookMode?.isCooking(recipe.id) == true,
+                    isMoving: isMoving,
                     cook: { startCooking(CookStart(stepIndex: $0)) }
                 )
                 .environment(\.startCooking) { startCooking($0) }

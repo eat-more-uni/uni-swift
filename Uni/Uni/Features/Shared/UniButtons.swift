@@ -619,6 +619,8 @@ struct UniActionButton: View {
         } label: {
             // The label is always laid out; the capsule's width opens over it,
             // so collapsing and expanding is one continuous horizontal grow.
+            // The slot is always the full pill, so the row never reflows; the
+            // capsule is pinned to its trailing edge and grows leftward.
             label
                 .fixedSize()
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { expandedWidth = $0 }
@@ -627,6 +629,7 @@ struct UniActionButton: View {
                 .background(tint, in: Capsule())
                 .clipShape(Capsule())
                 .contentShape(Capsule())
+                .frame(width: max(size.height, expandedWidth), alignment: .trailing)
                 .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(UniGrowStyle())
