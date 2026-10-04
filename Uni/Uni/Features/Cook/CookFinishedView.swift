@@ -18,7 +18,6 @@ struct CookFinishedView: View {
 
             VStack(spacing: 0) {
                 hero
-                Spacer(minLength: UniSpace.s6)
                 message
                 Spacer(minLength: UniSpace.s6)
                 UniWideButton("Back to recipes", tint: UniColor.terracotta, action: done)
@@ -47,14 +46,21 @@ struct CookFinishedView: View {
         .accessibilityAddTraits(.isModal)
     }
 
+    /// The dish's cover, or without one a terracotta wash, since the title
+    /// already reads below.
+    @ViewBuilder
+    private var cover: some View {
+        if session.coverPath != nil {
+            RecipeCoverImage(path: session.coverPath, refreshID: coverRefreshID)
+        } else {
+            UniColor.timerChip
+        }
+    }
+
     private var hero: some View {
-        RecipeCoverImage(
-            path: session.coverPath,
-            refreshID: coverRefreshID,
-            placeholderTitle: session.recipeTitle
-        )
+        cover
         .frame(maxWidth: .infinity)
-        .frame(height: 340)
+        .frame(height: 300)
         .scaleEffect(hasArrived || reduceMotion ? 1 : 1.18)
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: UniRadius.lg, bottomTrailingRadius: UniRadius.lg))
         .overlay(alignment: .bottom) { seal.offset(y: 44) }
@@ -112,13 +118,15 @@ private struct ConfettiBurst: View {
         UniColor.terracotta, UniColor.terracottaLight, UniColor.terracottaBright, UniColor.surfaceWarm2, UniColor.ink1,
     ]
     private static let lifetime: TimeInterval = 2.2
+    /// Where the seal sits: the bottom of the hero, in screen points.
+    private static let sealCenter: CGFloat = 300
 
     var body: some View {
         TimelineView(.animation) { timeline in
             let elapsed = timeline.date.timeIntervalSince(start)
             Canvas { context, size in
                 guard elapsed < Self.lifetime else { return }
-                let origin = CGPoint(x: size.width / 2, y: 340 + 44)
+                let origin = CGPoint(x: size.width / 2, y: Self.sealCenter)
                 for piece in Self.pieces {
                     let t = elapsed
                     let x = origin.x + piece.velocity.dx * t
