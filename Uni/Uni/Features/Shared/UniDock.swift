@@ -11,18 +11,28 @@ struct UniDock: View {
     var compactness: CGFloat = 0
     /// Shown in place of the profile icon when the cook has one.
     var profilePhoto: URL?
+    /// Goes back to the cook mode in progress; nil while there's none.
+    var resumeCooking: (() -> Void)?
+    var resumeTitle = "Back to cook mode"
 
     /// The smallest the dock gets, as a fraction of full size.
     private let minimumScale: CGFloat = 0.9
 
     var body: some View {
-        UniFloatingPicker(
-            selection: $selection,
-            items: UniDockItem.allCases,
-            systemImage: { $0.systemImage },
-            title: { $0.title },
-            photo: { $0 == .profile ? profilePhoto : nil }
-        )
+        HStack(spacing: UniSpace.s2) {
+            if let resumeCooking {
+                UniDockPlayButton(title: resumeTitle, action: resumeCooking)
+                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+            }
+            UniFloatingPicker(
+                selection: $selection,
+                items: UniDockItem.allCases,
+                systemImage: { $0.systemImage },
+                title: { $0.title },
+                photo: { $0 == .profile ? profilePhoto : nil }
+            )
+        }
+        .animation(.spring(response: 0.45, dampingFraction: 0.7), value: resumeCooking == nil)
         .padding(.horizontal, UniSpace.s4)
         .scaleEffect(1 - (1 - minimumScale) * compactness, anchor: .bottom)
     }

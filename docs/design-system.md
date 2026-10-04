@@ -304,8 +304,11 @@ time left, pause or resume, and stop; a finished one rings until it's
 dismissed. Timers from other steps stay in sight as **`CookTimerTray`**
 capsules under the bar, and tapping one goes back to its step. There is one
 cook mode at a time (**`CookMode`**): leaving keeps its step and timers, Cook
-reads Resume, and cooking another recipe asks before stopping the first
-one's timers. The last step's Finish opens **`CookFinishedView`**: the cover
+reads Resume, a terracotta **`UniDockPlayButton`** appears at the left of the
+navigation dock to go back to it, and cooking another recipe asks before
+stopping the first one's timers. Steps stop at fixed points: the first at the
+top, every later one with the bottom of the one before showing; a swipe
+moves one step and lands where a tap would. The last step's Finish opens **`CookFinishedView`**: the cover
 as hero, a terracotta seal in a burst of confetti, and Back to recipes. **`UniDurationPicker`** gives the editor
 and cook mode the same hour, minute and second wheels; only the editor
 shows Range.

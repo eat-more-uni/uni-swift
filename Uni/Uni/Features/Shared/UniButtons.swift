@@ -490,6 +490,49 @@ struct UniUnderlinedPicker<Option: Hashable>: View {
     }
 }
 
+/// The dock's way back into cook mode: a terracotta disc with a play glyph,
+/// the dock's height, breathing gently while the cook is away.
+struct UniDockPlayButton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var taps = 0
+    @State private var isBreathing = false
+
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            taps += 1
+            action()
+        } label: {
+            Image(systemName: "play.fill")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(UniColor.white)
+                .offset(x: 1.5)
+                .frame(width: Self.side, height: Self.side)
+                .background(UniGradient.cta, in: Circle())
+                .background {
+                    Circle()
+                        .fill(UniColor.terracotta.opacity(0.35))
+                        .scaleEffect(isBreathing ? 1.22 : 1)
+                        .opacity(isBreathing ? 0 : 1)
+                }
+                .uniShadow(.floatSmall)
+                .contentShape(Circle())
+        }
+        .buttonStyle(UniShrinkStyle())
+        .sensoryFeedback(.impact(weight: .medium), trigger: taps)
+        .accessibilityLabel(title)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { isBreathing = true }
+        }
+    }
+
+    /// The dock's own height, so the two sit level.
+    static let side = UniDockMetrics.itemHeight + UniDockMetrics.inset * 2
+}
+
 /// A screen's leading action, like Cook: a filled capsule with a symbol and
 /// a short verb, sized to its label.
 struct UniActionButton: View {

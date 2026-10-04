@@ -55,6 +55,12 @@ final class CookMode {
         Task { await session.startTimer(seconds: timerSeconds, for: step.id) }
     }
 
+    /// Shows the session in progress again.
+    func resume() {
+        guard session != nil else { return }
+        isPresented = true
+    }
+
     /// Hides cook mode; its session and timers carry on.
     func leave() {
         isPresented = false

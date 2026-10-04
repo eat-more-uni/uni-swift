@@ -30,12 +30,8 @@ struct MainTabView: View {
                     UniActionDock(actions: actions)
                         .transition(dockTransition)
                 } else {
-                    UniDock(
-                        selection: $selectedItem,
-                        compactness: dockScroll.compactness,
-                        profilePhoto: profilePhoto
-                    )
-                    .transition(dockTransition)
+                    navigationDock
+                        .transition(dockTransition)
                 }
             }
         }
@@ -64,6 +60,18 @@ struct MainTabView: View {
 
     private var dockTransition: AnyTransition {
         reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+    }
+
+    private var navigationDock: some View {
+        let resume: (() -> Void)? = cookMode.session == nil ? nil : { cookMode.resume() }
+        let title = "Back to cooking \(cookMode.session?.recipeTitle ?? "")"
+        return UniDock(
+            selection: $selectedItem,
+            compactness: dockScroll.compactness,
+            profilePhoto: profilePhoto,
+            resumeCooking: resume,
+            resumeTitle: title
+        )
     }
 
     /// A swipe slides to the neighbouring destination; dock taps switch
