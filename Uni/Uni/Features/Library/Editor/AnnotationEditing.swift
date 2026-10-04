@@ -113,6 +113,21 @@ extension RecipeEditorViewModel.EditableInstruction {
         setTextKeepingAnnotations(updated)
     }
 
+    /// Takes the text a chip editor shows after an edit. A chip the edit
+    /// deleted takes its annotation with it; the rest move with their words.
+    /// Returns whether any annotation was deleted.
+    @discardableResult
+    mutating func applyDisplayed(_ newText: String, spans: [UniChipSpan]) -> Bool {
+        let locations = Dictionary(spans.map { ($0.chip.id, $0.range.location) }, uniquingKeysWith: { first, _ in first })
+        let kept = annotations.compactMap { annotation in
+            locations[annotation.id].map { annotation.moved(by: $0 - annotation.range.location) }
+        }
+        let deletedAny = kept.count < annotations.count
+        annotations = kept
+        setTextKeepingAnnotations(newText)
+        return deletedAny
+    }
+
     /// Links the selected text to an ingredient, or with only a caret,
     /// inserts the ingredient's name there and links that. Returns the
     /// linked range.

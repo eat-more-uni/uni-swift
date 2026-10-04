@@ -1,45 +1,36 @@
 import SwiftUI
 import UIKit
 
-/// A step's text with its annotations styled in place. While it has focus,
-/// a toolbar above the keyboard links the selection to an ingredient, times
-/// it, unlinks it, or runs Auto annotate.
+/// A step's text with each annotation shown as a chip in place of its words.
+/// Typing moves chips along; deleting a chip deletes its words and its
+/// annotation, as one undoable step.
 ///
-/// Built on `UITextView` because it reports each edit's exact range, which
-/// the annotations follow; the rules themselves live in `AnnotationRanges`.
+/// Built on `UITextView`, whose text attachments make each chip one whole
+/// character that the caret can't enter.
 struct AnnotatedInstructionEditor: UIViewRepresentable {
     @Binding var instruction: RecipeEditorViewModel.EditableInstruction
-    let ingredients: [RecipeEditorViewModel.EditableIngredient]
-    /// Asks for a duration for the selection, when it doesn't spell one out.
-    let chooseDuration: (NSRange) -> Void
-    let autoAnnotate: () -> Void
     let editingBegan: () -> Void
     let editingEnded: () -> Void
+    /// The selection, in the instruction's plain text.
     let selectionChanged: (NSRange) -> Void
+    /// Runs an edit that deletes annotations as an undo step of its own.
+    let annotationEdit: (() -> Void) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> UniChipTextView {
         let textView = UniChipTextView()
         textView.delegate = context.coordinator
-        textView.font = Self.font
+        textView.textFont = Self.font
         textView.accessibilityIdentifier = "recipe-instruction-\(instruction.id)"
         textView.accessibilityLabel = "Instruction"
-        context.coordinator.textView = textView
         return textView
     }
 
     func updateUIView(_ textView: UniChipTextView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
-        if textView.text != instruction.text {
-            let selection = coordinator.pendingSelection ?? textView.selectedRange
-            textView.text = instruction.text
-            textView.selectedRange = Self.clamp(selection, to: textView.text)
-        }
-        coordinator.pendingSelection = nil
-        coordinator.restyle(textView)
-        coordinator.refreshToolbar(for: textView)
+        coordinator.show(instruction, in: textView)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UniChipTextView, context: Context) -> CGSize? {
@@ -50,181 +41,90 @@ struct AnnotatedInstructionEditor: UIViewRepresentable {
 
     private static var font: UIFont { .preferredFont(forTextStyle: .body) }
 
-    private static func clamp(_ range: NSRange, to text: String) -> NSRange {
-        let length = (text as NSString).length
-        let location = min(range.location, length)
-        return NSRange(location: location, length: min(range.length, length - location))
-    }
-
     @MainActor
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: AnnotatedInstructionEditor
-        /// Where to put the caret after an action changes the text.
-        var pendingSelection: NSRange?
-        private var pendingEdit: (range: NSRange, replacement: String)?
-        weak var textView: UITextView?
+        /// What the text view shows, so an update that changes nothing
+        /// doesn't rebuild it and lose the input method's marked text.
+        private var shown: Shown?
 
-        private lazy var ingredientItem = UIBarButtonItem(
-            title: "Ingredient", image: UIImage(systemName: "carrot"), menu: nil
-        )
-        private lazy var timerItem = UIBarButtonItem(
-            title: "Timer", image: UIImage(systemName: "timer"),
-            primaryAction: UIAction { [weak self] _ in self?.addTimer() }
-        )
-        private lazy var unlinkItem = UIBarButtonItem(
-            title: "Remove annotation", image: UIImage(systemName: "eraser"),
-            primaryAction: UIAction { [weak self] _ in self?.unlink() }
-        )
-        private lazy var autoAnnotateItem = UIBarButtonItem(
-            title: "Auto annotate", image: UIImage(systemName: "wand.and.sparkles"),
-            primaryAction: UIAction { [weak self] _ in self?.parent.autoAnnotate() }
-        )
-
-        lazy var toolbar: UIToolbar = {
-            let toolbar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
-            ingredientItem.accessibilityLabel = "Link ingredient"
-            timerItem.accessibilityLabel = "Add timer"
-            unlinkItem.accessibilityLabel = "Remove annotation"
-            autoAnnotateItem.accessibilityLabel = "Auto annotate"
-            toolbar.items = [
-                ingredientItem, timerItem, unlinkItem,
-                .flexibleSpace(), autoAnnotateItem,
-            ]
-            toolbar.sizeToFit()
-            return toolbar
-        }()
+        private struct Shown: Equatable {
+            let text: String
+            let annotations: [InstructionAnnotation]
+        }
 
         init(_ parent: AnnotatedInstructionEditor) {
             self.parent = parent
         }
 
+        /// Rebuilds the text view when the instruction changed elsewhere, as
+        /// when linking, undoing or auto annotating, keeping the caret where
+        /// it was in the plain text, or after a newly inserted chip.
+        func show(_ instruction: RecipeEditorViewModel.EditableInstruction, in textView: UniChipTextView) {
+            let content = Shown(text: instruction.text, annotations: instruction.annotations)
+            guard content != shown, textView.markedTextRange == nil else { return }
+            let selection = textView.plainSelection
+            let previousIDs = shown.map { Set($0.annotations.map(\.id)) }
+            shown = content
+            textView.show(instruction.text, spans: instruction.annotations.map { $0.span() })
+            textView.plainSelection = Self.selection(selection, after: instruction, previousIDs: previousIDs)
+        }
+
+        /// A new chip where the selection was, as after linking it or
+        /// inserting at the caret, puts the caret past it so typing continues
+        /// the sentence. Otherwise the selection keeps its place.
+        private static func selection(
+            _ selection: NSRange,
+            after instruction: RecipeEditorViewModel.EditableInstruction,
+            previousIDs: Set<UUID>?
+        ) -> NSRange {
+            let length = (instruction.text as NSString).length
+            if let previousIDs, let added = instruction.annotations.first(where: { annotation in
+                !previousIDs.contains(annotation.id)
+                    && annotation.range.location - 1 <= selection.location
+                    && selection.location <= NSMaxRange(annotation.range)
+            }) {
+                return NSRange(location: min(length, NSMaxRange(added.range)), length: 0)
+            }
+            let location = min(length, selection.location)
+            return NSRange(location: location, length: min(selection.length, length - location))
+        }
+
         // MARK: Editing
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            pendingEdit = (range, text)
+            // Typing beside a chip mustn't inherit its attachment.
+            if let textView = textView as? UniChipTextView {
+                textView.typingAttributes = textView.textAttributes
+            }
             return true
         }
 
         func textViewDidChange(_ textView: UITextView) {
-            self.textView = textView
+            guard let textView = textView as? UniChipTextView else { return }
+            let displayed = textView.content
             var instruction = parent.instruction
-            if let edit = pendingEdit,
-               (instruction.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement) == textView.text {
-                instruction.replaceText(in: edit.range, with: edit.replacement)
+            let deletedAnnotation = instruction.applyDisplayed(displayed.text, spans: displayed.spans)
+            shown = Shown(text: instruction.text, annotations: instruction.annotations)
+            if deletedAnnotation {
+                parent.annotationEdit { parent.instruction = instruction }
             } else {
-                // Dictation and some keyboards change text without saying
-                // where; compare old and new text instead.
-                instruction.text = textView.text
+                parent.instruction = instruction
             }
-            pendingEdit = nil
-            parent.instruction = instruction
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
-            self.textView = textView
-            parent.selectionChanged(textView.selectedRange)
-            refreshToolbar(for: textView)
+            guard let textView = textView as? UniChipTextView else { return }
+            parent.selectionChanged(textView.plainSelection)
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
-            self.textView = textView
             parent.editingBegan()
-            parent.selectionChanged(textView.selectedRange)
-            refreshToolbar(for: textView)
+            textViewDidChangeSelection(textView)
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
             parent.editingEnded()
-        }
-
-        // MARK: Styling
-
-        /// What the text view was last styled for. Restyling invalidates its
-        /// layout, which SwiftUI answers with another update, so styling the
-        /// same content twice would loop.
-        private var styled: (text: String, annotations: [InstructionAnnotation])?
-        private var menuIngredients: [MenuIngredient]?
-
-        func restyle(_ textView: UniChipTextView) {
-            // Restyling mid-composition would cancel the input method's
-            // marked text, as when typing Chinese.
-            guard textView.markedTextRange == nil else { return }
-            let content = (textView.text ?? "", parent.instruction.annotations)
-            if let styled, styled.text == content.0, styled.annotations == content.1 { return }
-            styled = content
-            textView.applyChips(parent.instruction.annotations.map(\.chip), font: AnnotatedInstructionEditor.font, color: .label)
-        }
-
-        // MARK: Toolbar
-
-        func refreshToolbar(for textView: UITextView) {
-            let ingredients = parent.ingredients.map(MenuIngredient.init)
-            if ingredients != menuIngredients {
-                menuIngredients = ingredients
-                ingredientItem.menu = ingredientMenu()
-            }
-            unlinkItem.isEnabled = !parent.instruction.annotations(touching: textView.selectedRange).isEmpty
-        }
-
-        /// What the ingredient menu shows of each ingredient.
-        private struct MenuIngredient: Equatable {
-            let id: UUID
-            let text: String
-            let quantity: String
-            let unit: String
-
-            init(_ ingredient: RecipeEditorViewModel.EditableIngredient) {
-                id = ingredient.id
-                text = ingredient.text
-                quantity = ingredient.quantity
-                unit = ingredient.unit
-            }
-        }
-
-        private func ingredientMenu() -> UIMenu {
-            let named = parent.ingredients.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
-            guard !named.isEmpty else {
-                return UIMenu(children: [UIAction(title: "Add an ingredient first.", attributes: .disabled) { _ in }])
-            }
-            return UIMenu(title: "Link ingredient", children: named.map { ingredient in
-                let amount = [ingredient.quantity, ingredient.unit]
-                    .map { $0.trimmingCharacters(in: .whitespaces) }
-                    .filter { !$0.isEmpty }
-                    .joined(separator: " ")
-                return UIAction(title: ingredient.text, subtitle: amount.isEmpty ? nil : amount) { [weak self] _ in
-                    self?.link(ingredient)
-                }
-            })
-        }
-
-        private func link(_ ingredient: RecipeEditorViewModel.EditableIngredient) {
-            guard let textView else { return }
-            var instruction = parent.instruction
-            let linked = instruction.link(
-                ingredientID: ingredient.id, name: ingredient.text, selection: textView.selectedRange
-            )
-            pendingSelection = NSRange(location: NSMaxRange(linked), length: 0)
-            parent.instruction = instruction
-        }
-
-        private func addTimer() {
-            guard let textView else { return }
-            let selection = textView.selectedRange
-            guard let duration = parent.instruction.duration(in: selection) else {
-                parent.chooseDuration(selection)
-                return
-            }
-            var instruction = parent.instruction
-            let timed = instruction.addTimer(duration, selection: selection)
-            pendingSelection = NSRange(location: NSMaxRange(timed), length: 0)
-            parent.instruction = instruction
-        }
-
-        private func unlink() {
-            guard let textView else { return }
-            var instruction = parent.instruction
-            instruction.removeAnnotations(touching: textView.selectedRange)
-            parent.instruction = instruction
         }
     }
 }
