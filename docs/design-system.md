@@ -298,7 +298,9 @@ these.
 header has Leave (a chevron that keeps the session), the recipe's name, and
 an ✕ that ends it, which stops the session after asking if timers are running. "Step 2 of
 8" sits as a small label above a thin terracotta progress bar, and the
-screen stays awake. A step taller than the screen scrolls freely; snapping
+screen stays awake. Dragging along the bar scrubs through the steps: a
+terracotta bubble over the finger names the step, each new step ticks, and
+the carousel follows. VoiceOver adjusts it a step at a time. A step taller than the screen scrolls freely; snapping
 only happens on crossing into another step. Starting a timer scrolls its
 card into view. The steps
 form a vertical carousel that snaps one step at a time: the step at the

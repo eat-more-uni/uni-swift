@@ -45,7 +45,7 @@ struct CookModeView: View {
 
     private var cooking: some View {
         VStack(spacing: 0) {
-            CookModeHeader(session: session, close: cookMode.leave, end: requestEnd)
+            CookModeHeader(session: session, close: cookMode.leave, end: requestEnd) { jumpTarget = $0 }
             let elsewhere = session.timers(otherThan: session.activeStep?.id)
             if !elsewhere.isEmpty {
                 CookTimerTray(timers: elsewhere, stepNumber: session.stepNumber(of:)) { timer in
@@ -69,6 +69,7 @@ private struct CookModeHeader: View {
     let session: CookSession
     let close: () -> Void
     let end: () -> Void
+    let scrub: (Int) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s2) {
@@ -88,7 +89,8 @@ private struct CookModeHeader: View {
                 .contentTransition(.numericText())
                 .animation(UniMotion.standard, value: session.activeIndex)
                 .padding(.top, UniSpace.s1)
-            CookProgressBar(progress: session.progress)
+            CookProgressBar(activeIndex: session.activeIndex, stepCount: session.steps.count, scrub: scrub)
+                .padding(.vertical, -UniSpace.s3)
         }
         .padding(.horizontal, UniSpace.s4)
         .padding(.top, UniSpace.s2)
@@ -97,25 +99,87 @@ private struct CookModeHeader: View {
     }
 }
 
-/// A thin bar that fills to the step in focus.
+/// A thin bar that fills to the step in focus. Dragging along it scrubs
+/// through the steps, with a bubble over the finger naming the step.
 struct CookProgressBar: View {
-    let progress: Double
+    @State private var width: CGFloat = 0
+    @State private var scrubX: CGFloat?
+
+    let activeIndex: Int
+    let stepCount: Int
+    /// Goes to a step as the finger passes over it.
+    var scrub: (Int) -> Void = { _ in }
+
+    private var progress: Double {
+        stepCount == 0 ? 0 : Double(shownIndex + 1) / Double(stepCount)
+    }
+
+    private var shownIndex: Int {
+        scrubX.map(step(at:)) ?? activeIndex
+    }
 
     var body: some View {
         Capsule()
             .fill(UniColor.hairline)
-            .frame(height: 4)
+            .frame(height: scrubX == nil ? 4 : 6)
             .overlay(alignment: .leading) {
-                GeometryReader { geometry in
-                    Capsule()
-                        .fill(UniColor.terracotta)
-                        .frame(width: geometry.size.width * progress)
+                Capsule()
+                    .fill(UniColor.terracotta)
+                    .frame(width: width * progress)
+            }
+            .overlay(alignment: .leading) {
+                if let scrubX {
+                    Text("Step \(shownIndex + 1)")
+                        .font(UniFont.buttonSmall.font)
+                        .monospacedDigit()
+                        .foregroundStyle(UniColor.white)
+                        .padding(.horizontal, UniSpace.s3)
+                        .frame(height: 28)
+                        .background(UniColor.terracotta, in: Capsule())
+                        .uniShadow(.floatSmall)
+                        .fixedSize()
+                        .alignmentGuide(.leading) { size in
+                            -min(max(0, scrubX - size.width / 2), max(0, width - size.width))
+                        }
+                        .offset(y: -30)
+                        .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
+                        .allowsHitTesting(false)
                 }
             }
+            .animation(UniMotion.standard, value: scrubX == nil)
             .animation(UniMotion.glide, value: progress)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            // A finger-sized strip around the thin bar.
+            .frame(height: 28)
+            .contentShape(Rectangle())
+            .gesture(scrubGesture)
+            .sensoryFeedback(.selection, trigger: shownIndex)
             .accessibilityElement()
-            .accessibilityLabel("Progress")
-            .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))
+            .accessibilityLabel("Step")
+            .accessibilityValue("\(activeIndex + 1) of \(stepCount)")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: scrub(min(stepCount - 1, activeIndex + 1))
+                case .decrement: scrub(max(0, activeIndex - 1))
+                @unknown default: break
+                }
+            }
+    }
+
+    private var scrubGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let before = scrubX.map(step(at:))
+                scrubX = min(max(0, value.location.x), width)
+                let now = step(at: scrubX ?? 0)
+                if now != before { scrub(now) }
+            }
+            .onEnded { _ in scrubX = nil }
+    }
+
+    private func step(at x: CGFloat) -> Int {
+        guard stepCount > 0, width > 0 else { return 0 }
+        return min(stepCount - 1, max(0, Int(x / width * CGFloat(stepCount))))
     }
 }
 
@@ -196,6 +260,8 @@ struct CookStepCarousel: View {
             withAnimation(UniMotion.glide) {
                 position.scrollTo(y: stop(for: target))
             } completion: {
+                // A later jump, as while scrubbing, takes over.
+                guard jumpingTo == target else { return }
                 jumpingTo = nil
                 session.move(to: target)
             }
