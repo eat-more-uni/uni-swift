@@ -32,42 +32,109 @@ struct RecipeMethodSection: View {
     /// False shows a skeleton of each page until the recipe loads.
     let isLoaded: Bool
     @Binding var page: RecipeMethodPage
+    var showDetails: () -> Void = {}
+    var titleBottomChanged: (CGFloat) -> Void = { _ in }
 
-    /// Which way the page just turned, so the new one slides in from there.
     @State private var turnsForward = true
+    @State private var pickerProgress: CGFloat?
+    @GestureState(resetTransaction: Transaction(animation: UniMotion.glide))
+    private var pageDragX: CGFloat = 0
+    @State private var pageWidth: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s4) {
-            pageToggle
+            stickyHeader
 
-            ZStack(alignment: .top) {
-                pageContent
+            ZStack(alignment: .topLeading) {
+                pageContent(for: page)
                     .id(page)
                     .transition(.push(from: turnsForward ? .trailing : .leading))
+                    .offset(x: currentPageOffset)
+
+                if let adjacentPage {
+                    pageContent(for: adjacentPage)
+                        .offset(x: (CGFloat(adjacentPage.rawValue) - pageProgress) * pageStride)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                guard $0.isFinite, $0 > 0, abs(pageWidth - $0) > 0.5 else { return }
+                pageWidth = $0
+            }
         }
         .contentShape(Rectangle())
         .simultaneousGesture(swipe)
     }
 
+    private var stickyHeader: some View {
+        let pinnedTop = RecipeDetailMetrics.pinnedHeaderTop
+        return VStack(alignment: .leading, spacing: UniSpace.s6) {
+            titleRow
+            pageToggle
+        }
+        .background(UniColor.canvas)
+        .visualEffect { content, geometry in
+            let minY = geometry.frame(in: .named(RecipeDetailContent.space)).minY
+            return content.offset(y: max(0, pinnedTop - minY))
+        }
+        .zIndex(1)
+    }
+
+    /// The full title and source remain unchanged when the header pins.
+    private var titleRow: some View {
+        VStack(alignment: .leading, spacing: UniSpace.s1) {
+            Text(recipe.displayTitle)
+                .uniText(UniFont.section)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: UniSpace.s1) {
+                Text(RecipeDetails.sourceLine(for: recipe))
+                    .uniText(UniFont.label)
+                    .foregroundStyle(UniColor.ink3)
+                    .lineLimit(1)
+                    .onTapGesture(perform: showDetails)
+                    .accessibilityHidden(true)
+                UniIconButton(
+                    "Recipe details",
+                    systemImage: "chevron.down",
+                    size: .compact,
+                    tint: UniColor.ink3,
+                    action: showDetails
+                )
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.frame(in: .named(RecipeDetailContent.space)).maxY
+        } action: { bottom in
+            titleBottomChanged(bottom)
+        }
+    }
+
     private var pageToggle: some View {
-        UniSegmentedPicker(
+        UniUnderlinedPicker(
             options: RecipeMethodPage.allCases,
             selection: Binding(get: { page }, set: { turn(to: $0) }),
             title: \.title,
-            count: { isLoaded ? count(of: $0) : nil }
+            progress: Binding(
+                get: { pickerProgress ?? pageProgress },
+                set: { pickerProgress = $0 }
+            )
         )
     }
 
     @ViewBuilder
-    private var pageContent: some View {
+    private func pageContent(for page: RecipeMethodPage) -> some View {
         switch (page, isLoaded) {
         case (.ingredients, true):
-            RecipeIngredientList(ingredients: recipe.ingredients)
+            VStack(alignment: .leading, spacing: UniSpace.s4) {
+                RecipeIngredientList(ingredients: recipe.ingredients)
+                countFooter(recipe.ingredients.count, singular: "ingredient")
+            }
         case (.instructions, true):
-            RecipeStepList(instructions: recipe.instructions)
+            VStack(alignment: .leading, spacing: UniSpace.s4) {
+                RecipeStepList(instructions: recipe.instructions)
+                countFooter(recipe.instructions.count, singular: "instruction")
+            }
         case (.ingredients, false):
             ingredientSkeleton
         case (.instructions, false):
@@ -77,23 +144,48 @@ struct RecipeMethodSection: View {
 
     private var swipe: some Gesture {
         DragGesture(minimumDistance: 24)
+            .updating($pageDragX) { value, dragX, _ in
+                guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
+                let atFirstPage = page == .ingredients && value.translation.width > 0
+                let atLastPage = page == .instructions && value.translation.width < 0
+                dragX = atFirstPage || atLastPage ? 0 : value.translation.width
+            }
             .onEnded { value in
                 guard let newPage = page.turned(by: value.translation) else { return }
                 turn(to: newPage)
             }
     }
 
+    private var pageProgress: CGFloat {
+        if let pickerProgress { return pickerProgress }
+        guard pageWidth > 0 else { return CGFloat(page.rawValue) }
+        return min(1, max(0, CGFloat(page.rawValue) - pageDragX / pageStride))
+    }
+
+    private var currentPageOffset: CGFloat {
+        (CGFloat(page.rawValue) - pageProgress) * pageStride
+    }
+
+    private var pageStride: CGFloat {
+        pageWidth + UniSpace.s4
+    }
+
+    private var adjacentPage: RecipeMethodPage? {
+        let current = CGFloat(page.rawValue)
+        guard abs(pageProgress - current) > 0.001 else { return nil }
+        return pageProgress > current ? .instructions : .ingredients
+    }
+
     private func turn(to newPage: RecipeMethodPage) {
         guard newPage != page else { return }
         turnsForward = newPage.rawValue > page.rawValue
-        withAnimation(.smooth(duration: 0.3)) { page = newPage }
+        withAnimation(UniMotion.glide) { page = newPage }
     }
 
-    private func count(of option: RecipeMethodPage) -> Int {
-        switch option {
-        case .ingredients: recipe.ingredients.count
-        case .instructions: recipe.instructions.count
-        }
+    private func countFooter(_ count: Int, singular: String) -> some View {
+        Text("\(count) \(count == 1 ? singular : singular + "s")")
+            .uniText(UniFont.meta)
+            .foregroundStyle(UniColor.gray)
     }
 
     private var ingredientSkeleton: some View {
@@ -106,7 +198,7 @@ struct RecipeMethodSection: View {
     }
 
     private var stepSkeleton: some View {
-        VStack(spacing: UniSpace.s3) {
+        VStack(spacing: UniSpace.s6) {
             ForEach(0..<3, id: \.self) { _ in
                 SkeletonBar(height: 88)
             }
@@ -123,27 +215,31 @@ struct RecipeIngredientList: View {
         if ingredients.isEmpty {
             emptyPage("No ingredients yet.")
         } else {
-            VStack(spacing: UniSpace.s2) {
-                ForEach(Array(ingredients.enumerated()), id: \.offset) { _, ingredient in
+            VStack(spacing: UniSpace.s4) {
+                ForEach(ingredients) { ingredient in
                     row(ingredient)
                 }
             }
+            .padding(.horizontal, UniSpace.s2)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func row(_ ingredient: Ingredient) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: UniSpace.s3) {
-            Text(amount(of: ingredient))
-                .uniText(UniFont.label)
-                .foregroundStyle(UniColor.ink1)
-                .frame(width: 76, alignment: .leading)
             Text(ingredient.text)
                 .uniText(UniFont.body)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(.white)
+                .containerRelativeFrame(.horizontal, alignment: .leading) { length, _ in
+                    max(0, length * 0.70 - UniSpace.s3)
+                }
+            Text(amount(of: ingredient))
+                .font(UniFont.body.font.weight(.semibold))
+                .foregroundStyle(UniColor.ink3)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.horizontal, UniSpace.s4)
-        .padding(.vertical, UniSpace.s3)
-        .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
+        .padding(.vertical, UniSpace.s1)
         .accessibilityElement(children: .combine)
     }
 
@@ -153,6 +249,7 @@ struct RecipeIngredientList: View {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
     }
+
 }
 
 /// Every instruction as a step of its own.
@@ -163,11 +260,10 @@ struct RecipeStepList: View {
         if instructions.isEmpty {
             emptyPage("No instructions yet.")
         } else {
-            VStack(spacing: UniSpace.s3) {
+            VStack(spacing: UniSpace.s6) {
                 ForEach(Array(instructions.enumerated()), id: \.offset) { index, instruction in
                     RecipeStep(
                         number: index + 1,
-                        total: instructions.count,
                         text: instruction.text,
                         chips: instruction.annotations.map(\.chip)
                     )
@@ -177,33 +273,26 @@ struct RecipeStepList: View {
     }
 }
 
-/// One step: a numbered badge over the step's text, its annotations drawn
-/// as chips.
+/// One step: its number over the step text, with annotations drawn as chips.
 struct RecipeStep: View {
     let number: Int
-    let total: Int
     let text: String
     var chips: [UniChip] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s3) {
-            HStack(spacing: UniSpace.s2) {
-                Text("\(number)")
-                    .uniText(UniFont.badge)
-                    .foregroundStyle(UniColor.ink1)
-                    .frame(width: 28, height: 28)
-                    .background(UniColor.surfaceWarm2, in: Circle())
-                Text("Step \(number) of \(total)")
-                    .uniText(UniFont.overline)
-            }
+            Text("Step \(number)")
+                .uniText(UniFont.overline)
 
-            if chips.isEmpty {
-                Text(text)
-                    .uniText(UniFont.body)
-                    .lineSpacing(4)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                UniChipText(text: text, chips: chips)
+            Group {
+                if chips.isEmpty {
+                    Text(text)
+                        .uniText(UniFont.body)
+                        .lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    UniChipText(text: text, chips: chips)
+                }
             }
         }
         .padding(UniSpace.s4)

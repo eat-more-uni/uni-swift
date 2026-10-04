@@ -9,13 +9,14 @@ struct RecipeDetailContent: View {
     @Environment(CoverZoomCoordinator.self) private var coverZoom: CoverZoomCoordinator?
 
     /// The page's coordinate space, which cover zoom measures in.
-    static let space = "recipeDetail"
+    nonisolated static let space = "recipeDetail"
 
     let recipe: Recipe
     let store: RecipeStore
     /// False shows a skeleton in place of the ingredients and instructions.
     let showsDetails: Bool
     @Binding var methodPage: RecipeMethodPage
+    var methodHeaderPinned: Binding<Bool> = .constant(false)
     /// The page reports where its cover and title sit; the copy doesn't.
     var reportsLayout = false
     /// Opens the details panel from the caret beside the title.
@@ -26,8 +27,28 @@ struct RecipeDetailContent: View {
             hero
 
             VStack(alignment: .leading, spacing: UniSpace.s6) {
-                titleRow
-                RecipeMethodSection(recipe: recipe, isLoaded: showsDetails, page: $methodPage)
+                RecipeMethodSection(
+                    recipe: recipe,
+                    isLoaded: showsDetails,
+                    page: $methodPage,
+                    showDetails: showDetails,
+                    titleBottomChanged: { bottom in
+                        report { $0.cardBottom = bottom + UniSpace.s4 }
+                    }
+                )
+                .background(alignment: .top) {
+                    if reportsLayout {
+                        Color.clear
+                            .frame(height: 1)
+                            .onGeometryChange(for: Bool.self) { geometry in
+                                geometry.frame(in: .named(Self.space)).minY
+                                    <= RecipeDetailMetrics.pinnedHeaderTop
+                            } action: { isPinned in
+                                guard methodHeaderPinned.wrappedValue != isPinned else { return }
+                                methodHeaderPinned.wrappedValue = isPinned
+                            }
+                    }
+                }
                 if showsDetails {
                     notes
                 }
@@ -63,29 +84,6 @@ struct RecipeDetailContent: View {
         .padding(.horizontal, GalleryLayoutMetrics.bezel)
         .padding(.top, RecipeDetailMetrics.heroTop)
         .padding(.bottom, UniSpace.s3)
-    }
-
-    /// The title, first thing under the cover, and under it where the
-    /// recipe came from, with the caret that opens the rest: the link,
-    /// folders and dates.
-    private var titleRow: some View {
-        VStack(alignment: .leading, spacing: UniSpace.s1) {
-            Text(recipe.displayTitle)
-                .uniText(UniFont.section)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: UniSpace.s1) {
-                Text(RecipeDetails.sourceLine(for: recipe))
-                    .uniText(UniFont.label)
-                    .foregroundStyle(UniColor.ink3)
-                    .lineLimit(1)
-                    .onTapGesture(perform: showDetails)
-                    .accessibilityHidden(true)
-                UniIconButton("Recipe details", systemImage: "chevron.down", size: .compact, tint: UniColor.ink3, action: showDetails)
-            }
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).maxY } action: { bottom in
-            report { $0.cardBottom = bottom + UniSpace.s4 }
-        }
     }
 
     private func report(_ update: (inout CoverZoomDetailLayout) -> Void) {

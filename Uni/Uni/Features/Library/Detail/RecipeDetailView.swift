@@ -3,7 +3,9 @@ import SwiftUI
 /// Layout the cover zoom needs before a recipe has laid itself out.
 enum RecipeDetailMetrics {
     /// Space between the top safe area and the cover.
-    static let heroTopMargin: CGFloat = 10
+    /// The safe-area boundary sits a few points below the island itself.
+    static let heroTopMargin: CGFloat = -1
+    static let chromeInset = UniSpace.s1
     /// A guess at the title under the cover.
     static let estimatedSummaryHeight: CGFloat = 72
 
@@ -15,7 +17,12 @@ enum RecipeDetailMetrics {
             .flatMap(\.windows)
             .first(where: \.isKeyWindow)?
             .safeAreaInsets.top ?? 0
-        return safeTop + heroTopMargin
+        return max(0, safeTop + heroTopMargin)
+    }
+
+    /// The title locks immediately beneath the floating controls.
+    static var pinnedHeaderTop: CGFloat {
+        heroTop + UniFloatingButtonMetrics.size + chromeInset
     }
 }
 
@@ -32,6 +39,7 @@ struct RecipeDetailView: View {
     @State private var showsRecipeDetails = false
     @State private var showsOptions = false
     @State private var isEditing = false
+    @State private var isMethodHeaderPinned = false
     @State private var errorTitle = "Recipe Error"
     @State private var errorMessage: String?
 
@@ -54,16 +62,26 @@ struct RecipeDetailView: View {
                     store: store,
                     showsDetails: showsDetails,
                     methodPage: $methodPage,
+                    methodHeaderPinned: $isMethodHeaderPinned,
                     reportsLayout: true,
                     showDetails: { showsRecipeDetails = true }
                 )
             }
 
+            UniColor.canvas
+                .frame(height: RecipeDetailMetrics.pinnedHeaderTop)
+                .opacity(isMethodHeaderPinned ? 1 : 0)
+                .allowsHitTesting(false)
+                .animation(UniMotion.reveal, value: isMethodHeaderPinned)
+
             Group {
                 topFade
                 floatingControls
             }
+            .offset(y: isMethodHeaderPinned ? -RecipeDetailMetrics.chromeInset : 0)
             .opacity(isMoving ? 0 : 1)
+            .allowsHitTesting(!isMoving)
+            .animation(UniMotion.reveal, value: isMethodHeaderPinned)
             .animation(.smooth(duration: 0.2), value: isMoving)
         }
         .coordinateSpace(.named(RecipeDetailContent.space))
@@ -162,8 +180,8 @@ struct RecipeDetailView: View {
             }
             .disabled(isDeleting)
         }
-        .padding(.horizontal, GalleryLayoutMetrics.bezel + UniFloatingButtonMetrics.inset)
-        .padding(.top, RecipeDetailMetrics.heroTop + UniFloatingButtonMetrics.inset)
+        .padding(.horizontal, GalleryLayoutMetrics.bezel + RecipeDetailMetrics.chromeInset)
+        .padding(.top, RecipeDetailMetrics.heroTop + RecipeDetailMetrics.chromeInset)
     }
 
     /// Closes a panel, then acts once it has lifted away, so one panel never
