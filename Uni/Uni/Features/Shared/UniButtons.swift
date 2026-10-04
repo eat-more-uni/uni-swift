@@ -490,6 +490,40 @@ struct UniUnderlinedPicker<Option: Hashable>: View {
     }
 }
 
+/// A screen's leading action, like Cook: a filled capsule with a symbol and
+/// a short verb, sized to its label.
+struct UniActionButton: View {
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var taps = 0
+
+    let title: String
+    let systemImage: String
+    var tint: Color = UniColor.terracotta
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            taps += 1
+            action()
+        } label: {
+            HStack(spacing: UniSpace.s2) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: .bold))
+                Text(title)
+                    .font(UniFont.button.font)
+            }
+            .foregroundStyle(UniColor.white)
+            .padding(.horizontal, UniSpace.s5)
+            .frame(height: 44)
+            .background(tint, in: Capsule())
+            .contentShape(Capsule())
+            .opacity(isEnabled ? 1 : 0.4)
+        }
+        .buttonStyle(UniGrowStyle())
+        .sensoryFeedback(.impact(weight: .medium), trigger: taps)
+    }
+}
+
 /// An outlined symbol that fills in `tint` while on, like Save. It springs
 /// and ticks as it changes.
 struct UniToggleIconButton: View {

@@ -39,6 +39,7 @@ struct RecipeDetailView: View {
     @State private var showsRecipeDetails = false
     @State private var showsOptions = false
     @State private var isEditing = false
+    @State private var cookStart: CookStart?
     @State private var isMethodHeaderPinned = false
     @State private var errorTitle = "Recipe Error"
     @State private var errorMessage: String?
@@ -65,7 +66,8 @@ struct RecipeDetailView: View {
                     methodHeaderPinned: $isMethodHeaderPinned,
                     reportsLayout: true,
                     showDetails: { showsRecipeDetails = true },
-                    save: { Task { await bookmark() } }
+                    save: { Task { await bookmark() } },
+                    cook: { cookStart = CookStart(stepIndex: $0) }
                 )
             }
 
@@ -117,6 +119,9 @@ struct RecipeDetailView: View {
             message: "This also deletes its ingredients and instructions. This cannot be undone.",
             choice: .destructive("Delete") { Task { await deleteRecipe() } }
         )
+        .fullScreenCover(item: $cookStart) { start in
+            CookModeView(recipe: recipe, start: start)
+        }
         .navigationDestination(isPresented: $isEditing) {
             RecipeEditorView(store: store, recipe: recipe) {
                 Task { await load() }

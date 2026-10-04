@@ -23,6 +23,8 @@ struct RecipeDetailContent: View {
     var showDetails: () -> Void = {}
     /// Saves the recipe from the action row above the title.
     var save: () -> Void = {}
+    /// Opens cook mode at a step.
+    var cook: (_ stepIndex: Int) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -30,7 +32,11 @@ struct RecipeDetailContent: View {
 
             VStack(alignment: .leading, spacing: UniSpace.s6) {
                 VStack(alignment: .leading, spacing: UniSpace.s3) {
-                    RecipeActionRow(isSaved: !recipe.folderIDs.isEmpty, save: save)
+                    RecipeActionRow(
+                        isSaved: !recipe.folderIDs.isEmpty,
+                        cook: showsDetails && !recipe.instructions.isEmpty ? { cook(0) } : nil,
+                        save: save
+                    )
                     methodSection
                 }
                 if showsDetails {
