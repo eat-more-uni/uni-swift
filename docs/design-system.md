@@ -188,8 +188,8 @@ states.
 
 **`UniPanel`** is the one sheet primitive. It comes from the bottom or drops
 from the top, sizes itself to its content up to half the screen, scrolls past
-that, and closes with a grab bar swipe or a tap outside. There's no close
-button.
+that without a scroll bar, and closes with a grab bar swipe or a tap outside.
+Content that fits doesn't scroll. There's no close button.
 
 - **Bottom** panels hold actions on what's selected: remove from folder, add
   to a folder, move to a folder.
@@ -248,8 +248,9 @@ these.
   amount in a column of its own; each instruction is a step tile with a
   numbered badge, a "Step 2 of 7" overline, and its annotations as chips.
   Until the recipe loads, each page shows a skeleton of its own shape.
-- A recipe page opens on its cover and title. The caret beside the title
-  opens a bottom panel with the source, folders, status and dates.
+- A recipe page opens on its cover and title, with the source's name under
+  the title ("Your recipe" when there's none). The caret beside the source
+  opens a bottom panel with the link, folders, status and dates.
 - The cook picks gallery or list once, in Profile (`RecipeViewMode`).
 
 ### Chip text

@@ -182,6 +182,9 @@ private struct BottomPanel<Content: View>: View {
                     }
             }
             .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
+            // Content that fits doesn't scroll at all.
+            .scrollDisabled(fittedHeight <= UniPanelMetrics.maximumHeight)
         }
         .background(UniColor.canvas)
         .presentationDetents([.height(detentHeight)])
@@ -189,9 +192,12 @@ private struct BottomPanel<Content: View>: View {
         .presentationBackground(UniColor.canvas)
     }
 
+    private var fittedHeight: CGFloat {
+        headerHeight + UniSpace.s2 + contentHeight
+    }
+
     private var detentHeight: CGFloat {
-        let fitted = headerHeight + UniSpace.s2 + contentHeight
-        return min(max(fitted, headerHeight * 2), UniPanelMetrics.maximumHeight)
+        min(max(fittedHeight, headerHeight * 2), UniPanelMetrics.maximumHeight)
     }
 }
 
