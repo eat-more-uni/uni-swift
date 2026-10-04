@@ -111,6 +111,9 @@ struct CookStepCarousel: View {
     /// Each step's top in the scroll content, which doesn't move as it scrolls.
     @State private var tops: [Int: CGFloat] = [:]
     @State private var hasOpened = false
+    /// The step a jump is scrolling to. Focus waits for it rather than
+    /// lighting each step the scroll passes.
+    @State private var jumpingTo: Int?
     let session: CookSession
     /// Hosted above the carousel, so a popover is never clipped by it.
     let chipPopovers: ChipPopovers
@@ -142,7 +145,8 @@ struct CookStepCarousel: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .scrollTargetBehavior(CookStepStops(stops: stops, current: session.activeIndex))
         .scrollIndicators(.hidden)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, offset in
+        // Offsets in content terms, matching the stops and scroll targets.
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
             focusNearestStop(to: offset)
         }
         .sensoryFeedback(.selection, trigger: session.activeIndex)
@@ -154,8 +158,14 @@ struct CookStepCarousel: View {
         }
         .onChange(of: jumpTarget) { _, target in
             guard let target else { return }
-            withAnimation(UniMotion.glide) { position.scrollTo(y: stop(for: target)) }
             jumpTarget = nil
+            jumpingTo = target
+            withAnimation(UniMotion.glide) {
+                position.scrollTo(y: stop(for: target))
+            } completion: {
+                jumpingTo = nil
+                session.move(to: target)
+            }
         }
     }
 
@@ -173,7 +183,7 @@ struct CookStepCarousel: View {
     /// The step whose stop is nearest the scroll is the one in focus. Steps
     /// keep their height in and out of focus, so this can't feed back.
     private func focusNearestStop(to offset: CGFloat) {
-        guard hasOpened,
+        guard hasOpened, jumpingTo == nil,
               let nearest = session.steps.indices.min(by: { abs(stop(for: $0) - offset) < abs(stop(for: $1) - offset) }),
               nearest != session.activeIndex
         else { return }
@@ -267,24 +277,29 @@ struct CookStepCard: View {
     }
 }
 
-/// Stops a fling at the step before or after the one in focus, whichever
-/// stop is nearest where it would have come to rest.
+/// Settles every scroll on a step's stop. A fling goes one step either way
+/// at most, whichever stop is nearest where it would have come to rest. A
+/// scroll with no fling behind it, like a jump to a step, goes to whichever
+/// stop is nearest its target.
 struct CookStepStops: ScrollTargetBehavior {
     let stops: [CGFloat]
     let current: Int
 
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        guard let stop = stop(nearest: target.rect.minY) else { return }
+        guard let stop = stop(nearest: target.rect.minY, isFling: context.velocity.dy != 0) else { return }
         target.rect.origin.y = stop
     }
 
-    /// The stop a scroll heading for `proposed` settles on: one step either
-    /// way at most, however hard the fling.
-    func stop(nearest proposed: CGFloat) -> CGFloat? {
+    /// The stop a scroll heading for `proposed` settles on: for a fling, one
+    /// step either way at most, however hard.
+    func stop(nearest proposed: CGFloat, isFling: Bool = true) -> CGFloat? {
         guard !stops.isEmpty else { return nil }
-        let reachable = max(0, current - 1)...min(stops.count - 1, current + 1)
+        let reachable = isFling
+            ? max(0, current - 1)...min(stops.count - 1, current + 1)
+            : 0...(stops.count - 1)
         return reachable
             .min { abs(stops[$0] - proposed) < abs(stops[$1] - proposed) }
             .map { stops[$0] }
     }
 }
+

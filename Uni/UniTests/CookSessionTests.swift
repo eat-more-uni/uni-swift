@@ -229,6 +229,10 @@ struct CookStepStopsTests {
         #expect(stops.stop(nearest: 360) == 450)
     }
 
+    @Test func a_jump_reaches_any_step() {
+        #expect(stops.stop(nearest: 700, isFling: false) == 700)
+    }
+
     @Test func a_hard_fling_moves_one_step_at_most() {
         #expect(stops.stop(nearest: 900) == 450)
         #expect(stops.stop(nearest: -300) == 0)
