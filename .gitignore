@@ -4,6 +4,7 @@ DerivedData/
 xcuserdata/
 
 Uni/Secrets.xcconfig
+Uni/Local.xcconfig
 operations/.env
 .venv/
 __pycache__/
