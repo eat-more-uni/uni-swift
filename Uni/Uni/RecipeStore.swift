@@ -213,7 +213,7 @@ final class RecipeStore {
             do {
                 try await updateCoverPath(path, recipeID: recipe.id)
             } catch {
-                try? await supabase.storage.from("recipe-covers").remove(paths: [path])
+                _ = try? await supabase.storage.from("recipe-covers").remove(paths: [path])
                 throw error
             }
         }
