@@ -8,8 +8,9 @@ struct LibraryView: View {
     @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
     @State private var selectedTag: String?
     @State private var isSearching = false
+    @State private var showsSearchOutline = false
     @State private var searchText = ""
-    @State private var searchScope = KitchenSearchScope.recipes
+    @State private var selectedSearchTags: [String] = []
     @State private var showsTopBar = true
     @FocusState private var searchIsFocused: Bool
     @Namespace private var folderZoom
@@ -136,71 +137,108 @@ struct LibraryView: View {
     }
 
     private var topBar: some View {
-        UniTopBar {
-            if isSearching {
-                searchField
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-            } else {
+        HStack(spacing: UniSpace.s3) {
+            if !isSearching {
                 logo
-                    .transition(.opacity)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
             }
-        } trailing: {
-            HStack(spacing: UniSpace.s1) {
-                if !isSearching {
-                    UniIconButton("Search kitchen", systemImage: "magnifyingglass") {
-                        beginSearch()
-                    }
-                }
-                UniIconButton("New recipe", systemImage: "plus", action: onNewRecipe)
-            }
+            Spacer(minLength: isSearching ? 0 : UniSpace.s2)
+            searchControl
+                .frame(maxWidth: isSearching ? .infinity : nil)
+                .frame(width: isSearching ? nil : 36)
+            UniIconButton("New recipe", systemImage: "plus", action: onNewRecipe)
         }
+        .frame(height: UniTopBarMetrics.height)
+        .padding(.horizontal, UniSpace.s4)
+        .animation(UniMotion.glide, value: isSearching)
     }
 
-    private var searchField: some View {
+    private var searchControl: some View {
         HStack(spacing: UniSpace.s2) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 16))
                 .foregroundStyle(UniColor.ink3)
-            TextField("Search your kitchen", text: $searchText)
-                .font(UniFont.body.font)
-                .foregroundStyle(UniColor.ink1)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .focused($searchIsFocused)
-            Button {
-                if searchText.isEmpty {
-                    closeSearch()
-                } else {
-                    searchText = ""
+
+            if isSearching {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: UniSpace.s1) {
+                        ForEach(selectedSearchTags, id: \.self) { tag in
+                            searchTag(tag)
+                        }
+                        TextField("Search your kitchen", text: $searchText)
+                            .font(UniFont.body.font)
+                            .foregroundStyle(UniColor.ink1)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($searchIsFocused)
+                            .frame(minWidth: selectedSearchTags.isEmpty ? 150 : 110)
+                    }
                 }
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 16))
-                    .foregroundStyle(UniColor.gray)
+                .contentMargins(0, for: .scrollContent)
+
+                Button {
+                    if searchText.isEmpty, selectedSearchTags.isEmpty {
+                        closeSearch()
+                    } else {
+                        searchText = ""
+                        selectedSearchTags = []
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(UniColor.ink3)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(
+                    searchText.isEmpty && selectedSearchTags.isEmpty
+                        ? "Close search"
+                        : "Clear search"
+                )
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(searchText.isEmpty ? "Close search" : "Clear search")
         }
-        .padding(.horizontal, UniSpace.s3)
+        .padding(.horizontal, UniSpace.s2)
         .frame(maxWidth: .infinity)
         .frame(height: 36)
-        .background(UniColor.surfaceWarm, in: Capsule())
-        .overlay {
-            Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
+        .contentShape(RoundedRectangle(cornerRadius: UniRadius.md))
+        .onTapGesture {
+            if !isSearching { beginSearch() }
         }
+        .overlay {
+            RoundedRectangle(cornerRadius: UniRadius.md)
+                .strokeBorder(Color.white, lineWidth: 1)
+                .opacity(isSearching || showsSearchOutline ? 1 : 0)
+        }
+    }
+
+    private func searchTag(_ tag: String) -> some View {
+        HStack(spacing: 2) {
+            Text(tag)
+                .uniText(UniFont.meta)
+                .lineLimit(1)
+            Button { removeSearchTag(tag) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .frame(width: 16, height: 16)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove tag \(tag)")
+        }
+        .padding(.leading, UniSpace.s2)
+        .padding(.trailing, 4)
+        .frame(height: 24)
+        .background(UniColor.surfaceWarm2, in: Capsule())
     }
 
     private var searchDropdown: some View {
         KitchenSearchDropdown(
             query: searchText,
-            scope: $searchScope,
+            selectedTags: selectedSearchTags,
             recipes: store.recipes,
-            folders: store.folders,
-            suggestedTags: topTags,
+            availableTags: allTags,
             coverRefreshID: store.coverRefreshID(for:),
-            selectTag: { searchText = $0 },
-            openRecipe: openSearchRecipe,
-            openFolder: openSearchFolder
+            selectTag: addSearchTag,
+            openRecipe: openSearchRecipe
         )
     }
 
@@ -255,14 +293,21 @@ struct LibraryView: View {
         store.topTags()
     }
 
+    private var allTags: [String] {
+        store.topTags(limit: .max)
+    }
+
     private var pinnedHeaderHeight: CGFloat {
         UniTopBarMetrics.height + (isSearching ? 0 : tagBarHeight)
     }
 
     private func beginSearch() {
+        guard !isSearching, !showsSearchOutline else { return }
         showsTopBar = true
-        withAnimation(UniMotion.reveal) { isSearching = true }
+        withAnimation(.easeIn(duration: 0.1)) { showsSearchOutline = true }
         Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(90))
+            withAnimation(UniMotion.glide) { isSearching = true }
             await Task.yield()
             searchIsFocused = true
         }
@@ -271,17 +316,31 @@ struct LibraryView: View {
     private func closeSearch() {
         searchIsFocused = false
         searchText = ""
-        withAnimation(UniMotion.reveal) { isSearching = false }
+        selectedSearchTags = []
+        withAnimation(UniMotion.glide) { isSearching = false }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            withAnimation(.easeOut(duration: 0.1)) { showsSearchOutline = false }
+        }
+    }
+
+    private func addSearchTag(_ tag: String) {
+        guard !selectedSearchTags.contains(where: {
+            $0.caseInsensitiveCompare(tag) == .orderedSame
+        }) else { return }
+        selectedSearchTags.append(tag)
+        searchText = ""
+        searchIsFocused = true
+    }
+
+    private func removeSearchTag(_ tag: String) {
+        selectedSearchTags.removeAll { $0.caseInsensitiveCompare(tag) == .orderedSame }
+        searchIsFocused = true
     }
 
     private func openSearchRecipe(_ recipe: Recipe) {
         closeSearch()
         path.append(RecipeSearchRoute(recipeID: recipe.id))
-    }
-
-    private func openSearchFolder(_ folder: Folder) {
-        closeSearch()
-        path.append(folder)
     }
 
     /// Falls back to all recipes when an edit removes a selected top tag.

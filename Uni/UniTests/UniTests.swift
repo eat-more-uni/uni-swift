@@ -1557,29 +1557,29 @@ struct KitchenSearchTests {
         #expect(results.map(\.reason) == ["Tag · Spicy"])
     }
 
-    @Test func folder_search_finds_names_and_matching_members() {
-        let named = sampleFolder(id: UUID(), name: "Weeknights")
-        let containing = sampleFolder(id: UUID(), name: "Favorites")
-        var recipe = sampleRecipe(
-            id: UUID(),
-            folderIDs: [containing.id],
-            ingredients: ["Gochujang"]
+    @Test func selected_tags_filter_while_text_keeps_searching() {
+        var match = sampleRecipe(id: UUID(), ingredients: ["Gochujang"], tags: ["Spicy"])
+        match.status = .published
+        var wrongTag = sampleRecipe(id: UUID(), ingredients: ["Gochujang"], tags: ["Mild"])
+        wrongTag.status = .published
+
+        let results = KitchenSearch.recipes(
+            matching: "gochujang",
+            tags: ["spicy"],
+            in: [match, wrongTag]
         )
+
+        #expect(results.map(\.recipe.id) == [match.id])
+        #expect(results.map(\.reason) == ["Ingredient · Gochujang"])
+    }
+
+    @Test func selected_tag_alone_returns_tagged_recipes() {
+        var recipe = sampleRecipe(tags: ["Spicy"])
         recipe.status = .published
 
-        let nameResults = KitchenSearch.folders(
-            matching: "week",
-            in: [named, containing],
-            recipes: [recipe]
-        )
-        let memberResults = KitchenSearch.folders(
-            matching: "gochujang",
-            in: [named, containing],
-            recipes: [recipe]
-        )
+        let results = KitchenSearch.recipes(matching: "", tags: ["Spicy"], in: [recipe])
 
-        #expect(nameResults.map(\.reason) == ["Name match"])
-        #expect(memberResults.map(\.reason) == ["Contains 1 match"])
+        #expect(results.map(\.reason) == ["Tag · Spicy"])
     }
 }
 
