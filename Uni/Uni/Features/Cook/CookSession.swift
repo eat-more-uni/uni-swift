@@ -56,7 +56,7 @@ final class CookSession {
 
     /// The most timers a session runs at once, finished ones included until
     /// they're dismissed.
-    static let timerLimit = 10
+    static let timerLimit = 6
 
     var canStartTimer: Bool {
         timers.count < Self.timerLimit

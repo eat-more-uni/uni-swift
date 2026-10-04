@@ -154,7 +154,7 @@ struct CookSessionTests {
         #expect(session.timers(otherThan: steps[2].id).map(\.id) == [early.id])
     }
 
-    @Test func a_session_runs_at_most_ten_timers() async throws {
+    @Test func a_session_runs_at_most_six_timers() async throws {
         let alerts = RecordingAlerts()
         let cooking = try recipe(steps: 1)
         let session = CookSession(recipe: cooking, alerts: alerts)
@@ -165,8 +165,8 @@ struct CookSessionTests {
         let extra = await session.startTimer(seconds: 60, for: cooking.instructions[0].id)
 
         #expect(extra == nil)
-        #expect(session.timers.count == 10)
-        #expect(alerts.scheduled.count == 10)
+        #expect(session.timers.count == 6)
+        #expect(alerts.scheduled.count == 6)
     }
 
     @Test func ending_cook_mode_cancels_every_alert() async throws {
