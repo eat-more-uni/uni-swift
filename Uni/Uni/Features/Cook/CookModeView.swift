@@ -10,6 +10,7 @@ struct CookModeView: View {
     @State private var jumpTarget: Int?
     @State private var isFinished = false
     @State private var chipPopovers = ChipPopovers()
+    @State private var confirmsEnding = false
 
     let session: CookSession
 
@@ -22,13 +23,29 @@ struct CookModeView: View {
             }
         }
         .animation(UniMotion.entrance, value: isFinished)
+        .uniConfirm(
+            isPresented: $confirmsEnding,
+            edge: .top,
+            title: "End cooking?",
+            message: session.timers.count == 1 ? "Your timer stops." : "Your \(session.timers.count) timers stop.",
+            choice: .destructive("End cooking", action: cookMode.end)
+        )
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
+    /// Ends straight away, unless that would stop running timers.
+    private func requestEnd() {
+        if session.timers.isEmpty {
+            cookMode.end()
+        } else {
+            confirmsEnding = true
+        }
+    }
+
     private var cooking: some View {
         VStack(spacing: 0) {
-            CookModeHeader(session: session, close: cookMode.leave)
+            CookModeHeader(session: session, close: cookMode.leave, end: requestEnd)
             let elsewhere = session.timers(otherThan: session.activeStep?.id)
             if !elsewhere.isEmpty {
                 CookTimerTray(timers: elsewhere, stepNumber: session.stepNumber(of:)) { timer in
@@ -51,23 +68,27 @@ struct CookModeView: View {
 private struct CookModeHeader: View {
     let session: CookSession
     let close: () -> Void
+    let end: () -> Void
 
     var body: some View {
-        VStack(spacing: UniSpace.s3) {
+        VStack(alignment: .leading, spacing: UniSpace.s2) {
             HStack(spacing: UniSpace.s3) {
                 UniFloatingButton("Leave cook mode", systemImage: "chevron.down", action: close)
                 Text(session.recipeTitle)
                     .uniText(UniFont.label)
-                    .foregroundStyle(UniColor.ink3)
+                    .foregroundStyle(UniColor.ink1)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text("\(session.activeIndex + 1) of \(session.steps.count)")
-                    .uniText(UniFont.label)
-                    .foregroundStyle(UniColor.ink1)
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .animation(UniMotion.standard, value: session.activeIndex)
+                UniFloatingTextButton("End", tint: UniColor.destructive, action: end)
+                    .accessibilityLabel("End cooking")
+                    .accessibilityHint("Stops this cook mode and its timers")
             }
+            Text("Step \(session.activeIndex + 1) of \(session.steps.count)")
+                .uniText(UniFont.meta)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .animation(UniMotion.standard, value: session.activeIndex)
+                .padding(.top, UniSpace.s1)
             CookProgressBar(progress: session.progress)
         }
         .padding(.horizontal, UniSpace.s4)

@@ -223,6 +223,21 @@ struct CookModeTests {
         #expect(alerts.log.last == "cancel")
     }
 
+    @Test func ending_early_stops_the_session_without_leaving_the_recipe() async throws {
+        let bread = try recipe(steps: 2)
+        let alerts = RecordingAlerts()
+        let cookMode = CookMode(alerts: alerts)
+        cookMode.open(bread)
+        await cookMode.session?.startTimer(seconds: 60, for: bread.instructions[0].id)
+
+        cookMode.end()
+
+        #expect(cookMode.session == nil)
+        #expect(!cookMode.isPresented)
+        #expect(cookMode.finishedRecipeID == nil)
+        #expect(alerts.log.last == "cancel")
+    }
+
     @Test func finishing_ends_the_session() throws {
         let bread = try recipe(steps: 2)
         let cookMode = CookMode(alerts: RecordingAlerts())

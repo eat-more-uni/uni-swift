@@ -66,6 +66,14 @@ final class CookMode {
         isPresented = false
     }
 
+    /// Ends the session early, stopping its timers, and leaves the recipe
+    /// page where it is.
+    func end() {
+        session?.end()
+        session = nil
+        isPresented = false
+    }
+
     /// Ends the session after its last step.
     func finish() {
         finishedRecipeID = session?.recipeID
