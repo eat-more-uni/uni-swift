@@ -94,6 +94,10 @@ struct RecipeDetailView: View {
         }
         .chipPopovers(chipPopovers, opensCookModeAt: { stepID in
             recipe.instructions.firstIndex { $0.id == stepID }.map { $0 + 1 }
+        }, isAtTimerLimit: {
+            // Cooking another recipe replaces its session, so only this
+            // recipe's own timers count.
+            cookMode?.isCooking(recipe.id) == true && cookMode?.session?.canStartTimer == false
         }) { choice in
             guard let index = recipe.instructions.firstIndex(where: { $0.id == choice.stepID }) else { return }
             startCooking(CookStart(stepIndex: index, timerSeconds: choice.seconds))

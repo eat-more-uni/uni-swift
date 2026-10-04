@@ -39,7 +39,7 @@ struct CookModeView: View {
             }
             CookStepCarousel(session: session, chipPopovers: chipPopovers, jumpTarget: $jumpTarget) { isFinished = true }
         }
-        .chipPopovers(chipPopovers, opensCookModeAt: { _ in nil }) { choice in
+        .chipPopovers(chipPopovers, opensCookModeAt: { _ in nil }, isAtTimerLimit: { !session.canStartTimer }) { choice in
             Task { await session.startTimer(seconds: choice.seconds, for: choice.stepID) }
         }
         .animation(UniMotion.standard, value: session.timers(otherThan: session.activeStep?.id).map(\.id))

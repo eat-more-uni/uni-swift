@@ -54,6 +54,14 @@ final class CookSession {
         steps.isEmpty ? 0 : Double(activeIndex + 1) / Double(steps.count)
     }
 
+    /// The most timers a session runs at once, finished ones included until
+    /// they're dismissed.
+    static let timerLimit = 10
+
+    var canStartTimer: Bool {
+        timers.count < Self.timerLimit
+    }
+
     func timers(for stepID: UUID) -> [CookTimer] {
         timers.filter { $0.stepID == stepID }
     }
@@ -76,8 +84,10 @@ final class CookSession {
         if let index = steps.firstIndex(where: { $0.id == stepID }) { activeIndex = index }
     }
 
+    /// Nil when the session already has its limit of timers.
     @discardableResult
-    func startTimer(seconds: Int, for stepID: UUID) async -> CookTimer {
+    func startTimer(seconds: Int, for stepID: UUID) async -> CookTimer? {
+        guard canStartTimer else { return nil }
         let timer = CookTimer(stepID: stepID, duration: TimeInterval(seconds), startedAt: now())
         timers.append(timer)
         await scheduleAlert(for: timer, in: timer.duration)

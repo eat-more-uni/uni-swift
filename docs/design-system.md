@@ -301,7 +301,9 @@ focus line is lit and full size, the rest dim to 38% and shrink slightly
 (no shrinking with Reduce Motion), and each change ticks. Timers started
 from a step sit under it as **`CookTimerCard`**s, with a draining ring, the
 time left, pause or resume, and stop; a finished one rings until it's
-dismissed. Timers from other steps stay in sight as **`CookTimerTray`**
+dismissed. A session runs at most 10 timers; at the limit the timer
+popover reads "Woah, multitasking too much? Too many timers open." instead
+of the wheels. Timers from other steps stay in sight as **`CookTimerTray`**
 capsules under the bar, and tapping one goes back to its step. There is one
 cook mode at a time (**`CookMode`**): leaving keeps its step and timers, Cook
 reads Resume, a terracotta **`UniDockPlayButton`** joins the navigation

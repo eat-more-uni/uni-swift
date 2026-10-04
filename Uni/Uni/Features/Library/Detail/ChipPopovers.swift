@@ -43,6 +43,7 @@ extension View {
     func chipPopovers(
         _ popovers: ChipPopovers,
         opensCookModeAt: @escaping (_ stepID: UUID) -> Int?,
+        isAtTimerLimit: @escaping () -> Bool = { false },
         startTimer: @escaping (TimerChoice) -> Void
     ) -> some View {
         @Bindable var popovers = popovers
@@ -52,7 +53,11 @@ extension View {
                 case let .ingredient(card):
                     IngredientCardView(card: card)
                 case let .timer(choice):
-                    TimerChoiceView(choice: choice, opensCookModeAt: opensCookModeAt(choice.stepID)) { choice in
+                    TimerChoiceView(
+                        choice: choice,
+                        opensCookModeAt: opensCookModeAt(choice.stepID),
+                        isAtLimit: isAtTimerLimit()
+                    ) { choice in
                         popovers.shown = nil
                         startTimer(choice)
                     }

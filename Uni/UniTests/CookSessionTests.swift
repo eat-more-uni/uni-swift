@@ -105,7 +105,7 @@ struct CookSessionTests {
         let steps = cooking.instructions
         let session = CookSession(recipe: cooking, alerts: alerts)
 
-        let timer = await session.startTimer(seconds: 600, for: steps[1].id)
+        let timer = try #require(await session.startTimer(seconds: 600, for: steps[1].id))
 
         #expect(alerts.scheduled == [TimerAlert(id: timer.id, seconds: 600, title: "Step 2: 10 minutes is up", body: "Bread")])
         #expect(session.silentTimerIDs.isEmpty)
@@ -118,7 +118,7 @@ struct CookSessionTests {
         let steps = cooking.instructions
         let session = CookSession(recipe: cooking, alerts: alerts)
 
-        let timer = await session.startTimer(seconds: 60, for: steps[0].id)
+        let timer = try #require(await session.startTimer(seconds: 60, for: steps[0].id))
 
         #expect(session.timers.map(\.id) == [timer.id])
         #expect(session.silentTimerIDs == [timer.id])
@@ -130,7 +130,7 @@ struct CookSessionTests {
         let cooking = try recipe(steps: 1)
         let steps = cooking.instructions
         let session = CookSession(recipe: cooking, alerts: alerts, now: { clock.now })
-        let timer = await session.startTimer(seconds: 300, for: steps[0].id)
+        let timer = try #require(await session.startTimer(seconds: 300, for: steps[0].id))
 
         clock.now += 100
         session.pause(timer.id)
@@ -145,13 +145,28 @@ struct CookSessionTests {
         let cooking = try recipe(steps: 3)
         let steps = cooking.instructions
         let session = CookSession(recipe: cooking, alerts: RecordingAlerts())
-        let early = await session.startTimer(seconds: 60, for: steps[0].id)
-        let here = await session.startTimer(seconds: 60, for: steps[2].id)
+        let early = try #require(await session.startTimer(seconds: 60, for: steps[0].id))
+        let here = try #require(await session.startTimer(seconds: 60, for: steps[2].id))
 
         session.move(to: 2)
 
         #expect(session.timers(for: steps[2].id).map(\.id) == [here.id])
         #expect(session.timers(otherThan: steps[2].id).map(\.id) == [early.id])
+    }
+
+    @Test func a_session_runs_at_most_ten_timers() async throws {
+        let alerts = RecordingAlerts()
+        let cooking = try recipe(steps: 1)
+        let session = CookSession(recipe: cooking, alerts: alerts)
+        for _ in 0..<CookSession.timerLimit {
+            await session.startTimer(seconds: 60, for: cooking.instructions[0].id)
+        }
+
+        let extra = await session.startTimer(seconds: 60, for: cooking.instructions[0].id)
+
+        #expect(extra == nil)
+        #expect(session.timers.count == 10)
+        #expect(alerts.scheduled.count == 10)
     }
 
     @Test func ending_cook_mode_cancels_every_alert() async throws {

@@ -94,24 +94,35 @@ struct TimerChoiceView: View {
     @State var choice: TimerChoice
     /// The step cook mode will open at, or nil inside cook mode.
     var opensCookModeAt: Int?
+    /// True once cook mode has as many timers as it runs at once.
+    var isAtLimit = false
     let start: (TimerChoice) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: UniSpace.s3) {
-            UniDurationWheels(seconds: $choice.seconds)
+        if isAtLimit {
+            Text("Woah, multitasking too much? Too many timers open.")
+                .uniText(UniFont.bodyLarge)
+                .foregroundStyle(UniColor.ink1)
+                .multilineTextAlignment(.center)
                 .frame(width: 248)
+                .padding(.vertical, UniSpace.s2)
+        } else {
+            VStack(alignment: .leading, spacing: UniSpace.s3) {
+                UniDurationWheels(seconds: $choice.seconds)
+                    .frame(width: 248)
 
-            UniWideButton("Start timer", tint: UniColor.terracotta) {
-                start(choice)
-            }
-            .disabled(choice.seconds <= 0)
-            .accessibilityHint(opensCookModeAt.map { "Opens cook mode at step \($0)" } ?? "")
+                UniWideButton("Start timer", tint: UniColor.terracotta) {
+                    start(choice)
+                }
+                .disabled(choice.seconds <= 0)
+                .accessibilityHint(opensCookModeAt.map { "Opens cook mode at step \($0)" } ?? "")
 
-            if let opensCookModeAt {
-                Text("Opens cook mode at step \(opensCookModeAt)")
-                    .uniText(UniFont.meta)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityHidden(true)
+                if let opensCookModeAt {
+                    Text("Opens cook mode at step \(opensCookModeAt)")
+                        .uniText(UniFont.meta)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityHidden(true)
+                }
             }
         }
     }
