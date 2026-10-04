@@ -296,10 +296,11 @@ these.
 
 **`CookModeView`** covers the screen while the cook follows a recipe. Its
 header has Leave (a chevron that keeps the session), the recipe's name, and
-End, which stops the session after asking if timers are running. "Step 2 of
+an ✕ that ends it, which stops the session after asking if timers are running. "Step 2 of
 8" sits as a small label above a thin terracotta progress bar, and the
 screen stays awake. A step taller than the screen scrolls freely; snapping
-only happens on crossing into another step. The steps
+only happens on crossing into another step. Starting a timer scrolls its
+card into view. The steps
 form a vertical carousel that snaps one step at a time: the step at the
 focus line is lit and full size, the rest dim to 38% and shrink slightly
 (no shrinking with Reduce Motion), and each change ticks. Timers started

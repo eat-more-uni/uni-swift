@@ -79,8 +79,7 @@ private struct CookModeHeader: View {
                     .foregroundStyle(UniColor.ink1)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                UniFloatingTextButton("End", tint: UniColor.destructive, action: end)
-                    .accessibilityLabel("End cooking")
+                UniFloatingButton("End cooking", systemImage: "xmark", action: end)
                     .accessibilityHint("Stops this cook mode and its timers")
             }
             Text("Step \(session.activeIndex + 1) of \(session.steps.count)")
@@ -177,6 +176,14 @@ struct CookStepCarousel: View {
         }
         .sensoryFeedback(.selection, trigger: session.activeIndex)
         .onChange(of: session.activeIndex) { chipPopovers.shown = nil }
+        // A new timer can land below the screen under a long step; bring it up.
+        .onChange(of: session.timers.map(\.id)) { old, new in
+            guard let added = new.last(where: { !old.contains($0) }) else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(80))
+                withAnimation(UniMotion.glide) { position.scrollTo(id: added, anchor: .bottom) }
+            }
+        }
         .onChange(of: tops.count == session.steps.count) { _, isMeasured in
             guard isMeasured, !hasOpened else { return }
             position.scrollTo(y: stop(for: session.activeIndex))
@@ -249,6 +256,7 @@ struct CookStepCarousel: View {
                     stop: { session.cancel(timer.id) }
                 )
                 .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
+                .id(timer.id)
             }
             .opacity(isActive ? 1 : 0.38)
             .allowsHitTesting(isActive)
