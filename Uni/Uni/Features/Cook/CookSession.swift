@@ -127,3 +127,21 @@ final class CookSession {
         }
     }
 }
+
+extension CookSession {
+    /// The timer most worth glancing at: one that's up, else the one ending
+    /// soonest, else a paused one.
+    func soonestTimer(at now: Date) -> CookTimer? {
+        timers.first { $0.isDone(at: now) }
+            ?? timers.filter { !$0.isPaused }.min { $0.remaining(at: now) < $1.remaining(at: now) }
+            ?? timers.first
+    }
+
+    /// The soonest timer as the dock's play button shows it.
+    func dockTimer(at now: Date) -> UniDockPlayButton.Timer? {
+        guard let timer = soonestTimer(at: now) else { return nil }
+        if timer.isDone(at: now) { return .done }
+        if let endsAt = timer.endsAt { return .running(endsAt: endsAt, duration: timer.duration) }
+        return .paused(fraction: timer.duration > 0 ? timer.remaining(at: now) / timer.duration : 0)
+    }
+}

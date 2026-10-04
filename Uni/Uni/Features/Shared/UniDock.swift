@@ -14,27 +14,45 @@ struct UniDock: View {
     /// Goes back to the cook mode in progress; nil while there's none.
     var resumeCooking: (() -> Void)?
     var resumeTitle = "Back to cook mode"
+    /// The soonest cook mode timer, shown around the play glyph.
+    var cookTimer: UniDockPlayButton.Timer?
 
     /// The smallest the dock gets, as a fraction of full size.
     private let minimumScale: CGFloat = 0.9
 
     var body: some View {
-        HStack(spacing: UniSpace.s2) {
+        Group {
             if let resumeCooking {
-                UniDockPlayButton(title: resumeTitle, action: resumeCooking)
-                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+                // Cook mode shares the dock's glass but isn't a destination:
+                // a divider keeps it apart, and scrubbing never reaches it.
+                HStack(spacing: 0) {
+                    UniDockPlayButton(title: resumeTitle, timer: cookTimer, action: resumeCooking)
+                        .padding(UniDockMetrics.inset)
+                        .transition(.scale(scale: 0.4).combined(with: .opacity))
+                    Capsule()
+                        .fill(UniColor.hairlineStrong)
+                        .frame(width: 1, height: UniDockMetrics.itemHeight * 0.6)
+                    picker(drawsGlass: false)
+                }
+                .uniDockGlass(in: Capsule())
+            } else {
+                picker(drawsGlass: true)
             }
-            UniFloatingPicker(
-                selection: $selection,
-                items: UniDockItem.allCases,
-                systemImage: { $0.systemImage },
-                title: { $0.title },
-                photo: { $0 == .profile ? profilePhoto : nil }
-            )
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.7), value: resumeCooking == nil)
+        .animation(.spring(response: 0.45, dampingFraction: 0.72), value: resumeCooking == nil)
         .padding(.horizontal, UniSpace.s4)
         .scaleEffect(1 - (1 - minimumScale) * compactness, anchor: .bottom)
+    }
+
+    private func picker(drawsGlass: Bool) -> some View {
+        UniFloatingPicker(
+            selection: $selection,
+            items: UniDockItem.allCases,
+            systemImage: { $0.systemImage },
+            title: { $0.title },
+            photo: { $0 == .profile ? profilePhoto : nil },
+            drawsGlass: drawsGlass
+        )
     }
 }
 

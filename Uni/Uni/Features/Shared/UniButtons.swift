@@ -490,14 +490,23 @@ struct UniUnderlinedPicker<Option: Hashable>: View {
     }
 }
 
-/// The dock's way back into cook mode: a terracotta disc with a play glyph,
-/// the dock's height, breathing gently while the cook is away.
+/// The dock's way back into cook mode: a terracotta disc with a play
+/// glyph. With a timer running, a white ring around the glyph drains with
+/// it; when one is up, the glyph turns to a ringing bell.
 struct UniDockPlayButton: View {
+    /// The soonest timer, as the button shows it.
+    enum Timer: Equatable {
+        case running(endsAt: Date, duration: TimeInterval)
+        case paused(fraction: Double)
+        case done
+    }
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var taps = 0
     @State private var isBreathing = false
 
     let title: String
+    var timer: Timer?
     let action: () -> Void
 
     var body: some View {
@@ -505,23 +514,15 @@ struct UniDockPlayButton: View {
             taps += 1
             action()
         } label: {
-            Image(systemName: "play.fill")
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(UniColor.white)
-                .offset(x: 1.5)
-                .frame(width: Self.side, height: Self.side)
-                .background(UniGradient.cta, in: Circle())
-                .background {
-                    Circle()
-                        .fill(UniColor.terracotta.opacity(0.35))
-                        .scaleEffect(isBreathing ? 1.22 : 1)
-                        .opacity(isBreathing ? 0 : 1)
-                }
-                .uniShadow(.floatSmall)
-                .contentShape(Circle())
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isCounting)) { context in
+                disc(at: context.date)
+            }
+            .frame(width: Self.side, height: Self.side)
+            .contentShape(Circle())
         }
         .buttonStyle(UniShrinkStyle())
         .sensoryFeedback(.impact(weight: .medium), trigger: taps)
+        .sensoryFeedback(.warning, trigger: timer == .done) { _, isDone in isDone }
         .accessibilityLabel(title)
         .onAppear {
             guard !reduceMotion else { return }
@@ -529,8 +530,60 @@ struct UniDockPlayButton: View {
         }
     }
 
-    /// The dock's own height, so the two sit level.
-    static let side = UniDockMetrics.itemHeight + UniDockMetrics.inset * 2
+    private var isCounting: Bool {
+        if case .running = timer { true } else { false }
+    }
+
+    private func disc(at now: Date) -> some View {
+        ZStack {
+            Circle()
+                .fill(UniColor.terracotta.opacity(0.35))
+                .scaleEffect(isBreathing ? 1.28 : 1)
+                .opacity(isBreathing && timer != nil ? 0 : timer == .done ? 0.6 : 0)
+            Circle().fill(UniGradient.cta)
+
+            if let fraction = fraction(at: now) {
+                Circle()
+                    .stroke(UniColor.white.opacity(0.3), lineWidth: 2.5)
+                    .padding(3)
+                Circle()
+                    .trim(from: 0, to: fraction)
+                    .stroke(UniColor.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .padding(3)
+            }
+
+            Image(systemName: glyph)
+                .font(.system(size: timer == nil ? 15 : 12, weight: .bold))
+                .foregroundStyle(UniColor.white)
+                .offset(x: glyph == "play.fill" ? 1 : 0)
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.wiggle, options: .repeating, isActive: timer == .done && !reduceMotion)
+        }
+    }
+
+    private var glyph: String {
+        switch timer {
+        case .done: "bell.fill"
+        case .paused: "pause.fill"
+        default: "play.fill"
+        }
+    }
+
+    private func fraction(at now: Date) -> Double? {
+        switch timer {
+        case let .running(endsAt, duration):
+            guard duration > 0 else { return 0 }
+            return max(0, min(1, endsAt.timeIntervalSince(now) / duration))
+        case let .paused(fraction):
+            return fraction
+        case .done, nil:
+            return nil
+        }
+    }
+
+    /// A dock item's height, so it sits inside the dock's glass.
+    static let side = UniDockMetrics.itemHeight
 }
 
 /// A screen's leading action, like Cook: a filled capsule with a symbol and

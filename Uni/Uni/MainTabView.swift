@@ -65,13 +65,17 @@ struct MainTabView: View {
     private var navigationDock: some View {
         let resume: (() -> Void)? = cookMode.session == nil ? nil : { cookMode.resume() }
         let title = "Back to cooking \(cookMode.session?.recipeTitle ?? "")"
-        return UniDock(
-            selection: $selectedItem,
-            compactness: dockScroll.compactness,
-            profilePhoto: profilePhoto,
-            resumeCooking: resume,
-            resumeTitle: title
-        )
+        // Ticks so a timer running out turns the play glyph into a bell.
+        return TimelineView(.periodic(from: .now, by: 1)) { context in
+            UniDock(
+                selection: $selectedItem,
+                compactness: dockScroll.compactness,
+                profilePhoto: profilePhoto,
+                resumeCooking: resume,
+                resumeTitle: title,
+                cookTimer: cookMode.session?.dockTimer(at: context.date)
+            )
+        }
     }
 
     /// A swipe slides to the neighbouring destination; dock taps switch
