@@ -64,7 +64,8 @@ struct RecipeDetailView: View {
                     methodPage: $methodPage,
                     methodHeaderPinned: $isMethodHeaderPinned,
                     reportsLayout: true,
-                    showDetails: { showsRecipeDetails = true }
+                    showDetails: { showsRecipeDetails = true },
+                    save: { Task { await bookmark() } }
                 )
             }
 
@@ -160,20 +161,13 @@ struct RecipeDetailView: View {
         .allowsHitTesting(false)
     }
 
-    /// Back, save and options, inset into the cover's top corners so their
+    /// Back and options, inset into the cover's top corners so their
     /// corners run concentric with it.
     private var floatingControls: some View {
         HStack(spacing: UniSpace.s2) {
             UniFloatingButton("Back", systemImage: "chevron.left") { close() }
 
             Spacer()
-
-            UniFloatingButton(isSaved ? "Saved" : "Save", action: { Task { await bookmark() } }) {
-                UniFloatingSymbol(systemImage: isSaved ? "bookmark.fill" : "bookmark")
-                    .foregroundStyle(isSaved ? UniColor.selected : UniColor.action)
-            }
-            .disabled(isDeleting)
-            .accessibilityIdentifier("recipe-save")
 
             UniFloatingButton("Recipe options", action: { showsOptions = true }) {
                 UniOptionsGlyph()
@@ -205,11 +199,6 @@ struct RecipeDetailView: View {
         } catch {
             recipe.folderIDs.removeAll { $0 == saved }
         }
-    }
-
-    /// Filed in any folder, not only Saved.
-    private var isSaved: Bool {
-        !recipe.folderIDs.isEmpty
     }
 
     private var showsError: Binding<Bool> {

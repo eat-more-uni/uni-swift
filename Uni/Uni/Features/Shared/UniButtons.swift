@@ -490,6 +490,35 @@ struct UniUnderlinedPicker<Option: Hashable>: View {
     }
 }
 
+/// An outlined symbol that fills in `tint` while on, like Save. It springs
+/// and ticks as it changes.
+struct UniToggleIconButton: View {
+    let title: String
+    /// What VoiceOver reads while on, like "Saved".
+    let onTitle: String
+    let systemImage: String
+    let isOn: Bool
+    var tint: Color = UniColor.selected
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .symbolVariant(isOn ? .fill : .none)
+                .font(.system(size: 22, weight: .regular))
+                .foregroundStyle(isOn ? tint : UniColor.action)
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.bounce, value: isOn)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(UniGrowStyle())
+        .sensoryFeedback(.selection, trigger: isOn)
+        .accessibilityLabel(isOn ? onTitle : title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
 /// A card or tile that does something when tapped.
 struct UniTileButton<Label: View>: View {
     @State private var taps = 0

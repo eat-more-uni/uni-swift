@@ -21,33 +21,17 @@ struct RecipeDetailContent: View {
     var reportsLayout = false
     /// Opens the details panel from the caret beside the title.
     var showDetails: () -> Void = {}
+    /// Saves the recipe from the action row above the title.
+    var save: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             hero
 
             VStack(alignment: .leading, spacing: UniSpace.s6) {
-                RecipeMethodSection(
-                    recipe: recipe,
-                    isLoaded: showsDetails,
-                    page: $methodPage,
-                    showDetails: showDetails,
-                    titleBottomChanged: { bottom in
-                        report { $0.cardBottom = bottom + UniSpace.s4 }
-                    }
-                )
-                .background(alignment: .top) {
-                    if reportsLayout {
-                        Color.clear
-                            .frame(height: 1)
-                            .onGeometryChange(for: Bool.self) { geometry in
-                                geometry.frame(in: .named(Self.space)).minY
-                                    <= RecipeDetailMetrics.pinnedHeaderTop
-                            } action: { isPinned in
-                                guard methodHeaderPinned.wrappedValue != isPinned else { return }
-                                methodHeaderPinned.wrappedValue = isPinned
-                            }
-                    }
+                VStack(alignment: .leading, spacing: UniSpace.s3) {
+                    RecipeActionRow(isSaved: !recipe.folderIDs.isEmpty, save: save)
+                    methodSection
                 }
                 if showsDetails {
                     notes
@@ -84,6 +68,31 @@ struct RecipeDetailContent: View {
         .padding(.horizontal, GalleryLayoutMetrics.bezel)
         .padding(.top, RecipeDetailMetrics.heroTop)
         .padding(.bottom, UniSpace.s3)
+    }
+
+    private var methodSection: some View {
+        RecipeMethodSection(
+            recipe: recipe,
+            isLoaded: showsDetails,
+            page: $methodPage,
+            showDetails: showDetails,
+            titleBottomChanged: { bottom in
+                report { $0.cardBottom = bottom + UniSpace.s4 }
+            }
+        )
+        .background(alignment: .top) {
+            if reportsLayout {
+                Color.clear
+                    .frame(height: 1)
+                    .onGeometryChange(for: Bool.self) { geometry in
+                        geometry.frame(in: .named(Self.space)).minY
+                            <= RecipeDetailMetrics.pinnedHeaderTop
+                    } action: { isPinned in
+                        guard methodHeaderPinned.wrappedValue != isPinned else { return }
+                        methodHeaderPinned.wrappedValue = isPinned
+                    }
+            }
+        }
     }
 
     private func report(_ update: (inout CoverZoomDetailLayout) -> Void) {

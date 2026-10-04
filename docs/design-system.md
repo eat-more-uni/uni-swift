@@ -179,6 +179,9 @@ All live in `Uni/Uni/Features/Shared/` and appear in the component catalog
   `UniFloatingButtonMetrics.inset` into the photo's corner and uses the
   standard `sm` radius. A mode toggle uses the dock-selection gray while
   active.
+- **`UniToggleIconButton`** is an outlined symbol that fills in `tint` while
+  on, with a bounce and a selection tick as it changes. Save uses it, in
+  teal; later row actions like like and share will too.
 - **`UniTagChip`** is a capsule filter tag, filled when selected.
 - **`UniSegmentedPicker`** switches between a few pages of one thing, like a
   recipe's ingredients and instructions: segments in a capsule track, the
@@ -281,6 +284,9 @@ these.
   straight to the `TimerLauncher` in the environment; a range opens a
   popover with a slider that starts at its longest length.
   Until the recipe loads, each page shows a skeleton of its own shape.
+- **`RecipeActionRow`** sits above a recipe's title: the main action on the
+  left, icon actions like Save on the right. Save no longer floats over the
+  cover.
 - A recipe page opens on its cover and title, with the source's name under
   the title ("Your recipe" when there's none). The caret beside the source
   opens a bottom panel with the link, folders, status and dates.
