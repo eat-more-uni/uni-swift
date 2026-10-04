@@ -586,15 +586,28 @@ struct UniDockPlayButton: View {
     static let side = UniDockMetrics.itemHeight
 }
 
-/// A screen's leading action, like Cook: a filled capsule with a symbol and
-/// a short verb, sized to its label.
+/// A screen's main action, like Cook: a filled capsule with a symbol and a
+/// short verb, sized to its label. Collapsed, it's a circle holding just the
+/// symbol, as while the screen works out what the verb should be; expanding
+/// grows the label out of it.
 struct UniActionButton: View {
+    enum Size {
+        case regular
+        case small
+
+        var height: CGFloat { self == .regular ? 44 : 38 }
+        var iconSize: CGFloat { self == .regular ? 15 : 13 }
+        var font: Font { self == .regular ? UniFont.button.font : UniFont.buttonSmall.font }
+    }
+
     @Environment(\.isEnabled) private var isEnabled
     @State private var taps = 0
 
     let title: String
     let systemImage: String
     var tint: Color = UniColor.terracotta
+    var size: Size = .regular
+    var isExpanded = true
     let action: () -> Void
 
     var body: some View {
@@ -602,21 +615,29 @@ struct UniActionButton: View {
             taps += 1
             action()
         } label: {
-            HStack(spacing: UniSpace.s2) {
+            HStack(spacing: isExpanded ? UniSpace.s2 : 0) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 15, weight: .bold))
-                Text(title)
-                    .font(UniFont.button.font)
+                    .font(.system(size: size.iconSize, weight: .bold))
+                if isExpanded {
+                    Text(title)
+                        .font(size.font)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .leading)))
+                }
             }
             .foregroundStyle(UniColor.white)
-            .padding(.horizontal, UniSpace.s5)
-            .frame(height: 44)
+            .padding(.horizontal, isExpanded ? UniSpace.s4 : 0)
+            .frame(minWidth: size.height)
+            .frame(height: size.height)
             .background(tint, in: Capsule())
             .contentShape(Capsule())
             .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(UniGrowStyle())
+        .animation(.spring(response: 0.42, dampingFraction: 0.74), value: isExpanded)
         .sensoryFeedback(.impact(weight: .medium), trigger: taps)
+        .accessibilityLabel(title)
     }
 }
 
@@ -629,17 +650,19 @@ struct UniToggleIconButton: View {
     let systemImage: String
     let isOn: Bool
     var tint: Color = UniColor.selected
+    var iconSize: CGFloat = 22
+    var side: CGFloat = 44
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .symbolVariant(isOn ? .fill : .none)
-                .font(.system(size: 22, weight: .regular))
+                .font(.system(size: iconSize, weight: .regular))
                 .foregroundStyle(isOn ? tint : UniColor.action)
                 .contentTransition(.symbolEffect(.replace))
                 .symbolEffect(.bounce, value: isOn)
-                .frame(width: 44, height: 44)
+                .frame(width: side, height: side)
                 .contentShape(Rectangle())
         }
         .buttonStyle(UniGrowStyle())

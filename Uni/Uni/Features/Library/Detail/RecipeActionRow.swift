@@ -1,31 +1,54 @@
 import SwiftUI
 
-/// What the cook can do with a recipe, in one row above its title. The
-/// main action leads on the left; icon actions gather on the right.
+/// What the cook can do with a recipe, in one row above its title. Icon
+/// actions like Save sit on the left; Cook sits on the right.
 struct RecipeActionRow: View {
+    enum Cook: Equatable {
+        /// Still working out whether it reads Cook or Resume: a play circle.
+        case pending
+        case ready(isCooking: Bool)
+        /// No steps to cook.
+        case unavailable
+    }
+
     let isSaved: Bool
-    /// Cook reads Resume while the recipe has a session to go back to.
-    var isCooking = false
-    /// Nil hides Cook, as while the steps load or when there are none.
-    let cook: (() -> Void)?
+    let cook: Cook
+    let startCooking: () -> Void
     let save: () -> Void
 
     var body: some View {
         HStack(spacing: UniSpace.s2) {
-            if let cook {
-                UniActionButton(title: isCooking ? "Resume" : "Cook", systemImage: "play.fill", action: cook)
-                    .accessibilityHint(isCooking ? "Goes back to cook mode" : "Steps through the instructions one at a time")
-                    .accessibilityIdentifier("recipe-cook")
-            }
-            Spacer(minLength: 0)
             UniToggleIconButton(
                 title: "Save",
                 onTitle: "Saved",
                 systemImage: "bookmark",
                 isOn: isSaved,
+                iconSize: 20,
+                side: 38,
                 action: save
             )
+            .padding(.leading, -UniSpace.s2)
             .accessibilityIdentifier("recipe-save")
+
+            Spacer(minLength: 0)
+
+            if cook != .unavailable {
+                UniActionButton(
+                    title: isCooking ? "Resume" : "Cook",
+                    systemImage: "play.fill",
+                    size: .small,
+                    isExpanded: cook != .pending,
+                    action: { if cook != .pending { startCooking() } }
+                )
+                .accessibilityHint(isCooking ? "Goes back to cook mode" : "Steps through the instructions one at a time")
+                .accessibilityIdentifier("recipe-cook")
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
         }
+        .animation(.spring(response: 0.42, dampingFraction: 0.74), value: cook)
+    }
+
+    private var isCooking: Bool {
+        cook == .ready(isCooking: true)
     }
 }

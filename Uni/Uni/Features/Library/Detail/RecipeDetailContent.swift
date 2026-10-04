@@ -36,8 +36,8 @@ struct RecipeDetailContent: View {
                 VStack(alignment: .leading, spacing: UniSpace.s3) {
                     RecipeActionRow(
                         isSaved: !recipe.folderIDs.isEmpty,
-                        isCooking: isCooking,
-                        cook: showsDetails && !recipe.instructions.isEmpty ? { cook(0) } : nil,
+                        cook: cookState,
+                        startCooking: { cook(0) },
                         save: save
                     )
                     methodSection
@@ -46,7 +46,9 @@ struct RecipeDetailContent: View {
                     notes
                 }
             }
-            .padding(UniSpace.s4)
+            .padding(.horizontal, UniSpace.s4)
+            .padding(.top, UniSpace.s2)
+            .padding(.bottom, UniSpace.s4)
         }
         .animation(.smooth(duration: 0.25), value: showsDetails)
     }
@@ -77,6 +79,15 @@ struct RecipeDetailContent: View {
         .padding(.horizontal, GalleryLayoutMetrics.bezel)
         .padding(.top, RecipeDetailMetrics.heroTop)
         .padding(.bottom, UniSpace.s3)
+    }
+
+    /// Cook settles once the steps have loaded and this is the page itself,
+    /// not the copy standing in while the cover zooms, which can't know
+    /// about a cook mode in progress.
+    private var cookState: RecipeActionRow.Cook {
+        guard showsDetails else { return .pending }
+        if recipe.instructions.isEmpty { return .unavailable }
+        return reportsLayout ? .ready(isCooking: isCooking) : .pending
     }
 
     private var methodSection: some View {
