@@ -626,6 +626,17 @@ struct RecipeStoreTests {
         #expect(editor.hasConflict == false)
     }
 
+    @Test func editor_validates_edited_ingredient_and_instruction_text() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe(ingredients: ["Bread"]))
+        editor.instructions.append(.init())
+        editor.ingredients[0].text = "   "
+        editor.instructions[0].text = ""
+
+        #expect(!editor.validate(status: .published))
+        #expect(editor.missingFields == ["ingredients", "instructions"])
+        #expect(editor.validate(status: .draft))
+    }
+
     @Test func import_prefills_editor_without_saving() async throws {
         let store = RecipeStore(
             apiClient: apiClient(protocolClass: ImportSuccessURLProtocol.self)

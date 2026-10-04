@@ -13,6 +13,9 @@ struct AnnotatedInstructionEditor: UIViewRepresentable {
     /// Asks for a duration for the selection, when it doesn't spell one out.
     let chooseDuration: (NSRange) -> Void
     let autoAnnotate: () -> Void
+    let editingBegan: () -> Void
+    let editingEnded: () -> Void
+    let selectionChanged: (NSRange) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -22,7 +25,6 @@ struct AnnotatedInstructionEditor: UIViewRepresentable {
         textView.font = Self.font
         textView.accessibilityIdentifier = "recipe-instruction-\(instruction.id)"
         textView.accessibilityLabel = "Instruction"
-        textView.inputAccessoryView = context.coordinator.toolbar
         context.coordinator.textView = textView
         return textView
     }
@@ -120,12 +122,19 @@ struct AnnotatedInstructionEditor: UIViewRepresentable {
 
         func textViewDidChangeSelection(_ textView: UITextView) {
             self.textView = textView
+            parent.selectionChanged(textView.selectedRange)
             refreshToolbar(for: textView)
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
             self.textView = textView
+            parent.editingBegan()
+            parent.selectionChanged(textView.selectedRange)
             refreshToolbar(for: textView)
+        }
+
+        func textViewDidEndEditing(_ textView: UITextView) {
+            parent.editingEnded()
         }
 
         // MARK: Styling

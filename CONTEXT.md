@@ -1,5 +1,11 @@
 # Uni domain glossary
 
+**Draft recipe**: A saved recipe that may be incomplete. It appears in Drafts, not in the main recipe collection.
+_Avoid_: Unpublished save
+
+**Published recipe**: A recipe shown in the main recipe collection. Saving changes to it keeps it published unless the user explicitly chooses another status.
+_Avoid_: Live recipe
+
 **Recipe ingredient**: A structured ingredient entry owned by one recipe. It holds the ingredient name and the quantity shown for that recipe.
 _Avoid_: Canonical ingredient, pantry ingredient
 
