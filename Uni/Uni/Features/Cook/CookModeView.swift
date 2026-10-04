@@ -9,6 +9,7 @@ struct CookModeView: View {
     @Environment(CookMode.self) private var cookMode
     @State private var jumpTarget: Int?
     @State private var isFinished = false
+    @State private var chipPopovers = ChipPopovers()
 
     let session: CookSession
 
@@ -36,7 +37,10 @@ struct CookModeView: View {
                 .padding(.bottom, UniSpace.s2)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
-            CookStepCarousel(session: session, jumpTarget: $jumpTarget) { isFinished = true }
+            CookStepCarousel(session: session, chipPopovers: chipPopovers, jumpTarget: $jumpTarget) { isFinished = true }
+        }
+        .chipPopovers(chipPopovers, opensCookModeAt: { _ in nil }) { choice in
+            Task { await session.startTimer(seconds: choice.seconds, for: choice.stepID) }
         }
         .animation(UniMotion.standard, value: session.timers(otherThan: session.activeStep?.id).map(\.id))
         .background(UniColor.canvas.ignoresSafeArea())
@@ -105,9 +109,10 @@ struct CookProgressBar: View {
 struct CookStepCarousel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var height: CGFloat = 0
-    @State private var chipPopovers = ChipPopovers()
     @State private var scrolledStep: Int?
     let session: CookSession
+    /// Hosted above the carousel, so a popover is never clipped by it.
+    let chipPopovers: ChipPopovers
     /// A step to scroll to, as when a timer in the tray is tapped.
     @Binding var jumpTarget: Int?
     let finish: () -> Void
@@ -115,8 +120,9 @@ struct CookStepCarousel: View {
     /// Room above the step in focus, where the one before it peeks in.
     private let peek: CGFloat = 96
 
-    init(session: CookSession, jumpTarget: Binding<Int?>, finish: @escaping () -> Void) {
+    init(session: CookSession, chipPopovers: ChipPopovers, jumpTarget: Binding<Int?>, finish: @escaping () -> Void) {
         self.session = session
+        self.chipPopovers = chipPopovers
         _jumpTarget = jumpTarget
         self.finish = finish
         _scrolledStep = State(initialValue: session.activeIndex)
@@ -141,9 +147,6 @@ struct CookStepCarousel: View {
         .snapsOneStepAtATime()
         .scrollIndicators(.hidden)
         .sensoryFeedback(.selection, trigger: session.activeIndex)
-        .chipPopovers(chipPopovers, opensCookModeAt: { _ in nil }) { choice in
-            Task { await session.startTimer(seconds: choice.seconds, for: choice.stepID) }
-        }
         .onChange(of: scrolledStep) { _, step in
             guard let step else { return }
             session.move(to: step)

@@ -250,34 +250,52 @@ struct RecipeIngredientList: View {
 /// mode at that step.
 struct RecipeStepList: View {
     @Environment(\.startCooking) private var startCooking
-    @State private var chipPopovers = ChipPopovers()
+    /// The page's popovers, hosted above its scroll view so none is clipped.
+    @Environment(ChipPopovers.self) private var hostedPopovers: ChipPopovers?
+    @State private var ownPopovers = ChipPopovers()
 
     let instructions: [Instruction]
     var ingredients: [Ingredient] = []
+
+    private var popovers: ChipPopovers { hostedPopovers ?? ownPopovers }
 
     var body: some View {
         if instructions.isEmpty {
             emptyPage("No instructions yet.")
         } else {
-            VStack(spacing: UniSpace.s6) {
+            let steps = VStack(spacing: UniSpace.s6) {
                 ForEach(Array(instructions.enumerated()), id: \.offset) { index, instruction in
                     RecipeStep(
                         number: index + 1,
                         text: instruction.text,
                         chips: instruction.chipSpans(ingredients: ingredients)
                     ) { chip, chipFrame in
-                        chipPopovers.show(chip, at: chipFrame, in: instruction, ingredients: ingredients)
+                        popovers.show(chip, at: chipFrame, in: instruction, ingredients: ingredients)
                     }
                 }
             }
-            .chipPopovers(
-                chipPopovers,
-                opensCookModeAt: { stepID in instructions.firstIndex { $0.id == stepID }.map { $0 + 1 } }
-            ) { choice in
-                guard let index = instructions.firstIndex(where: { $0.id == choice.stepID }) else { return }
-                startCooking?(CookStart(stepIndex: index, timerSeconds: choice.seconds))
+            // A hosted popover stays put while the page scrolls, so it closes.
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { _ in
+                if hostedPopovers?.shown != nil { hostedPopovers?.shown = nil }
+            }
+
+            if hostedPopovers == nil {
+                steps.chipPopovers(ownPopovers, opensCookModeAt: stepNumber) { choice in
+                    startTimer(choice)
+                }
+            } else {
+                steps
             }
         }
+    }
+
+    private func stepNumber(of stepID: UUID) -> Int? {
+        instructions.firstIndex { $0.id == stepID }.map { $0 + 1 }
+    }
+
+    private func startTimer(_ choice: TimerChoice) {
+        guard let index = instructions.firstIndex(where: { $0.id == choice.stepID }) else { return }
+        startCooking?(CookStart(stepIndex: index, timerSeconds: choice.seconds))
     }
 }
 

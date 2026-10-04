@@ -40,6 +40,7 @@ struct RecipeDetailView: View {
     @State private var showsOptions = false
     @State private var isEditing = false
     @State private var pendingCook: CookStart?
+    @State private var chipPopovers = ChipPopovers()
     @Environment(CookMode.self) private var cookMode: CookMode?
     @State private var isMethodHeaderPinned = false
     @State private var errorTitle = "Recipe Error"
@@ -72,6 +73,7 @@ struct RecipeDetailView: View {
                     cook: { startCooking(CookStart(stepIndex: $0)) }
                 )
                 .environment(\.startCooking) { startCooking($0) }
+                .environment(chipPopovers)
             }
 
             UniColor.canvas
@@ -89,6 +91,12 @@ struct RecipeDetailView: View {
             .allowsHitTesting(!isMoving)
             .animation(UniMotion.reveal, value: isMethodHeaderPinned)
             .animation(.smooth(duration: 0.2), value: isMoving)
+        }
+        .chipPopovers(chipPopovers, opensCookModeAt: { stepID in
+            recipe.instructions.firstIndex { $0.id == stepID }.map { $0 + 1 }
+        }) { choice in
+            guard let index = recipe.instructions.firstIndex(where: { $0.id == choice.stepID }) else { return }
+            startCooking(CookStart(stepIndex: index, timerSeconds: choice.seconds))
         }
         .coordinateSpace(.named(RecipeDetailContent.space))
         .ignoresSafeArea(edges: .top)

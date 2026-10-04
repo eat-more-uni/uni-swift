@@ -302,8 +302,11 @@ focus line is lit and full size, the rest dim to 38% and shrink slightly
 from a step sit under it as **`CookTimerCard`**s, with a draining ring, the
 time left, pause or resume, and stop; a finished one rings until it's
 dismissed. Timers from other steps stay in sight as **`CookTimerTray`**
-capsules under the bar, and tapping one goes back to its step. Leaving
-with timers running asks first. **`UniDurationPicker`** gives the editor
+capsules under the bar, and tapping one goes back to its step. There is one
+cook mode at a time (**`CookMode`**): leaving keeps its step and timers, Cook
+reads Resume, and cooking another recipe asks before stopping the first
+one's timers. The last step's Finish opens **`CookFinishedView`**: the cover
+as hero, a terracotta seal in a burst of confetti, and Back to recipes. **`UniDurationPicker`** gives the editor
 and cook mode the same hour, minute and second wheels; only the editor
 shows Range.
 
@@ -312,8 +315,10 @@ shows Range.
 **`UniPopover`** is a small card floating over content: a rounded rectangle
 in `UniColor.popover` with the `pop` shadow and a hairline edge, which is
 what lifts it off a dark page. `.uniPopover(item:anchor:content:)` places it
-just above the anchor, or below when there isn't room, and closes it on a tap
-anywhere else in the view.
+just under the anchor, or above when there isn't room under, and always fully
+inside the safe area. Host it on a view that doesn't scroll, like the recipe
+page or cook mode, so a scroll view can't clip it; a chip popover closes when
+its steps scroll.
 
 ### Chip text
 
