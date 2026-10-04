@@ -79,6 +79,7 @@ def update(
     ingredients: list[IngredientInput],
     instructions: list[InstructionInput] | None = None,
     expected_version: int = 1,
+    tags: list[str] | None = None,
 ) -> dict[str, Any]:
     payload = RecipeUpdate(
         title="Bread",
@@ -88,6 +89,7 @@ def update(
             InstructionInput(id=MIX, text="Mix."),
             InstructionInput(id=BAKE, text="Bake."),
         ],
+        tags=tags or [],
     )
     return update_recipe(UUID(RECIPE), payload, (client, USER))
 
@@ -203,6 +205,19 @@ def test_response_lists_children_in_position_order() -> None:
     saved = update(client, [IngredientInput(id=SALT, text="salt"), IngredientInput(id=FLOUR, text="flour")])
 
     assert [row["id"] for row in saved["ingredients"]] == [SALT, FLOUR]
+
+
+def test_replaces_tags_and_returns_the_new_set() -> None:
+    client = saved_recipe()
+    client.tables["recipe_tags"] = [
+        {"recipe_id": RECIPE, "user_id": USER, "name": "Old"},
+        {"recipe_id": RECIPE, "user_id": USER, "name": "Keep"},
+    ]
+
+    saved = update(client, BREAD, tags=["Keep", "New"])
+
+    assert [row["name"] for row in client.tables["recipe_tags"]] == ["Keep", "New"]
+    assert [row["name"] for row in saved["tags"]] == ["Keep", "New"]
 
 
 def test_stale_version_leaves_children_untouched() -> None:
