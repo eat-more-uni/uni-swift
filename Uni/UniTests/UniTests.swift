@@ -1531,6 +1531,58 @@ struct RecipeMethodPageTests {
     }
 }
 
+struct KitchenSearchTests {
+    @Test func recipe_search_trims_query_and_explains_one_match() {
+        var titleMatch = sampleRecipe(id: UUID(), tags: ["Gochujang"])
+        titleMatch.title = "Gochujang noodles"
+        titleMatch.status = .published
+        var ingredientMatch = sampleRecipe(id: UUID(), ingredients: ["2 tbsp gochujang"])
+        ingredientMatch.title = "Rice bowl"
+        ingredientMatch.status = .published
+
+        let results = KitchenSearch.recipes(
+            matching: "  GOCHUJANG ",
+            in: [titleMatch, ingredientMatch]
+        )
+
+        #expect(results.map(\.reason) == ["Title match", "Ingredient · 2 tbsp gochujang"])
+    }
+
+    @Test func recipe_search_matches_stored_tag_spelling() {
+        var recipe = sampleRecipe(tags: ["Spicy"])
+        recipe.status = .published
+
+        let results = KitchenSearch.recipes(matching: "spicy", in: [recipe])
+
+        #expect(results.map(\.reason) == ["Tag · Spicy"])
+    }
+
+    @Test func folder_search_finds_names_and_matching_members() {
+        let named = sampleFolder(id: UUID(), name: "Weeknights")
+        let containing = sampleFolder(id: UUID(), name: "Favorites")
+        var recipe = sampleRecipe(
+            id: UUID(),
+            folderIDs: [containing.id],
+            ingredients: ["Gochujang"]
+        )
+        recipe.status = .published
+
+        let nameResults = KitchenSearch.folders(
+            matching: "week",
+            in: [named, containing],
+            recipes: [recipe]
+        )
+        let memberResults = KitchenSearch.folders(
+            matching: "gochujang",
+            in: [named, containing],
+            recipes: [recipe]
+        )
+
+        #expect(nameResults.map(\.reason) == ["Name match"])
+        #expect(memberResults.map(\.reason) == ["Contains 1 match"])
+    }
+}
+
 @MainActor
 struct RecipeCoverLayoutTests {
     private let screen = CGRect(x: 0, y: 0, width: 402, height: 874)

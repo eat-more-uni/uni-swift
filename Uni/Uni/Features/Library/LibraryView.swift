@@ -7,7 +7,11 @@ struct LibraryView: View {
     @State private var folderError: String?
     @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
     @State private var selectedTag: String?
+    @State private var isSearching = false
+    @State private var searchText = ""
+    @State private var searchScope = KitchenSearchScope.recipes
     @State private var showsTopBar = true
+    @FocusState private var searchIsFocused: Bool
     @Namespace private var folderZoom
     @State private var coverZoom = CoverZoomCoordinator()
     @Environment(UniDockOverride.self) private var dockOverride: UniDockOverride?
@@ -45,6 +49,11 @@ struct LibraryView: View {
                     )
                     .zoomDestination(id: route.sourceID, in: folderZoom)
                 }
+                .navigationDestination(for: RecipeSearchRoute.self) { route in
+                    if let recipe = store.recipes.first(where: { $0.id == route.recipeID }) {
+                        RecipeDetailView(store: store, recipe: recipe)
+                    }
+                }
         }
         .coverZoomStage(coverZoom, store: store)
         .onAppear { coverZoom.dock = dockOverride }
@@ -73,7 +82,7 @@ struct LibraryView: View {
             ZStack(alignment: .top) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        Color.clear.frame(height: UniTopBarMetrics.height + tagBarHeight)
+                        Color.clear.frame(height: pinnedHeaderHeight)
 
                         folderStrip
 
@@ -96,6 +105,14 @@ struct LibraryView: View {
                 .dockScrollTracking()
 
                 pinnedHeader
+
+                if isSearching {
+                    searchDropdown
+                        .padding(.horizontal, UniSpace.s4)
+                        .padding(.top, UniTopBarMetrics.height + UniSpace.s1)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .zIndex(2)
+                }
             }
         case .offline, .failed:
             EmptyView()
@@ -110,7 +127,9 @@ struct LibraryView: View {
             if showsTopBar {
                 topBar.transition(.move(edge: .top).combined(with: .opacity))
             }
-            tagBar
+            if !isSearching {
+                tagBar.transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
         .clipped()
         .background(UniColor.canvas.ignoresSafeArea(edges: .top))
@@ -118,10 +137,71 @@ struct LibraryView: View {
 
     private var topBar: some View {
         UniTopBar {
-            logo
+            if isSearching {
+                searchField
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
+                logo
+                    .transition(.opacity)
+            }
         } trailing: {
-            UniIconButton("New recipe", systemImage: "plus", action: onNewRecipe)
+            HStack(spacing: UniSpace.s1) {
+                if !isSearching {
+                    UniIconButton("Search kitchen", systemImage: "magnifyingglass") {
+                        beginSearch()
+                    }
+                }
+                UniIconButton("New recipe", systemImage: "plus", action: onNewRecipe)
+            }
         }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: UniSpace.s2) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 16))
+                .foregroundStyle(UniColor.ink3)
+            TextField("Search your kitchen", text: $searchText)
+                .font(UniFont.body.font)
+                .foregroundStyle(UniColor.ink1)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($searchIsFocused)
+            Button {
+                if searchText.isEmpty {
+                    closeSearch()
+                } else {
+                    searchText = ""
+                }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(UniColor.gray)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(searchText.isEmpty ? "Close search" : "Clear search")
+        }
+        .padding(.horizontal, UniSpace.s3)
+        .frame(maxWidth: .infinity)
+        .frame(height: 36)
+        .background(UniColor.surfaceWarm, in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
+        }
+    }
+
+    private var searchDropdown: some View {
+        KitchenSearchDropdown(
+            query: searchText,
+            scope: $searchScope,
+            recipes: store.recipes,
+            folders: store.folders,
+            suggestedTags: topTags,
+            coverRefreshID: store.coverRefreshID(for:),
+            selectTag: { searchText = $0 },
+            openRecipe: openSearchRecipe,
+            openFolder: openSearchFolder
+        )
     }
 
     /// The logo artwork sits inside wide margins; trim the layout box to
@@ -165,6 +245,7 @@ struct LibraryView: View {
     }
 
     private func updateTopBar(forScrollOffset offset: CGFloat) {
+        guard !isSearching else { return }
         let shows = offset < topBarThreshold
         guard shows != showsTopBar else { return }
         withAnimation(UniMotion.reveal) { showsTopBar = shows }
@@ -172,6 +253,35 @@ struct LibraryView: View {
 
     private var topTags: [String] {
         store.topTags()
+    }
+
+    private var pinnedHeaderHeight: CGFloat {
+        UniTopBarMetrics.height + (isSearching ? 0 : tagBarHeight)
+    }
+
+    private func beginSearch() {
+        showsTopBar = true
+        withAnimation(UniMotion.reveal) { isSearching = true }
+        Task { @MainActor in
+            await Task.yield()
+            searchIsFocused = true
+        }
+    }
+
+    private func closeSearch() {
+        searchIsFocused = false
+        searchText = ""
+        withAnimation(UniMotion.reveal) { isSearching = false }
+    }
+
+    private func openSearchRecipe(_ recipe: Recipe) {
+        closeSearch()
+        path.append(RecipeSearchRoute(recipeID: recipe.id))
+    }
+
+    private func openSearchFolder(_ folder: Folder) {
+        closeSearch()
+        path.append(folder)
     }
 
     /// Falls back to all recipes when an edit removes a selected top tag.
@@ -344,6 +454,10 @@ struct LibraryView: View {
 
 /// Pushes the full folder screen from Kitchen's strip.
 struct FolderListRoute: Hashable {}
+
+struct RecipeSearchRoute: Hashable {
+    let recipeID: UUID
+}
 
 /// Opens a folder by zooming out of its cover, in Kitchen's folder row
 /// (upright) or in all folders (on its side).

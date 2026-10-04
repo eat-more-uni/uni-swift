@@ -98,7 +98,10 @@ final class RecipeStore {
     private static func fetchLibrary() async throws -> ([Recipe], [Folder]) {
         async let recipes: [Recipe] = supabase
             .from("recipes")
-            .select("*, recipe_folders(folder_id), tags:recipe_tags(name)")
+            .select(
+                "*, recipe_folders(folder_id), tags:recipe_tags(name), "
+                    + "ingredients:recipe_ingredients(*)"
+            )
             .order("updated_at", ascending: false)
             .execute()
             .value
