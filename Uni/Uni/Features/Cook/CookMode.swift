@@ -40,12 +40,12 @@ final class CookMode {
 
     /// Opens cook mode for `recipe` at a step, resuming its session if it
     /// has one, and starts a timer there if one is asked for.
-    func open(_ recipe: Recipe, at start: CookStart? = nil) {
+    func open(_ recipe: Recipe, at start: CookStart? = nil, coverRefreshID: UUID = UUID()) {
         let stepIndex = start?.stepIndex
         let timerSeconds = start?.timerSeconds
         if session?.recipeID != recipe.id {
             session?.end()
-            session = CookSession(recipe: recipe, startingAt: stepIndex ?? 0, alerts: alerts)
+            session = CookSession(recipe: recipe, startingAt: stepIndex ?? 0, coverRefreshID: coverRefreshID, alerts: alerts)
         } else if let stepIndex {
             session?.move(to: stepIndex)
         }

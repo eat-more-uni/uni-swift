@@ -11,6 +11,11 @@ final class CookSession {
     let recipeTitle: String
     let steps: [Instruction]
     let ingredients: [Ingredient]
+    let coverPath: String?
+    /// The cover version the recipe page showed, so the finish screen draws
+    /// the same image from cache.
+    let coverRefreshID: UUID
+    let startedAt: Date
     private(set) var activeIndex: Int
     /// Oldest first.
     private(set) var timers: [CookTimer] = []
@@ -24,6 +29,7 @@ final class CookSession {
     init(
         recipe: Recipe,
         startingAt index: Int = 0,
+        coverRefreshID: UUID = UUID(),
         alerts: (any TimerAlerts)? = nil,
         now: @escaping () -> Date = Date.init
     ) {
@@ -31,6 +37,9 @@ final class CookSession {
         recipeTitle = recipe.displayTitle
         steps = recipe.instructions
         ingredients = recipe.ingredients
+        coverPath = recipe.coverPath
+        self.coverRefreshID = coverRefreshID
+        startedAt = now()
         activeIndex = min(max(0, index), max(0, steps.count - 1))
         self.alerts = alerts ?? SystemTimerAlerts()
         self.now = now

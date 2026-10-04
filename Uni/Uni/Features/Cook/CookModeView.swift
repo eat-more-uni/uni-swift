@@ -8,10 +8,24 @@ import UIKit
 struct CookModeView: View {
     @Environment(CookMode.self) private var cookMode
     @State private var jumpTarget: Int?
+    @State private var isFinished = false
 
     let session: CookSession
 
     var body: some View {
+        ZStack {
+            cooking
+            if isFinished {
+                CookFinishedView(session: session, coverRefreshID: session.coverRefreshID, done: cookMode.finish)
+                    .transition(.opacity.combined(with: .scale(scale: 1.04)))
+            }
+        }
+        .animation(UniMotion.entrance, value: isFinished)
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    private var cooking: some View {
         VStack(spacing: 0) {
             CookModeHeader(session: session, close: cookMode.leave)
             let elsewhere = session.timers(otherThan: session.activeStep?.id)
@@ -22,12 +36,10 @@ struct CookModeView: View {
                 .padding(.bottom, UniSpace.s2)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
-            CookStepCarousel(session: session, jumpTarget: $jumpTarget)
+            CookStepCarousel(session: session, jumpTarget: $jumpTarget) { isFinished = true }
         }
         .animation(UniMotion.standard, value: session.timers(otherThan: session.activeStep?.id).map(\.id))
         .background(UniColor.canvas.ignoresSafeArea())
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 }
 
@@ -98,13 +110,15 @@ struct CookStepCarousel: View {
     let session: CookSession
     /// A step to scroll to, as when a timer in the tray is tapped.
     @Binding var jumpTarget: Int?
+    let finish: () -> Void
 
     /// Room above the step in focus, where the one before it peeks in.
     private let peek: CGFloat = 96
 
-    init(session: CookSession, jumpTarget: Binding<Int?>) {
+    init(session: CookSession, jumpTarget: Binding<Int?>, finish: @escaping () -> Void) {
         self.session = session
         _jumpTarget = jumpTarget
+        self.finish = finish
         _scrolledStep = State(initialValue: session.activeIndex)
     }
 
@@ -176,6 +190,15 @@ struct CookStepCarousel: View {
             }
             .opacity(isActive ? 1 : 0.38)
             .allowsHitTesting(isActive)
+
+            if index == session.steps.count - 1 {
+                UniActionButton(title: "Finish", systemImage: "checkmark", action: finish)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .opacity(isActive ? 1 : 0)
+                    .allowsHitTesting(isActive)
+                    .accessibilityHidden(!isActive)
+                    .accessibilityIdentifier("cook-finish")
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture {

@@ -130,7 +130,7 @@ struct RecipeDetailView: View {
             choice: .destructive("Stop and cook this") {
                 guard let start = pendingCook else { return }
                 pendingCook = nil
-                cookMode?.open(recipe, at: start)
+                cookMode?.open(recipe, at: start, coverRefreshID: store.coverRefreshID(for: recipe.id))
             }
         )
         .onChange(of: cookMode?.finishedRecipeID) { _, finished in
@@ -203,7 +203,7 @@ struct RecipeDetailView: View {
         if cookMode.recipeWithTimers(otherThan: recipe.id) != nil {
             pendingCook = start
         } else {
-            cookMode.open(recipe, at: start)
+            cookMode.open(recipe, at: start, coverRefreshID: store.coverRefreshID(for: recipe.id))
         }
     }
 
