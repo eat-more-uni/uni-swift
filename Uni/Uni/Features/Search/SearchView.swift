@@ -3,7 +3,6 @@ import UIKit
 
 struct BackspaceTextField: UIViewRepresentable {
     @Binding var text: String
-    let focus: FocusState<Bool>.Binding
     let placeholder: String
     let onDeleteBackward: () -> Void
 
@@ -13,7 +12,6 @@ struct BackspaceTextField: UIViewRepresentable {
 
     func makeUIView(context: Context) -> BackspaceAwareTextField {
         let field = BackspaceAwareTextField()
-        field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .editingChanged)
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
@@ -22,22 +20,22 @@ struct BackspaceTextField: UIViewRepresentable {
         field.textColor = .label
         field.placeholder = placeholder
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        Task { @MainActor [weak field] in
+            field?.becomeFirstResponder()
+        }
         return field
     }
 
     func updateUIView(_ field: BackspaceAwareTextField, context: Context) {
         context.coordinator.parent = self
-        field.text = text
+        if field.text != text {
+            field.text = text
+        }
         field.placeholder = placeholder
         field.onDeleteBackward = onDeleteBackward
-        if focus.wrappedValue, !field.isFirstResponder {
-            field.becomeFirstResponder()
-        } else if !focus.wrappedValue, field.isFirstResponder {
-            field.resignFirstResponder()
-        }
     }
 
-    final class Coordinator: NSObject, UITextFieldDelegate {
+    final class Coordinator: NSObject {
         var parent: BackspaceTextField
 
         init(_ parent: BackspaceTextField) {
@@ -46,14 +44,6 @@ struct BackspaceTextField: UIViewRepresentable {
 
         @objc func changed(_ field: UITextField) {
             parent.text = field.text ?? ""
-        }
-
-        func textFieldDidBeginEditing(_ textField: UITextField) {
-            parent.focus.wrappedValue = true
-        }
-
-        func textFieldDidEndEditing(_ textField: UITextField) {
-            parent.focus.wrappedValue = false
         }
     }
 }

@@ -12,7 +12,6 @@ struct LibraryView: View {
     @State private var searchText = ""
     @State private var selectedSearchTags: [String] = []
     @State private var showsTopBar = true
-    @FocusState private var searchIsFocused: Bool
     @Namespace private var folderZoom
     @State private var coverZoom = CoverZoomCoordinator()
     @Environment(UniDockOverride.self) private var dockOverride: UniDockOverride?
@@ -165,7 +164,6 @@ struct LibraryView: View {
                         }
                         BackspaceTextField(
                             text: $searchText,
-                            focus: $searchIsFocused,
                             placeholder: "Search your kitchen",
                             onDeleteBackward: deleteLastSearchTag
                         )
@@ -306,13 +304,10 @@ struct LibraryView: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(90))
             withAnimation(UniMotion.glide) { isSearching = true }
-            await Task.yield()
-            searchIsFocused = true
         }
     }
 
     private func closeSearch() {
-        searchIsFocused = false
         searchText = ""
         selectedSearchTags = []
         withAnimation(UniMotion.glide) { isSearching = false }
@@ -328,12 +323,10 @@ struct LibraryView: View {
         }) else { return }
         selectedSearchTags.append(tag)
         searchText = ""
-        searchIsFocused = true
     }
 
     private func removeSearchTag(_ tag: String) {
         selectedSearchTags.removeAll { $0.caseInsensitiveCompare(tag) == .orderedSame }
-        searchIsFocused = true
     }
 
     private func deleteLastSearchTag() {
