@@ -69,6 +69,7 @@ struct RecipeDetailView: View {
                     save: { Task { await bookmark() } },
                     cook: { cookStart = CookStart(stepIndex: $0) }
                 )
+                .environment(\.startCooking) { cookStart = $0 }
             }
 
             UniColor.canvas

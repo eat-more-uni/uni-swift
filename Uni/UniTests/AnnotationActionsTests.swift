@@ -27,15 +27,6 @@ private let butter = Ingredient(
 )
 
 @MainActor
-private final class RecordingTimerLauncher: TimerLauncher {
-    var launches: [(seconds: Int, context: String)] = []
-
-    func launch(seconds: Int, context: String) {
-        launches.append((seconds, context))
-    }
-}
-
-@MainActor
 struct ChipActionTests {
     @Test func ingredient_chip_shows_the_linked_ingredient_and_amount() throws {
         let action = ChipAction(chipID: butterNoteID, in: try step(), ingredients: [butter])
@@ -43,35 +34,20 @@ struct ChipActionTests {
         #expect(action == .showIngredient(IngredientCard(id: butterNoteID, name: "unsalted butter", amount: "2 tbsp")))
     }
 
-    @Test func fixed_timer_starts_with_its_duration_and_step() throws {
-        let action = ChipAction(chipID: restID, in: try step(), ingredients: [butter])
+    @Test func fixed_timer_opens_the_wheels_at_its_length() throws {
+        let instruction = try step()
 
-        #expect(action == .startTimer(seconds: 600, context: stepText))
+        let action = ChipAction(chipID: restID, in: instruction, ingredients: [butter])
+
+        #expect(action == .chooseTimer(TimerChoice(id: restID, stepID: instruction.id, seconds: 600)))
     }
 
     @Test func range_timer_starts_at_its_maximum() throws {
-        guard case let .adjustTimer(adjustment) = ChipAction(chipID: bakeID, in: try step(), ingredients: [butter]) else {
-            Issue.record("expected an adjustable timer")
-            return
-        }
+        let instruction = try step()
 
-        #expect(adjustment.range == 1200...1500)
-        #expect(adjustment.seconds == 1500)
-        #expect(adjustment.step == 60)
-    }
+        let action = ChipAction(chipID: bakeID, in: instruction, ingredients: [butter])
 
-    @Test func adjusted_range_sends_the_chosen_length() throws {
-        guard case var .adjustTimer(adjustment) = ChipAction(chipID: bakeID, in: try step(), ingredients: [butter]) else {
-            Issue.record("expected an adjustable timer")
-            return
-        }
-        let launcher = RecordingTimerLauncher()
-
-        adjustment.seconds = 1320
-        adjustment.start(on: launcher)
-
-        #expect(launcher.launches.map(\.seconds) == [1320])
-        #expect(launcher.launches.map(\.context) == [stepText])
+        #expect(action == .chooseTimer(TimerChoice(id: bakeID, stepID: instruction.id, seconds: 1500)))
     }
 
     @Test func chip_for_a_deleted_ingredient_does_nothing() throws {

@@ -280,9 +280,9 @@ these.
   plain rows with the larger name in the left three quarters and muted amount
   text on the right. An instruction keeps its "Step 2" label and annotations
   inside one warm text block. Tapping an ingredient chip opens a
-  `UniPopover` over the step with its amount. A fixed timer chip goes
-  straight to the `TimerLauncher` in the environment; a range opens a
-  popover with a slider that starts at its longest length.
+  `UniPopover` over the step with its amount. A timer chip opens the
+  duration wheels at its length (a range's longest) with Start timer, which
+  opens cook mode at that step with the timer running.
   Until the recipe loads, each page shows a skeleton of its own shape.
 - **`RecipeActionRow`** sits above a recipe's title: the main action on the
   left, icon actions like Save on the right. Save no longer floats over the
@@ -291,6 +291,21 @@ these.
   the title ("Your recipe" when there's none). The caret beside the source
   opens a bottom panel with the link, folders, status and dates.
 - The cook picks gallery or list once, in Profile (`RecipeViewMode`).
+
+### Cook mode
+
+**`CookModeView`** covers the screen while the cook follows a recipe. A thin
+terracotta bar fills with progress, and the screen stays awake. The steps
+form a vertical carousel that snaps one step at a time: the step at the
+focus line is lit and full size, the rest dim to 38% and shrink slightly
+(no shrinking with Reduce Motion), and each change ticks. Timers started
+from a step sit under it as **`CookTimerCard`**s, with a draining ring, the
+time left, pause or resume, and stop; a finished one rings until it's
+dismissed. Timers from other steps stay in sight as **`CookTimerTray`**
+capsules under the bar, and tapping one goes back to its step. Leaving
+with timers running asks first. **`UniDurationPicker`** gives the editor
+and cook mode the same hour, minute and second wheels; only the editor
+shows Range.
 
 ### Popover
 

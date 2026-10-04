@@ -1,17 +1,9 @@
 import SwiftUI
 
-/// Whatever starts a countdown. A timer chip hands it a duration and the
-/// step the chip is in; how many timers run, and how they alert, is up to
-/// the launcher.
-@MainActor
-protocol TimerLauncher {
-    func launch(seconds: Int, context: String)
-}
-
 extension EnvironmentValues {
-    /// Starts timers from the recipe page. Without one, timer chips do
-    /// nothing.
-    @Entry var timerLauncher: (any TimerLauncher)? = nil
+    /// Opens cook mode from the recipe page, at a step and optionally with a
+    /// timer already running.
+    @Entry var startCooking: ((CookStart) -> Void)? = nil
 }
 
 extension Ingredient {
@@ -41,13 +33,11 @@ extension Instruction {
     }
 }
 
-/// What tapping a chip on the recipe page does.
+/// What tapping a chip does.
 nonisolated enum ChipAction: Equatable {
     case showIngredient(IngredientCard)
-    /// A fixed timer starts at once.
-    case startTimer(seconds: Int, context: String)
-    /// A range lets the cook pick its length first.
-    case adjustTimer(TimerAdjustment)
+    /// A timer opens the duration wheels at its length, or a range's longest.
+    case chooseTimer(TimerChoice)
 
     /// Nil when the chip's annotation, or the ingredient it links, is gone.
     init?(chipID: UUID, in instruction: Instruction, ingredients: [Ingredient]) {
@@ -55,14 +45,8 @@ nonisolated enum ChipAction: Equatable {
         case let .ingredient(link):
             guard let ingredient = ingredients.first(where: { $0.id == link.ingredientID }) else { return nil }
             self = .showIngredient(IngredientCard(id: link.id, name: ingredient.text, amount: ingredient.amountText))
-        case let .timer(timer) where timer.minimumSeconds == timer.maximumSeconds:
-            self = .startTimer(seconds: timer.maximumSeconds, context: instruction.text)
         case let .timer(timer):
-            self = .adjustTimer(TimerAdjustment(
-                id: timer.id,
-                range: timer.minimumSeconds...timer.maximumSeconds,
-                context: instruction.text
-            ))
+            self = .chooseTimer(TimerChoice(id: timer.id, stepID: instruction.id, seconds: timer.maximumSeconds))
         case nil:
             return nil
         }
@@ -77,30 +61,13 @@ nonisolated struct IngredientCard: Identifiable, Equatable {
     let amount: String
 }
 
-/// A timer range the cook is choosing a length within. It starts at the
-/// longest, the safer guess for a range like "20 to 25 minutes".
-nonisolated struct TimerAdjustment: Identifiable, Equatable {
+/// A timer the cook is about to start from a step. It opens at the
+/// annotation's length, or the longest of a range like "20 to 25 minutes",
+/// the safer guess.
+nonisolated struct TimerChoice: Identifiable, Equatable {
     let id: UUID
-    let range: ClosedRange<Int>
-    let context: String
+    let stepID: UUID
     var seconds: Int
-
-    init(id: UUID, range: ClosedRange<Int>, context: String) {
-        self.id = id
-        self.range = range
-        self.context = context
-        seconds = range.upperBound
-    }
-
-    /// Whole minutes when both ends are, otherwise seconds.
-    var step: Int {
-        range.lowerBound % 60 == 0 && range.upperBound % 60 == 0 ? 60 : 1
-    }
-
-    @MainActor
-    func start(on launcher: (any TimerLauncher)?) {
-        launcher?.launch(seconds: min(max(seconds, range.lowerBound), range.upperBound), context: context)
-    }
 }
 
 /// The ingredient a chip links, with its amount.
@@ -121,52 +88,31 @@ struct IngredientCardView: View {
     }
 }
 
-/// Picks a length within a timer range, then starts it.
-struct TimerAdjuster: View {
-    @Environment(\.timerLauncher) private var launcher
-    @State var adjustment: TimerAdjustment
-    let dismiss: () -> Void
+/// The duration wheels and Start. Outside cook mode, starting also opens
+/// cook mode at the timer's step, which the line under Start says.
+struct TimerChoiceView: View {
+    @State var choice: TimerChoice
+    /// The step cook mode will open at, or nil inside cook mode.
+    var opensCookModeAt: Int?
+    let start: (TimerChoice) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s3) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(label(adjustment.seconds))
-                    .uniText(UniFont.bodyLarge)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(UniColor.timerChipText)
-                    .contentTransition(.numericText())
-                    .monospacedDigit()
-                Spacer(minLength: UniSpace.s3)
-                UniTextButton("Start", tint: UniColor.timerChipText) {
-                    adjustment.start(on: launcher)
-                    dismiss()
-                }
-                .accessibilityLabel("Start \(label(adjustment.seconds)) timer")
-            }
+            UniDurationWheels(seconds: $choice.seconds)
+                .frame(width: 248)
 
-            Slider(
-                value: Binding(
-                    get: { Double(adjustment.seconds) },
-                    set: { adjustment.seconds = Int(($0 / Double(adjustment.step)).rounded()) * adjustment.step }
-                ),
-                in: Double(adjustment.range.lowerBound)...Double(adjustment.range.upperBound)
-            ) {
-                Text("Timer length")
+            UniWideButton("Start timer", tint: UniColor.terracotta) {
+                start(choice)
             }
-            .tint(UniColor.timerChipText)
-            .accessibilityValue(label(adjustment.seconds))
+            .disabled(choice.seconds <= 0)
+            .accessibilityHint(opensCookModeAt.map { "Opens cook mode at step \($0)" } ?? "")
 
-            HStack {
-                Text(label(adjustment.range.lowerBound))
-                Spacer()
-                Text(label(adjustment.range.upperBound))
+            if let opensCookModeAt {
+                Text("Opens cook mode at step \(opensCookModeAt)")
+                    .uniText(UniFont.meta)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
             }
-            .uniText(UniFont.meta)
-            .accessibilityHidden(true)
         }
-    }
-
-    private func label(_ seconds: Int) -> String {
-        DurationText.format(TimerDuration(minimumSeconds: seconds, maximumSeconds: seconds))
     }
 }
