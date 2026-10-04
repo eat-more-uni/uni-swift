@@ -77,7 +77,7 @@ struct CookTimerRing: View {
             Image(systemName: isDone ? "bell.fill" : "timer")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(UniColor.terracottaInk)
-                .symbolEffect(.bounce, options: .repeating, isActive: isDone)
+                .symbolEffect(.wiggle, options: .repeating, isActive: isDone)
         }
         .accessibilityHidden(true)
     }

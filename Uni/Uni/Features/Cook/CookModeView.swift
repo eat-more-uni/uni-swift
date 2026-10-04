@@ -99,17 +99,18 @@ struct CookProgressBar: View {
     }
 }
 
-/// The steps in a vertical carousel that snaps one step at a time. The step
-/// it snaps to is lit and full size, with the bottom of the step before it
-/// still showing so a tap goes back; the rest dim and recede. Each change of
-/// step ticks.
-///
-/// Focus follows the step the scroll view snaps to, never the layout, so a
-/// step growing as it lights can't move focus on its own.
+/// The steps in a vertical carousel that stops at one step at a time. The
+/// first step stops at the top; every later one stops with the bottom of the
+/// step before it showing, so a tap goes back. A swipe and a tap land on the
+/// same stop. The step in focus is lit and full size; the rest dim and
+/// recede, and each change of step ticks.
 struct CookStepCarousel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var height: CGFloat = 0
-    @State private var scrolledStep: Int?
+    @State private var position = ScrollPosition()
+    /// Each step's top in the scroll content, which doesn't move as it scrolls.
+    @State private var tops: [Int: CGFloat] = [:]
+    @State private var hasOpened = false
     let session: CookSession
     /// Hosted above the carousel, so a popover is never clipped by it.
     let chipPopovers: ChipPopovers
@@ -117,52 +118,66 @@ struct CookStepCarousel: View {
     @Binding var jumpTarget: Int?
     let finish: () -> Void
 
-    /// Room above the step in focus, where the one before it peeks in.
+    /// How much of the step before the one in focus still shows.
     private let peek: CGFloat = 96
-
-    init(session: CookSession, chipPopovers: ChipPopovers, jumpTarget: Binding<Int?>, finish: @escaping () -> Void) {
-        self.session = session
-        self.chipPopovers = chipPopovers
-        _jumpTarget = jumpTarget
-        self.finish = finish
-        _scrolledStep = State(initialValue: session.activeIndex)
-    }
+    private static let content = "cookContent"
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: UniSpace.s4) {
-                // Identified by index, which the scroll position binds to.
+            VStack(spacing: UniSpace.s4) {
                 ForEach(Array(session.steps.enumerated()), id: \.offset) { index, step in
                     item(index: index, step: step)
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.frame(in: .named(Self.content)).minY
+                        } action: { tops[index] = $0 }
                 }
             }
-            .scrollTargetLayout()
             .padding(.horizontal, UniSpace.s4)
+            .padding(.top, UniSpace.s4)
+            // Room under the last step so it can come up into focus too.
+            .padding(.bottom, max(0, height - peek))
+            .coordinateSpace(.named(Self.content))
         }
-        .scrollPosition(id: $scrolledStep, anchor: .top)
-        .contentMargins(.top, peek, for: .scrollContent)
-        // Room under the last step so it can come up into focus too.
-        .contentMargins(.bottom, max(0, height - peek - UniSpace.s12), for: .scrollContent)
+        .scrollPosition($position)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .snapsOneStepAtATime()
+        .scrollTargetBehavior(CookStepStops(stops: stops, current: session.activeIndex))
         .scrollIndicators(.hidden)
-        .sensoryFeedback(.selection, trigger: session.activeIndex)
-        .onChange(of: scrolledStep) { _, step in
-            guard let step else { return }
-            session.move(to: step)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, offset in
+            focusNearestStop(to: offset)
         }
-        .onChange(of: session.activeIndex) { _, index in
-            chipPopovers.shown = nil
-            // A timer started from the recipe page can move the session.
-            if scrolledStep != index {
-                withAnimation(UniMotion.glide) { scrolledStep = index }
-            }
+        .sensoryFeedback(.selection, trigger: session.activeIndex)
+        .onChange(of: session.activeIndex) { chipPopovers.shown = nil }
+        .onChange(of: tops.count == session.steps.count) { _, isMeasured in
+            guard isMeasured, !hasOpened else { return }
+            position.scrollTo(y: stop(for: session.activeIndex))
+            hasOpened = true
         }
         .onChange(of: jumpTarget) { _, target in
             guard let target else { return }
-            withAnimation(UniMotion.glide) { scrolledStep = target }
+            withAnimation(UniMotion.glide) { position.scrollTo(y: stop(for: target)) }
             jumpTarget = nil
         }
+    }
+
+    /// Where the scroll rests with a step in focus: the first at the very
+    /// top, every later one with the peek of the step before it above.
+    private func stop(for index: Int) -> CGFloat {
+        guard index > 0, let top = tops[index] else { return 0 }
+        return max(0, top - peek)
+    }
+
+    private var stops: [CGFloat] {
+        session.steps.indices.map(stop(for:))
+    }
+
+    /// The step whose stop is nearest the scroll is the one in focus. Steps
+    /// keep their height in and out of focus, so this can't feed back.
+    private func focusNearestStop(to offset: CGFloat) {
+        guard hasOpened,
+              let nearest = session.steps.indices.min(by: { abs(stop(for: $0) - offset) < abs(stop(for: $1) - offset) }),
+              nearest != session.activeIndex
+        else { return }
+        session.move(to: nearest)
     }
 
     /// A step with the timers started from it, which stay with it in or out
@@ -252,15 +267,24 @@ struct CookStepCard: View {
     }
 }
 
-private extension View {
-    /// Snaps to each step, and from iOS 18 moves one step per swipe however
-    /// hard it is.
-    @ViewBuilder
-    func snapsOneStepAtATime() -> some View {
-        if #available(iOS 18.0, *) {
-            scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
-        } else {
-            scrollTargetBehavior(.viewAligned)
-        }
+/// Stops a fling at the step before or after the one in focus, whichever
+/// stop is nearest where it would have come to rest.
+struct CookStepStops: ScrollTargetBehavior {
+    let stops: [CGFloat]
+    let current: Int
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        guard let stop = stop(nearest: target.rect.minY) else { return }
+        target.rect.origin.y = stop
+    }
+
+    /// The stop a scroll heading for `proposed` settles on: one step either
+    /// way at most, however hard the fling.
+    func stop(nearest proposed: CGFloat) -> CGFloat? {
+        guard !stops.isEmpty else { return nil }
+        let reachable = max(0, current - 1)...min(stops.count - 1, current + 1)
+        return reachable
+            .min { abs(stops[$0] - proposed) < abs(stops[$1] - proposed) }
+            .map { stops[$0] }
     }
 }

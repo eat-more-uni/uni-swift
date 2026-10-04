@@ -220,3 +220,17 @@ struct CookModeTests {
         #expect(cookMode.finishedRecipeID == bread.id)
     }
 }
+
+struct CookStepStopsTests {
+    private let stops = CookStepStops(stops: [0, 200, 450, 700], current: 1)
+
+    @Test func settles_on_the_nearest_stop() {
+        #expect(stops.stop(nearest: 230) == 200)
+        #expect(stops.stop(nearest: 360) == 450)
+    }
+
+    @Test func a_hard_fling_moves_one_step_at_most() {
+        #expect(stops.stop(nearest: 900) == 450)
+        #expect(stops.stop(nearest: -300) == 0)
+    }
+}
