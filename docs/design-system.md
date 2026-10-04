@@ -280,6 +280,11 @@ these.
   `UniPopover` over the step with its amount. A fixed timer chip goes
   straight to the `TimerLauncher` in the environment; a range opens a
   popover with a slider that starts at its longest length.
+- **`RunningTimerStack`** floats the running timers at the bottom of a recipe
+  page as terracotta pills counting down, each with a cancel button. A
+  finished timer rings until it's dismissed. `RecipeTimers`, made once in
+  `MainTabView`, holds them, so leaving a recipe doesn't stop them, and
+  schedules a local notification for each.
   Until the recipe loads, each page shows a skeleton of its own shape.
 - A recipe page opens on its cover and title, with the source's name under
   the title ("Your recipe" when there's none). The caret beside the source

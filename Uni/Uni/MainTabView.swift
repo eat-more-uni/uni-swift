@@ -8,6 +8,7 @@ struct MainTabView: View {
     @State private var store = RecipeStore()
     @State private var dockScroll = DockScrollState()
     @State private var dockOverride = UniDockOverride()
+    @State private var timers = RecipeTimers()
     @State private var profilePhoto: URL?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -21,6 +22,8 @@ struct MainTabView: View {
                 .contentMargins(.bottom, dockInset, for: .scrollContent)
                 .environment(dockScroll)
                 .environment(dockOverride)
+                .environment(timers)
+                .environment(\.timerLauncher, timers)
                 .environment(\.dockStep, stepDock)
 
             if !dockOverride.isHidden {

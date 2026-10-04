@@ -88,6 +88,10 @@ struct RecipeDetailView: View {
         .ignoresSafeArea(edges: .top)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
+        .overlay(alignment: .bottom) {
+            RunningTimerStack()
+                .padding(.bottom, UniSpace.s4)
+        }
         .overlay {
             if isDeleting {
                 ProgressView("Deleting recipe")
