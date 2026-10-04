@@ -16,7 +16,7 @@ extension EnvironmentValues {
 
 extension Ingredient {
     /// "2 tbsp", or empty when the recipe gives no amount.
-    var amountText: String {
+    nonisolated var amountText: String {
         [quantity, unit]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
@@ -104,62 +104,69 @@ nonisolated struct TimerAdjustment: Identifiable, Equatable {
 }
 
 /// The ingredient a chip links, with its amount.
-struct IngredientCardPanel: View {
+struct IngredientCardView: View {
     let card: IngredientCard
 
     var body: some View {
-        Text(card.amount.isEmpty ? "No amount given" : card.amount)
-            .uniText(UniFont.bodyLarge)
-            .foregroundStyle(card.amount.isEmpty ? UniColor.ink3 : UniColor.ink1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, UniSpace.s5)
-            .padding(.bottom, UniSpace.s6)
-            .accessibilityLabel(card.amount.isEmpty ? "\(card.name), no amount given" : "\(card.name), \(card.amount)")
+        VStack(alignment: .leading, spacing: 2) {
+            Text(card.name)
+                .uniText(UniFont.label)
+                .foregroundStyle(UniColor.ink3)
+            Text(card.amount.isEmpty ? "No amount given" : card.amount)
+                .uniText(UniFont.bodyLarge)
+                .fontWeight(.semibold)
+                .foregroundStyle(card.amount.isEmpty ? UniColor.ink3 : UniColor.ink1)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
 /// Picks a length within a timer range, then starts it.
-struct TimerAdjustmentPanel: View {
+struct TimerAdjuster: View {
     @Environment(\.timerLauncher) private var launcher
     @State var adjustment: TimerAdjustment
     let dismiss: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: UniSpace.s4) {
-            Text(DurationText.format(TimerDuration(minimumSeconds: adjustment.seconds, maximumSeconds: adjustment.seconds)))
-                .uniText(UniFont.title1)
-                .contentTransition(.numericText())
-                .frame(maxWidth: .infinity)
+        VStack(alignment: .leading, spacing: UniSpace.s3) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label(adjustment.seconds))
+                    .uniText(UniFont.bodyLarge)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(UniColor.timerChipText)
+                    .contentTransition(.numericText())
+                    .monospacedDigit()
+                Spacer(minLength: UniSpace.s3)
+                UniTextButton("Start", tint: UniColor.timerChipText) {
+                    adjustment.start(on: launcher)
+                    dismiss()
+                }
+                .accessibilityLabel("Start \(label(adjustment.seconds)) timer")
+            }
 
             Slider(
                 value: Binding(
                     get: { Double(adjustment.seconds) },
-                    set: { adjustment.seconds = Int($0.rounded()) }
+                    set: { adjustment.seconds = Int(($0 / Double(adjustment.step)).rounded()) * adjustment.step }
                 ),
-                in: Double(adjustment.range.lowerBound)...Double(adjustment.range.upperBound),
-                step: Double(adjustment.step)
+                in: Double(adjustment.range.lowerBound)...Double(adjustment.range.upperBound)
             ) {
                 Text("Timer length")
-            } minimumValueLabel: {
-                Text(DurationText.format(TimerDuration(minimumSeconds: adjustment.range.lowerBound, maximumSeconds: adjustment.range.lowerBound)))
-                    .uniText(UniFont.meta)
-            } maximumValueLabel: {
-                Text(DurationText.format(TimerDuration(minimumSeconds: adjustment.range.upperBound, maximumSeconds: adjustment.range.upperBound)))
-                    .uniText(UniFont.meta)
             }
             .tint(UniColor.timerChipText)
+            .accessibilityValue(label(adjustment.seconds))
 
-            Text(adjustment.context)
-                .uniText(UniFont.bodySmall)
-                .foregroundStyle(UniColor.ink3)
-                .lineLimit(3)
-
-            UniWideButton("Start timer", tint: UniColor.selected) {
-                adjustment.start(on: launcher)
-                dismiss()
+            HStack {
+                Text(label(adjustment.range.lowerBound))
+                Spacer()
+                Text(label(adjustment.range.upperBound))
             }
+            .uniText(UniFont.meta)
+            .accessibilityHidden(true)
         }
-        .padding(.horizontal, UniSpace.s5)
-        .padding(.bottom, UniSpace.s4)
+    }
+
+    private func label(_ seconds: Int) -> String {
+        DurationText.format(TimerDuration(minimumSeconds: seconds, maximumSeconds: seconds))
     }
 }

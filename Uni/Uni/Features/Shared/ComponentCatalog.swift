@@ -230,7 +230,7 @@ struct ComponentCatalog: View {
                 span("bread", .ingredient, in: text),
                 span("5–10 minutes", .timer, in: text),
                 span("butter", .ingredient, in: text),
-            ]) { _ in }
+            ]) { _, _ in }
         }
     }
 

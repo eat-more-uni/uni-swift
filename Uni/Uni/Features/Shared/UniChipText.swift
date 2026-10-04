@@ -261,8 +261,9 @@ final class UniChipTextView: UITextView {
     var plainTextColor: UIColor = .label {
         didSet { typingAttributes = textAttributes }
     }
-    /// Called with a tapped chip while the view isn't editable.
-    var chipTapped: ((UniChip) -> Void)?
+    /// Called with a tapped chip and its frame in global coordinates while
+    /// the view isn't editable.
+    var chipTapped: ((UniChip, CGRect) -> Void)?
 
     private var renderedWidth: CGFloat = 0
     private lazy var tapDelegate = ChipTapDelegate(view: self)
@@ -381,19 +382,37 @@ final class UniChipTextView: UITextView {
         let offset = self.offset(from: beginningOfDocument, to: position)
         for candidate in [offset, offset - 1] where (0..<storage.length).contains(candidate) {
             guard let attachment = storage.attribute(.attachment, at: candidate, effectiveRange: nil) as? UniChipAttachment,
-                  let start = self.position(from: beginningOfDocument, offset: candidate),
-                  let end = self.position(from: start, offset: 1),
-                  let range = textRange(from: start, to: end),
-                  firstRect(for: range).insetBy(dx: -4, dy: -4).contains(point)
+                  let frame = frameOfCharacter(at: candidate),
+                  frame.insetBy(dx: -4, dy: -4).contains(point)
             else { continue }
             return attachment.chip
         }
         return nil
     }
 
+    /// Where a chip sits on screen, in window coordinates, which SwiftUI
+    /// calls global.
+    private func screenFrame(of chip: UniChip) -> CGRect {
+        var frame = CGRect.null
+        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, range, stop in
+            guard (value as? UniChipAttachment)?.chip.id == chip.id, let characterFrame = frameOfCharacter(at: range.location) else { return }
+            frame = characterFrame
+            stop.pointee = true
+        }
+        return frame.isNull ? convert(bounds, to: nil) : convert(frame, to: nil)
+    }
+
+    private func frameOfCharacter(at offset: Int) -> CGRect? {
+        guard let start = position(from: beginningOfDocument, offset: offset),
+              let end = position(from: start, offset: 1),
+              let range = textRange(from: start, to: end)
+        else { return nil }
+        return firstRect(for: range)
+    }
+
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
         guard let chip = chip(at: recognizer.location(in: self)) else { return }
-        chipTapped?(chip)
+        chipTapped?(chip, screenFrame(of: chip))
     }
 
     // MARK: Accessibility
@@ -406,7 +425,8 @@ final class UniChipTextView: UITextView {
         accessibilityLabel = content.text
         accessibilityCustomActions = chipTapped == nil ? nil : content.spans.map { span in
             UIAccessibilityCustomAction(name: span.chip.accessibilityLabel) { [weak self] _ in
-                self?.chipTapped?(span.chip)
+                guard let self else { return false }
+                chipTapped?(span.chip, screenFrame(of: span.chip))
                 return true
             }
         }
@@ -435,13 +455,14 @@ private final class ChipTapDelegate: NSObject, UIGestureRecognizerDelegate {
     }
 }
 
-/// Read-only text with chips. Tapping a chip calls `chipTapped`.
+/// Read-only text with chips. Tapping a chip calls `chipTapped` with the
+/// chip and its frame in global coordinates.
 struct UniChipText: UIViewRepresentable {
     let text: String
     let spans: [UniChipSpan]
     var font: UIFont = .systemFont(ofSize: UniFont.body.size)
     var color: Color = UniFont.body.color
-    var chipTapped: ((UniChip) -> Void)?
+    var chipTapped: ((UniChip, CGRect) -> Void)?
 
     func makeUIView(context: Context) -> UniChipTextView {
         let view = UniChipTextView()
