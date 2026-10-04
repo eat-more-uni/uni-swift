@@ -233,7 +233,7 @@ struct RecipeIngredientList: View {
                 .containerRelativeFrame(.horizontal, alignment: .leading) { length, _ in
                     max(0, length * 0.70 - UniSpace.s3)
                 }
-            Text(amount(of: ingredient))
+            Text(ingredient.amountText)
                 .font(UniFont.body.font.weight(.semibold))
                 .foregroundStyle(UniColor.ink3)
                 .multilineTextAlignment(.trailing)
@@ -243,17 +243,16 @@ struct RecipeIngredientList: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func amount(of ingredient: Ingredient) -> String {
-        [ingredient.quantity, ingredient.unit]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-    }
-
 }
 
-/// Every instruction as a step of its own.
+/// Every instruction as a step of its own. Tapping an ingredient chip shows
+/// its amount; tapping a timer chip starts it, after choosing a length when
+/// it's a range.
 struct RecipeStepList: View {
+    @Environment(\.timerLauncher) private var timerLauncher
+    @State private var ingredientCard: IngredientCard?
+    @State private var timerAdjustment: TimerAdjustment?
+
     let instructions: [Instruction]
     var ingredients: [Ingredient] = []
 
@@ -266,28 +265,32 @@ struct RecipeStepList: View {
                     RecipeStep(
                         number: index + 1,
                         text: instruction.text,
-                        chips: chips(for: instruction)
-                    )
+                        chips: instruction.chipSpans(ingredients: ingredients)
+                    ) { chip in
+                        tap(chip, in: instruction)
+                    }
                 }
+            }
+            .uniPanel(item: $ingredientCard, title: { $0.name }) { card, _ in
+                IngredientCardPanel(card: card)
+            }
+            .uniPanel(item: $timerAdjustment, title: { _ in "Timer" }) { adjustment, dismiss in
+                TimerAdjustmentPanel(adjustment: adjustment, dismiss: dismiss)
             }
         }
     }
 
-    /// Annotations whose words still match the step, so a stale one reads as
-    /// plain text. VoiceOver hears an ingredient's amount with its chip.
-    private func chips(for instruction: Instruction) -> [UniChipSpan] {
-        instruction.annotations
-            .filter { $0.fits(instruction.text) }
-            .map { annotation in
-                guard case let .ingredient(link) = annotation,
-                      let ingredient = ingredients.first(where: { $0.id == link.ingredientID })
-                else { return annotation.span() }
-                let amount = [ingredient.quantity, ingredient.unit]
-                    .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
-                    .filter { !$0.isEmpty }
-                    .joined(separator: " ")
-                return annotation.span(detail: amount.isEmpty ? nil : amount)
-            }
+    private func tap(_ chip: UniChip, in instruction: Instruction) {
+        switch ChipAction(chipID: chip.id, in: instruction, ingredients: ingredients) {
+        case let .showIngredient(card):
+            ingredientCard = card
+        case let .startTimer(seconds, context):
+            timerLauncher?.launch(seconds: seconds, context: context)
+        case let .adjustTimer(adjustment):
+            timerAdjustment = adjustment
+        case nil:
+            break
+        }
     }
 }
 
@@ -296,6 +299,7 @@ struct RecipeStep: View {
     let number: Int
     let text: String
     var chips: [UniChipSpan] = []
+    var chipTapped: ((UniChip) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s3) {
@@ -309,7 +313,7 @@ struct RecipeStep: View {
                         .lineSpacing(4)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    UniChipText(text: text, spans: chips)
+                    UniChipText(text: text, spans: chips, chipTapped: chipTapped)
                 }
             }
         }
