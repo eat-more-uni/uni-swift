@@ -8,6 +8,7 @@
 import Foundation
 import ImageIO
 import Supabase
+import SwiftUI
 import Testing
 import UIKit
 import UniformTypeIdentifiers
@@ -459,6 +460,71 @@ struct RecipeStoreTests {
         #expect(store.recipes.isEmpty)
     }
 
+    @Test func has_no_recipe_details_before_first_fetch() {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            recipes: [sampleRecipe()]
+        )
+
+        #expect(store.cachedRecipe(id: sampleRecipe().id) == nil)
+    }
+
+    @Test func reuses_fetched_recipe_details() async throws {
+        let detailed = sampleRecipe(ingredients: ["Bread"])
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            recipes: [sampleRecipe()],
+            fetchRecipe: { _ in detailed }
+        )
+
+        _ = try await store.recipe(id: detailed.id)
+
+        #expect(store.cachedRecipe(id: detailed.id)?.ingredients.map(\.text) == ["Bread"])
+    }
+
+    @Test func cached_recipe_shows_current_folders() async throws {
+        let folderID = UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            recipes: [sampleRecipe()],
+            loadLibrary: { ([sampleRecipe(folderIDs: [folderID])], []) },
+            fetchRecipe: { _ in sampleRecipe(ingredients: ["Bread"]) }
+        )
+        _ = try await store.recipe(id: sampleRecipe().id)
+
+        await store.load()
+
+        #expect(store.cachedRecipe(id: sampleRecipe().id)?.folderIDs == [folderID])
+    }
+
+    @Test func ignores_cached_details_from_an_older_version() async throws {
+        var edited = sampleRecipe()
+        edited.version = 2
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            recipes: [edited],
+            fetchRecipe: { _ in sampleRecipe(ingredients: ["Bread"]) }
+        )
+
+        _ = try await store.recipe(id: edited.id)
+
+        #expect(store.cachedRecipe(id: edited.id) == nil)
+    }
+
+    @Test func deleting_recipe_forgets_its_details() async throws {
+        let recipe = sampleRecipe()
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            recipes: [recipe],
+            fetchRecipe: { _ in sampleRecipe(ingredients: ["Bread"]) }
+        )
+        _ = try await store.recipe(id: recipe.id)
+
+        try await store.delete(recipe)
+
+        #expect(store.cachedRecipe(id: recipe.id) == nil)
+    }
+
     @Test func delete_encodes_expected_version() throws {
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
@@ -502,6 +568,50 @@ struct RecipeStoreTests {
         #expect(editor.hasConflict)
     }
 
+    @Test func editor_starts_with_the_saved_cover() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe(coverPath: "cover.jpg"))
+
+        #expect(editor.showsSavedCover)
+        #expect(!editor.isDirty)
+    }
+
+    @Test func removing_the_saved_cover_is_a_change() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe(coverPath: "cover.jpg"))
+
+        editor.removeCover()
+
+        #expect(!editor.showsSavedCover)
+        #expect(editor.isDirty)
+    }
+
+    @Test func choosing_a_cover_replaces_the_saved_one() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe(coverPath: "cover.jpg"))
+
+        editor.chooseCover(Data([1]))
+
+        #expect(!editor.showsSavedCover)
+        #expect(editor.pendingCoverData == Data([1]))
+        #expect(editor.isDirty)
+    }
+
+    @Test func removing_a_chosen_cover_leaves_no_cover() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe(coverPath: "cover.jpg"))
+        editor.chooseCover(Data([1]))
+
+        editor.removeCover()
+
+        #expect(editor.pendingCoverData == nil)
+        #expect(!editor.showsSavedCover)
+    }
+
+    @Test func removing_a_cover_from_a_recipe_without_one_changes_nothing() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe())
+
+        editor.removeCover()
+
+        #expect(!editor.isDirty)
+    }
+
     @Test func editor_marks_server_reported_missing_fields() async {
         let store = RecipeStore(
             apiClient: apiClient(protocolClass: IncompleteURLProtocol.self),
@@ -514,6 +624,17 @@ struct RecipeStoreTests {
         #expect(saved == false)
         #expect(editor.missingFields == ["instructions"])
         #expect(editor.hasConflict == false)
+    }
+
+    @Test func editor_validates_edited_ingredient_and_instruction_text() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe(ingredients: ["Bread"]))
+        editor.instructions.append(.init())
+        editor.ingredients[0].text = "   "
+        editor.instructions[0].text = ""
+
+        #expect(!editor.validate(status: .published))
+        #expect(editor.missingFields == ["ingredients", "instructions"])
+        #expect(editor.validate(status: .draft))
     }
 
     @Test func import_prefills_editor_without_saving() async throws {
@@ -888,18 +1009,58 @@ private func apiClient(protocolClass: AnyClass) -> APIClient {
 private func sampleRecipe(
     id: UUID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
     coverPath: String? = nil,
-    folderIDs: [UUID] = []
+    folderIDs: [UUID] = [],
+    ingredients: [String] = []
 ) -> Recipe {
     let cover = coverPath.map { #""\#($0)""# } ?? "null"
     let memberships = folderIDs
         .map { #"{"folder_id":"\#($0.uuidString)"}"# }
         .joined(separator: ",")
+    let ingredientRows = ingredients.enumerated()
+        .map { #"{"id":"\#(UUID().uuidString)","recipe_id":"\#(id.uuidString)","user_id":"00000000-0000-0000-0000-000000000002","position":\#($0.offset),"text":"\#($0.element)"}"# }
+        .joined(separator: ",")
     return try! JSONDecoder().decode(
         Recipe.self,
         from: Data(
-            #"{"id":"\#(id.uuidString)","user_id":"00000000-0000-0000-0000-000000000002","title":"Toast","source_url":null,"source_name":null,"notes":null,"cover_path":\#(cover),"status":"draft","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z","ingredients":[],"instructions":[],"recipe_folders":[\#(memberships)]}"#.utf8
+            #"{"id":"\#(id.uuidString)","user_id":"00000000-0000-0000-0000-000000000002","title":"Toast","source_url":null,"source_name":null,"notes":null,"cover_path":\#(cover),"status":"draft","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z","ingredients":[\#(ingredientRows)],"instructions":[],"recipe_folders":[\#(memberships)]}"#.utf8
         )
     )
+}
+
+@MainActor
+struct DockOverrideTests {
+    @Test func dock_shows_when_nothing_hides_it() {
+        #expect(!UniDockOverride().isHidden)
+    }
+
+    @Test func dock_hides_while_a_screen_asks() {
+        let dock = UniDockOverride()
+
+        dock.hide(for: "recipe")
+
+        #expect(dock.isHidden)
+    }
+
+    @Test func dock_stays_hidden_until_every_screen_lets_go() {
+        let dock = UniDockOverride()
+        dock.hide(for: "recipe")
+        dock.hide(for: "editor")
+
+        dock.show(for: "recipe")
+
+        #expect(dock.isHidden)
+    }
+
+    @Test func dock_returns_when_the_last_screen_lets_go() {
+        let dock = UniDockOverride()
+        dock.hide(for: "recipe")
+        dock.hide(for: "editor")
+
+        dock.show(for: "editor")
+        dock.show(for: "recipe")
+
+        #expect(!dock.isHidden)
+    }
 }
 
 @MainActor
@@ -1294,5 +1455,181 @@ struct RecipeEditorDirtyTests {
         editor.instructions.append(.init())
         editor.instructions[0].text = "Heat the pan"
         #expect(editor.isDirty)
+    }
+}
+
+struct RecipeMethodPageTests {
+    @Test func swiping_left_turns_to_instructions() {
+        #expect(RecipeMethodPage.ingredients.turned(by: CGSize(width: -80, height: 10)) == .instructions)
+    }
+
+    @Test func swiping_right_turns_back_to_ingredients() {
+        #expect(RecipeMethodPage.instructions.turned(by: CGSize(width: 80, height: -10)) == .ingredients)
+    }
+
+    @Test func short_swipe_does_not_turn() {
+        #expect(RecipeMethodPage.ingredients.turned(by: CGSize(width: -30, height: 0)) == nil)
+    }
+
+    @Test func mostly_vertical_drag_does_not_turn() {
+        #expect(RecipeMethodPage.ingredients.turned(by: CGSize(width: -80, height: 90)) == nil)
+    }
+
+    @Test func swiping_past_the_last_page_does_not_turn() {
+        #expect(RecipeMethodPage.instructions.turned(by: CGSize(width: -80, height: 0)) == nil)
+    }
+}
+
+@MainActor
+struct RecipeCoverLayoutTests {
+    private let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+
+    /// The cover's frame when the page content is held to one screen's
+    /// height, as the recipe zoom holds its copy of the page.
+    private func coverFrame(ingredients: Int) -> CGRect? {
+        let recipe = sampleRecipe(ingredients: (1...ingredients).map { "ingredient \($0)" })
+        let coordinator = CoverZoomCoordinator()
+        let view = RecipeDetailContent(
+            recipe: recipe,
+            store: RecipeStore(apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self)),
+            showsDetails: true,
+            methodPage: .constant(.ingredients),
+            reportsLayout: true
+        )
+        .frame(width: screen.width, height: screen.height, alignment: .top)
+        .coordinateSpace(.named(RecipeDetailContent.space))
+        .environment(coordinator)
+
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: screen)
+        window.frame = screen
+        window.rootViewController = UIHostingController(rootView: view)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        return coordinator.detailLayout(for: recipe.id)?.hero
+    }
+
+    @Test func long_recipe_keeps_its_cover_full_size() throws {
+        let short = try #require(coverFrame(ingredients: 1))
+        let long = try #require(coverFrame(ingredients: 40))
+
+        #expect(long.height == short.height, "long recipe cover \(long.height)pt, short \(short.height)pt")
+    }
+}
+
+private let flourID = UUID(uuidString: "00000000-0000-0000-0000-0000000000F1")!
+private let saltID = UUID(uuidString: "00000000-0000-0000-0000-0000000000F2")!
+private let mixID = UUID(uuidString: "00000000-0000-0000-0000-0000000000E1")!
+
+/// Bread with flour and salt and one step, every child under a fixed ID.
+private func breadRecipe() -> Recipe {
+    try! JSONDecoder().decode(
+        Recipe.self,
+        from: Data(
+            #"""
+            {"id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","title":"Bread","source_url":null,"source_name":null,"notes":null,"cover_path":null,"status":"draft","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z",
+             "ingredients":[
+               {"id":"00000000-0000-0000-0000-0000000000F1","recipe_id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","position":0,"text":"flour"},
+               {"id":"00000000-0000-0000-0000-0000000000F2","recipe_id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","position":1,"text":"salt"}],
+             "instructions":[
+               {"id":"00000000-0000-0000-0000-0000000000E1","recipe_id":"00000000-0000-0000-0000-000000000001","user_id":"00000000-0000-0000-0000-000000000002","position":0,"text":"Mix."}],
+             "recipe_folders":[]}
+            """#.utf8
+        )
+    )
+}
+
+@MainActor
+struct StableChildIDTests {
+    @Test func editor_keeps_loaded_ingredient_ids() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+
+        #expect(editor.writeValues(status: .draft).ingredients.map(\.id) == [flourID, saltID])
+    }
+
+    @Test func editor_keeps_loaded_instruction_ids() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+
+        #expect(editor.writeValues(status: .draft).instructions.map(\.id) == [mixID])
+    }
+
+    @Test func reordered_ingredients_keep_their_ids() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+
+        editor.ingredients.swapAt(0, 1)
+
+        #expect(editor.writeValues(status: .draft).ingredients.map(\.id) == [saltID, flourID])
+    }
+
+    @Test func new_ingredient_keeps_its_id_across_writes() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+        editor.ingredients.append(.init())
+
+        let first = editor.writeValues(status: .draft).ingredients.last?.id
+        let second = editor.writeValues(status: .draft).ingredients.last?.id
+
+        #expect(first != nil)
+        #expect(first == second)
+    }
+
+    @Test func new_instruction_keeps_its_id_across_writes() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+        editor.instructions.append(.init())
+
+        let first = editor.writeValues(status: .draft).instructions.last?.id
+        let second = editor.writeValues(status: .draft).instructions.last?.id
+
+        #expect(first == second)
+    }
+
+    @Test func reordering_is_unsaved_work() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+
+        editor.ingredients.swapAt(0, 1)
+
+        #expect(editor.isDirty)
+    }
+
+    @Test func swapping_two_identical_rows_is_unsaved_work() {
+        let editor = RecipeEditorViewModel(recipe: breadRecipe())
+        editor.ingredients[1].text = "flour"
+        let snapshotEditor = editor.isDirty
+
+        editor.ingredients.swapAt(0, 1)
+
+        #expect(snapshotEditor)
+        #expect(editor.isDirty)
+    }
+
+    @Test func recipe_write_sends_child_ids() throws {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+
+        let body = try #require(
+            JSONSerialization.jsonObject(with: encoder.encode(RecipeWrite(recipe: breadRecipe()))) as? [String: Any]
+        )
+        let ingredients = try #require(body["ingredients"] as? [[String: Any]])
+        let instructions = try #require(body["instructions"] as? [[String: Any]])
+
+        #expect(ingredients.map { $0["id"] as? String } == [flourID.uuidString, saltID.uuidString])
+        #expect(instructions.map { $0["id"] as? String } == [mixID.uuidString])
+    }
+
+    @Test func imported_draft_gives_every_child_its_own_id() {
+        let imported = ImportedRecipe(
+            sourceURL: "https://example.com/toast",
+            sourceName: nil,
+            title: "Toast",
+            ingredients: [ImportedIngredient(text: "Bread"), ImportedIngredient(text: "Butter")],
+            instructions: ["Toast.", "Butter."],
+            imageURL: nil,
+            warnings: []
+        )
+        let draft = imported.draft
+
+        let ids = draft.ingredients.map(\.id) + draft.instructions.map(\.id)
+
+        #expect(Set(ids).count == 4)
     }
 }

@@ -55,11 +55,6 @@ enum UniColor {
         light: Color.white.opacity(0.70),
         dark: Color.white.opacity(0.14)
     )
-    /// Tints the dock's glass so the brighter selection bubble reads against it.
-    static let floatTint = Color(
-        light: surfaceWarm2.opacity(0.7),
-        dark: Color.black.opacity(0.35)
-    )
     /// Marks the selected item: the dock and view-toggle bubble, and the
     /// selected tag.
     static let selectionHighlight = Color(light: Color(hex: 0xDAD8D3), dark: Color(hex: 0x4A4A4A))
@@ -81,6 +76,14 @@ enum UniColor {
     static let selected = teal
     /// The selected color used as text or icons.
     static let selectedInk = tealInk
+    /// An ingredient chip in step text: a warm neutral pill with ink words.
+    /// Not teal, which means selected.
+    static let ingredientChip = Color(light: Color(hex: 0xE5E2DA), dark: Color(hex: 0x34322F))
+    static let ingredientChipText = ink1
+    /// A timer chip: the only accent in a step, since terracotta and teal
+    /// never share a control. Its timer icon tells it apart without color.
+    static let timerChip = terracottaWash
+    static let timerChipText = terracottaInk
     /// Deleting. Text and outlines only, never a fill.
     static let destructive = Color(light: Color(hex: 0xC8432F), dark: Color(hex: 0xF0705C))
 }
@@ -113,10 +116,10 @@ enum UniGradient {
 
 /// The bigger and more photographic the surface, the larger the radius.
 enum UniRadius {
-    static let xs: CGFloat = 4
-    static let sm: CGFloat = 8
-    static let md: CGFloat = 12
-    static let lg: CGFloat = 16
+    static let xs: CGFloat = 6
+    static let sm: CGFloat = 12
+    static let md: CGFloat = 16
+    static let lg: CGFloat = 20
     static let pill: CGFloat = 999
 }
 
@@ -150,11 +153,6 @@ enum UniMotion {
     /// Carries the dock's glass bubble between destinations with a slight
     /// liquid settle — the one place outside the pop that may overshoot.
     static let liquid = Animation.spring(duration: page, bounce: 0.18)
-    /// How long a zoom navigation takes to carry its source into place, so
-    /// what follows can wait for it.
-    static let zoomSettle: Duration = .milliseconds(380)
-    /// The rest of a page arriving once a zoom has landed.
-    static let unfold = Animation.smooth(duration: page)
     /// A folder's cover recipes flying from the mosaic to their places. The
     /// flight starts while the zoom is still opening, so the two read as one
     /// motion.
@@ -233,6 +231,7 @@ enum UniFont {
         size: 17, weight: .semibold, color: UniColor.ink1
     )
     static let body = UniTextStyle(size: 16, weight: .regular)
+    static let bodyLarge = UniTextStyle(size: 18, weight: .regular)
     static let bodySmall = UniTextStyle(size: 14, weight: .regular)
     static let label = UniTextStyle(size: 14, weight: .medium)
     static let meta = UniTextStyle(size: 12, weight: .medium, color: UniColor.gray)
@@ -314,12 +313,6 @@ extension View {
             .overlay(shape.strokeBorder(UniColor.floatGlassEdge, lineWidth: 1))
     }
 
-    /// Floating chrome: system Liquid Glass on iOS 26, which reacts to touch;
-    /// the frosted fallback with a float shadow before that.
-    func uniFloatingGlass<S: InsettableShape>(in shape: S) -> some View {
-        modifier(UniFloatingGlass(shape: shape))
-    }
-
     /// The docks' glass: frosted and mostly opaque, so icons stay crisp over
     /// busy photos.
     func uniDockGlass<S: InsettableShape>(in shape: S) -> some View {
@@ -352,25 +345,6 @@ private struct UniDockGlass<S: InsettableShape>: ViewModifier {
 }
 
 /// One glass style for every piece of floating chrome.
-private struct UniFloatingGlass<S: InsettableShape>: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-    let shape: S
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content.glassEffect(glass, in: shape)
-        } else {
-            content.uniGlass(in: shape).uniShadow(.floatSmall)
-        }
-    }
-
-    @available(iOS 26, *)
-    private var glass: Glass {
-        let base: Glass = colorScheme == .dark ? .clear : .regular
-        return base.tint(UniColor.floatTint).interactive()
-    }
-}
-
 extension View {
     /// Puts the Uni canvas behind a screen, lists and forms included. On
     /// iOS 18 it also replaces the navigation container's own background so

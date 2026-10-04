@@ -75,6 +75,9 @@ struct FolderTile: View {
     var shape: FolderTileShape = .portrait
     /// Makes the cover the source of a zoom into this folder.
     var zoomNamespace: Namespace.ID? = nil
+    /// Set where folders are picked: a `selected` border and check on the
+    /// cover.
+    var isSelected: Bool? = nil
     let coverRefreshID: (UUID) -> UUID
     let onDrop: ([Recipe]) -> Void
 
@@ -95,6 +98,11 @@ struct FolderTile: View {
                         isTargeted ? UniColor.active : UniColor.hairline,
                         lineWidth: isTargeted ? 2 : 1
                     )
+            }
+            .overlay {
+                if let isSelected {
+                    RecipeSelectionAccessory(isSelected: isSelected)
+                }
             }
             .zoomSource(id: FolderZoomRoute(folder: folder, coverShape: shape).sourceID, in: zoomNamespace)
             .scaleEffect(isTargeted ? 1.04 : 1)
@@ -118,6 +126,7 @@ struct FolderTile: View {
         } isTargeted: { isTargeted = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(folder.name), \(memberSummary)")
+        .accessibilityAddTraits(isSelected == true ? .isSelected : [])
     }
 
     private var memberCount: Int {

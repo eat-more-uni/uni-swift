@@ -182,6 +182,9 @@ private struct BottomPanel<Content: View>: View {
                     }
             }
             .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
+            // Content that fits doesn't scroll at all.
+            .scrollDisabled(fittedHeight <= UniPanelMetrics.maximumHeight)
         }
         .background(UniColor.canvas)
         .presentationDetents([.height(detentHeight)])
@@ -189,9 +192,12 @@ private struct BottomPanel<Content: View>: View {
         .presentationBackground(UniColor.canvas)
     }
 
+    private var fittedHeight: CGFloat {
+        headerHeight + UniSpace.s2 + contentHeight
+    }
+
     private var detentHeight: CGFloat {
-        let fitted = headerHeight + UniSpace.s2 + contentHeight
-        return min(max(fitted, headerHeight * 2), UniPanelMetrics.maximumHeight)
+        min(max(fittedHeight, headerHeight * 2), UniPanelMetrics.maximumHeight)
     }
 }
 
@@ -277,5 +283,64 @@ struct UniGrabBar: View {
             .fill(UniColor.hairlineStrong)
             .frame(width: 36, height: 5)
             .accessibilityHidden(true)
+    }
+}
+
+/// One action in a panel's list.
+struct UniPanelAction: Identifiable {
+    enum Role {
+        case normal
+        /// Destructive text; the action should confirm before it deletes.
+        case destructive
+    }
+
+    let title: String
+    let role: Role
+    let action: () -> Void
+
+    var id: String { title }
+
+    init(_ title: String, role: Role = .normal, action: @escaping () -> Void) {
+        self.title = title
+        self.role = role
+        self.action = action
+    }
+}
+
+/// A panel's actions stacked as plain rows on the panel itself, split by a
+/// faint hairline: no buttons in boxes, no cards in cards.
+struct UniPanelActionList: View {
+    let actions: [UniPanelAction]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+                if index > 0 {
+                    Rectangle()
+                        .fill(UniColor.hairline.opacity(0.6))
+                        .frame(height: 0.5)
+                }
+                Button(action: action.action) {
+                    Text(action.title)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(action.role == .destructive ? UniColor.destructive : UniColor.ink1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, UniSpace.s3)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(UniPanelRowStyle())
+            }
+        }
+        .padding(.horizontal, UniSpace.s5)
+        .padding(.bottom, UniSpace.s2)
+    }
+}
+
+/// A row dims while pressed instead of growing; it spans the panel.
+private struct UniPanelRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.5 : 1)
+            .animation(UniMotion.standard, value: configuration.isPressed)
     }
 }

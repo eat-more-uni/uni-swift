@@ -9,6 +9,8 @@ struct ComponentCatalog: View {
     @State private var showsTopPanel = false
     @State private var selection = SelectionState<Int>(isActive: true, selected: [1])
     @State private var tag = 0
+    @State private var segment = 0
+    @State private var showsActionPanel = false
 
     var body: some View {
         ScrollView {
@@ -26,6 +28,7 @@ struct ComponentCatalog: View {
                 selectionBar
                 emptyState
                 cards
+                chips
             }
             .padding(UniSpace.s4)
         }
@@ -39,6 +42,12 @@ struct ComponentCatalog: View {
             message: "The recipe will stay in your collection.",
             choice: .confirm("Remove") {}
         )
+        .uniPanel(isPresented: $showsActionPanel) { dismiss in
+            UniPanelActionList(actions: [
+                UniPanelAction("Edit", action: dismiss),
+                UniPanelAction("Delete", role: .destructive, action: dismiss),
+            ])
+        }
         .uniConfirm(
             isPresented: $showsTopPanel,
             edge: .top,
@@ -56,6 +65,8 @@ struct ComponentCatalog: View {
                 ("selected", UniColor.selected),
                 ("selectedInk", UniColor.selectedInk),
                 ("destructive", UniColor.destructive),
+                ("ingredientChip", UniColor.ingredientChip),
+                ("timerChip", UniColor.timerChip),
                 ("ink3", UniColor.ink3),
                 ("gray", UniColor.gray),
                 ("surfaceWarm2", UniColor.surfaceWarm2),
@@ -108,13 +119,18 @@ struct ComponentCatalog: View {
                 UniIconButton("Navigation", systemImage: "chevron.left", size: .navigation) {}
                 UniIconButton("Regular", systemImage: "plus") {}
                 UniIconMenu("Menu", systemImage: "ellipsis") { Button("Item") {} }
-                UniGlassButton("Glass", systemImage: "bookmark") {}
-                UniGlassMenu("Glass menu", systemImage: "ellipsis") { Button("Item") {} }
+                UniFloatingButton("Floating", systemImage: "bookmark") {}
+                UniFloatingButton("Options", action: {}) { UniOptionsGlyph() }
             }
             HStack(spacing: UniSpace.s3) {
                 UniTextButton("Plain") {}
                 UniTextButton("Filled", tint: UniColor.selected, style: .filled) {}
                 UniTextButton("Delete", tint: UniColor.destructive) {}
+            }
+            HStack(spacing: UniSpace.s3) {
+                UniLabeledIconButton(title: "Auto", systemImage: "wand.and.stars") {}
+                UniLabeledIconButton(title: "Ingredient", systemImage: "carrot.fill") {}
+                UniLabeledIconButton(title: "Timer", systemImage: "timer") {}
             }
             HStack(spacing: UniSpace.s3) {
                 UniWideButton("Confirm", tint: UniColor.selected) {}
@@ -128,6 +144,12 @@ struct ComponentCatalog: View {
                     }
                 }
             }
+            UniSegmentedPicker(
+                options: [0, 1],
+                selection: $segment,
+                title: { ["Ingredients", "Instructions"][$0] },
+                count: { [9, 6][$0] }
+            )
         }
     }
 
@@ -139,6 +161,9 @@ struct ComponentCatalog: View {
                 }
                 UniWideButton("Top panel", tint: UniColor.action, style: .plain) {
                     showsTopPanel = true
+                }
+                UniWideButton("Actions", tint: UniColor.action, style: .plain) {
+                    showsActionPanel = true
                 }
             }
         }
@@ -195,6 +220,17 @@ struct ComponentCatalog: View {
                 shape: .landscape,
                 coverRefreshID: { _ in UUID() }
             ) { _ in }
+        }
+    }
+
+    private var chips: some View {
+        section("Chip text") {
+            let text = "Toast the bread, then rest 5–10 minutes before adding the butter."
+            UniChipText(text: text, chips: [
+                UniChip(range: (text as NSString).range(of: "bread"), kind: .ingredient),
+                UniChip(range: (text as NSString).range(of: "5–10 minutes"), kind: .timer),
+                UniChip(range: (text as NSString).range(of: "butter"), kind: .ingredient),
+            ])
         }
     }
 

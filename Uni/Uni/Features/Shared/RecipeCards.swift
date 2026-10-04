@@ -34,17 +34,24 @@ struct RecipeCard<Accessory: View>: View {
     private let recipe: Recipe
     private let coverRefreshID: UUID
     private let zoomNamespace: Namespace.ID?
+    private let coverZoom: CoverZoomSource?
     private let accessory: Accessory
 
+    /// - Parameters:
+    ///   - zoomNamespace: opens the recipe with the system zoom from this cover.
+    ///   - coverZoom: reports the cover's frame so the recipe zoom can grow
+    ///     out of it and back.
     init(
         recipe: Recipe,
         coverRefreshID: UUID,
         zoomNamespace: Namespace.ID? = nil,
+        coverZoom: CoverZoomSource? = nil,
         @ViewBuilder accessory: () -> Accessory
     ) {
         self.recipe = recipe
         self.coverRefreshID = coverRefreshID
         self.zoomNamespace = zoomNamespace
+        self.coverZoom = coverZoom
         self.accessory = accessory()
     }
 
@@ -62,6 +69,7 @@ struct RecipeCard<Accessory: View>: View {
             .gatherLanding(recipe.id, in: gathering)
             .overlay { accessory }
             .zoomSource(id: recipe.id, in: zoomNamespace)
+            .coverZoomSource(coverZoom)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(recipe.displayTitle)
@@ -85,8 +93,18 @@ struct RecipeCard<Accessory: View>: View {
 }
 
 extension RecipeCard where Accessory == EmptyView {
-    init(recipe: Recipe, coverRefreshID: UUID, zoomNamespace: Namespace.ID? = nil) {
-        self.init(recipe: recipe, coverRefreshID: coverRefreshID, zoomNamespace: zoomNamespace) {
+    init(
+        recipe: Recipe,
+        coverRefreshID: UUID,
+        zoomNamespace: Namespace.ID? = nil,
+        coverZoom: CoverZoomSource? = nil
+    ) {
+        self.init(
+            recipe: recipe,
+            coverRefreshID: coverRefreshID,
+            zoomNamespace: zoomNamespace,
+            coverZoom: coverZoom
+        ) {
             EmptyView()
         }
     }
@@ -154,13 +172,15 @@ extension RecipeCardRow where Accessory == EmptyView {
 }
 
 /// Recipe cards in the gallery's masonry columns. Each opens its recipe with
-/// a zoom; with a `selection`, tapping picks it instead.
+/// the recipe zoom; with a `selection`, tapping picks it instead.
 struct RecipeMasonry: View {
     let recipes: [Recipe]
     let store: RecipeStore
     var allowsDragging = false
     var selection: Binding<Set<Recipe.ID>>? = nil
+    @Environment(\.openRecipeFromCover) private var openRecipeFromCover
     @Namespace private var zoomNamespace
+    @State private var galleryID = UUID()
 
     var body: some View {
         MasonryLayout {
@@ -185,22 +205,34 @@ struct RecipeMasonry: View {
         .padding(.horizontal, GalleryLayoutMetrics.bezel)
     }
 
+    /// Inside a stack that runs the recipe zoom, the cover opens its recipe
+    /// over the gallery. Elsewhere, like the Drafts sheet, it pushes with the
+    /// system zoom.
+    @ViewBuilder
     private func link(for recipe: Recipe) -> some View {
-        UniTileLink {
-            RecipeDetailView(store: store, recipe: recipe, revealsAfterZoom: zoomsRecipes)
-                .zoomDestination(id: recipe.id, in: zoomNamespace)
-        } label: {
-            RecipeCard(
-                recipe: recipe,
-                coverRefreshID: store.coverRefreshID(for: recipe.id),
-                zoomNamespace: zoomNamespace
-            )
+        if let openRecipeFromCover {
+            let source = CoverZoomSource(galleryID: galleryID, recipeID: recipe.id)
+            UniTileButton {
+                openRecipeFromCover(recipe, source)
+            } label: {
+                RecipeCard(
+                    recipe: recipe,
+                    coverRefreshID: store.coverRefreshID(for: recipe.id),
+                    coverZoom: source
+                )
+            }
+        } else {
+            UniTileLink {
+                RecipeDetailView(store: store, recipe: recipe)
+                    .zoomDestination(id: recipe.id, in: zoomNamespace)
+            } label: {
+                RecipeCard(
+                    recipe: recipe,
+                    coverRefreshID: store.coverRefreshID(for: recipe.id),
+                    zoomNamespace: zoomNamespace
+                )
+            }
         }
-    }
-
-    /// Zoom navigation, and so the delayed reveal, needs iOS 18.
-    private var zoomsRecipes: Bool {
-        if #available(iOS 18, *) { true } else { false }
     }
 }
 

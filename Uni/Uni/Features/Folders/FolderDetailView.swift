@@ -7,6 +7,7 @@ struct FolderDetailView: View {
     @State private var selection = SelectionState<Recipe.ID>()
     @State private var draftName = ""
     @State private var filing: FolderFiling?
+    @State private var showsFolderOptions = false
     @State private var showsTrashOptions = false
     @State private var showsDeleteFolder = false
     @FocusState private var isNameFocused: Bool
@@ -71,6 +72,9 @@ struct FolderDetailView: View {
         .sheet(item: $addSheet) { mode in
             FolderRecipeSelectionView(store: store, folder: currentFolder, mode: mode)
         }
+        .uniPanel(isPresented: $showsFolderOptions) { dismiss in
+            UniPanelActionList(actions: folderOptions(dismiss: dismiss))
+        }
         .uniPanel(item: $filing, title: { $0.title(count: selection.selected.count) }) { filing, dismiss in
             FolderPicker(
                 destinations: destinations,
@@ -127,9 +131,8 @@ struct FolderDetailView: View {
 
     private var browseBar: some View {
         UniTopBar {
-            HStack(spacing: UniSpace.s1) {
-                UniBackButton()
-                    .padding(.leading, -UniSpace.s2)
+            HStack(spacing: UniSpace.s3) {
+                UniFloatingButton("Back", systemImage: "chevron.left") { dismiss() }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(currentFolder.name)
                         .uniText(UniFont.section)
@@ -140,39 +143,45 @@ struct FolderDetailView: View {
                 .accessibilityAddTraits(.isHeader)
             }
         } trailing: {
-            UniIconButton("Edit", systemImage: "checkmark.circle", size: .navigation) {
-                toggleEditing()
+            Button { showsFolderOptions = true } label: {
+                FolderFloatingOptionsLabel()
             }
-            UniIconButton("Add recipes", systemImage: "plus") { addSheet = .add }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Folder options")
         }
     }
 
     private var editBar: some View {
-        SelectionBar(summary: selection.summary(noun: "recipes"), onClose: toggleEditing) {
-            if currentFolder.isPermanent {
-                Text(currentFolder.name)
-                    .uniText(UniFont.section)
-                    .lineLimit(1)
-            } else {
-                TextField("Folder name", text: $draftName)
-                    .font(UniFont.section.font)
-                    .foregroundStyle(UniColor.ink1)
-                    .submitLabel(.done)
-                    .focused($isNameFocused)
-                    .onSubmit { Task { await commitRename() } }
-                    .padding(.bottom, 2)
-                    .overlay(alignment: .bottom) {
-                        Rectangle()
-                            .fill(isNameFocused ? UniColor.selected : UniColor.hairlineStrong)
-                            .frame(height: isNameFocused ? 2 : 1.5)
-                            .animation(UniMotion.standard, value: isNameFocused)
+        UniTopBar {
+            HStack(spacing: UniSpace.s3) {
+                UniFloatingButton("Done editing", systemImage: "xmark") { toggleEditing() }
+                VStack(alignment: .leading, spacing: 2) {
+                    if currentFolder.isPermanent {
+                        Text(currentFolder.name)
+                            .uniText(UniFont.section)
+                            .lineLimit(1)
+                    } else {
+                        TextField("Folder name", text: $draftName)
+                            .font(UniFont.section.font)
+                            .foregroundStyle(UniColor.ink1)
+                            .submitLabel(.done)
+                            .focused($isNameFocused)
+                            .onSubmit { Task { await commitRename() } }
                     }
+                    Text(selection.summary(noun: "recipes"))
+                        .uniText(UniFont.meta)
+                        .contentTransition(.numericText())
+                }
+                .accessibilityAddTraits(.isHeader)
             }
         } trailing: {
-            if !currentFolder.isPermanent {
-                UniTextButton("Delete", tint: UniColor.destructive) { showsDeleteFolder = true }
+            UniFloatingTextButton(
+                selection.selectAllTitle(for: members.map(\.id)),
+                widestTitle: "Deselect All"
+            ) {
+                selection.toggleAll(of: members.map(\.id))
             }
-            SelectAllButton(selection: $selection, ids: members.map(\.id))
+            .disabled(members.isEmpty)
         }
     }
 
@@ -287,6 +296,29 @@ struct FolderDetailView: View {
         ]
     }
 
+    private func folderOptions(dismiss: @escaping () -> Void) -> [UniPanelAction] {
+        var actions = [
+            UniPanelAction("Add recipes") { after(dismiss) { addSheet = .add } },
+            UniPanelAction("Edit") { after(dismiss) { toggleEditing() } },
+        ]
+        if !currentFolder.isPermanent {
+            actions.append(
+                UniPanelAction("Delete", role: .destructive) {
+                    after(dismiss) { showsDeleteFolder = true }
+                }
+            )
+        }
+        return actions
+    }
+
+    private func after(_ dismissPanel: @escaping () -> Void, _ action: @escaping () -> Void) {
+        dismissPanel()
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            action()
+        }
+    }
+
     private func commitRename() async {
         let name = draftName.trimmed
         guard !currentFolder.isPermanent, !name.isEmpty, name != currentFolder.name else { return }
@@ -348,6 +380,18 @@ private enum FolderFiling: Identifiable {
         case .move: "Move \(recipes)"
         case .add: "Add \(recipes) To"
         }
+    }
+}
+
+private struct FolderFloatingOptionsLabel: View {
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: UniFloatingButtonMetrics.cornerRadius)
+        UniOptionsGlyph()
+            .foregroundStyle(UniColor.action)
+            .frame(width: UniFloatingButtonMetrics.size, height: UniFloatingButtonMetrics.size)
+            .contentShape(shape)
+            .uniGlass(in: shape)
+            .uniShadow(.floatSmall)
     }
 }
 

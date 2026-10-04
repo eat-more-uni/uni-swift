@@ -1,5 +1,5 @@
 begin;
-select plan(40);
+select plan(49);
 
 insert into auth.users (id, email)
 values
@@ -29,6 +29,23 @@ values (
   '11111111-1111-1111-1111-111111111111',
   0,
   'User A instruction'
+);
+
+insert into instruction_annotations (
+  id, user_id, recipe_id, instruction_id, kind, origin,
+  start_utf16, length_utf16, surface_text, ingredient_id
+)
+values (
+  'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1',
+  '11111111-1111-1111-1111-111111111111',
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1',
+  'cccccccc-cccc-cccc-cccc-ccccccccccc1',
+  'ingredient',
+  'manual',
+  0,
+  6,
+  'User A',
+  'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1'
 );
 
 insert into folders (id, user_id, name)
@@ -190,6 +207,41 @@ select throws_ok(
   'anonymous users cannot delete recipe folders'
 );
 
+select throws_ok(
+  $$select * from instruction_annotations$$,
+  '42501',
+  null,
+  'anonymous users cannot read instruction annotations'
+);
+select throws_ok(
+  $$insert into instruction_annotations (
+      id, user_id, recipe_id, instruction_id, kind, origin,
+      start_utf16, length_utf16, surface_text, minimum_seconds, maximum_seconds
+    )
+    values (
+      'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee2',
+      '11111111-1111-1111-1111-111111111111',
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1',
+      'cccccccc-cccc-cccc-cccc-ccccccccccc1',
+      'timer', 'manual', 7, 11, 'instruction', 60, 60
+    )$$,
+  '42501',
+  null,
+  'anonymous users cannot insert instruction annotations'
+);
+select throws_ok(
+  $$update instruction_annotations set surface_text = 'Anonymous update'$$,
+  '42501',
+  null,
+  'anonymous users cannot update instruction annotations'
+);
+select throws_ok(
+  $$delete from instruction_annotations$$,
+  '42501',
+  null,
+  'anonymous users cannot delete instruction annotations'
+);
+
 set local role authenticated;
 set local request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
 
@@ -204,6 +256,26 @@ select is_empty(
 select is_empty(
   $$select id from recipe_instructions where id = 'cccccccc-cccc-cccc-cccc-ccccccccccc1'$$,
   'user B cannot read user A recipe instructions'
+);
+select is_empty(
+  $$select id from instruction_annotations where id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1'$$,
+  'user B cannot read user A instruction annotations'
+);
+select throws_ok(
+  $$insert into instruction_annotations (
+      id, user_id, recipe_id, instruction_id, kind, origin,
+      start_utf16, length_utf16, surface_text, minimum_seconds, maximum_seconds
+    )
+    values (
+      'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee3',
+      '11111111-1111-1111-1111-111111111111',
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1',
+      'cccccccc-cccc-cccc-cccc-ccccccccccc1',
+      'timer', 'manual', 7, 11, 'instruction', 60, 60
+    )$$,
+  '42501',
+  null,
+  'user B cannot insert annotations into user A instructions'
 );
 select is_empty(
   $$select id from folders where id = 'dddddddd-dddd-dddd-dddd-ddddddddddd1'$$,
@@ -233,6 +305,12 @@ select is_empty(
     where id = 'cccccccc-cccc-cccc-cccc-ccccccccccc1'
     returning id$$,
   'user B cannot update user A recipe instructions'
+);
+select is_empty(
+  $$update instruction_annotations set surface_text = 'User B update'
+    where id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1'
+    returning id$$,
+  'user B cannot update user A instruction annotations'
 );
 select is_empty(
   $$update folders set name = 'User B update'
@@ -267,6 +345,12 @@ select is_empty(
   'user B cannot delete user A recipe instructions'
 );
 select is_empty(
+  $$delete from instruction_annotations
+    where id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1'
+    returning id$$,
+  'user B cannot delete user A instruction annotations'
+);
+select is_empty(
   $$delete from folders
     where id = 'dddddddd-dddd-dddd-dddd-ddddddddddd1'
     returning id$$,
@@ -296,6 +380,11 @@ select results_eq(
   $$select text from recipe_instructions where id = 'cccccccc-cccc-cccc-cccc-ccccccccccc1'$$,
   array['User A instruction'],
   'the denied writes left user A recipe instruction intact'
+);
+select results_eq(
+  $$select surface_text from instruction_annotations where id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1'$$,
+  array['User A'],
+  'the denied writes left user A instruction annotation intact'
 );
 select results_eq(
   $$select name from folders where id = 'dddddddd-dddd-dddd-dddd-ddddddddddd1'$$,

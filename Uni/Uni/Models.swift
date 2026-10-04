@@ -134,6 +134,9 @@ nonisolated struct Instruction: Codable, Identifiable {
     var position: Int
     var text: String
     var imagePath: String?
+    /// Sorted by range. Reads that don't embed them, and malformed rows,
+    /// leave the instruction as plain text.
+    var annotations: [InstructionAnnotation]
 
     private enum CodingKeys: String, CodingKey {
         case id
@@ -142,6 +145,19 @@ nonisolated struct Instruction: Codable, Identifiable {
         case position
         case text
         case imagePath = "image_path"
+        case annotations
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        recipeID = try values.decode(UUID.self, forKey: .recipeID)
+        userID = try values.decode(UUID.self, forKey: .userID)
+        position = try values.decode(Int.self, forKey: .position)
+        text = try values.decode(String.self, forKey: .text)
+        imagePath = try values.decodeIfPresent(String.self, forKey: .imagePath)
+        annotations = ((try? values.decodeIfPresent([LossyAnnotation].self, forKey: .annotations)) ?? [])
+            .compactMap(\.annotation)
     }
 }
 

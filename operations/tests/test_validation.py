@@ -1,12 +1,18 @@
+import pytest
+from pydantic import ValidationError
+
 from app.validation import IngredientInput, InstructionInput, RecipeInput, missing_for_publish
+
+BREAD = "00000000-0000-0000-0000-0000000000b1"
+TOAST = "00000000-0000-0000-0000-0000000000b2"
 
 
 def complete_recipe(**changes: object) -> RecipeInput:
     values = {
         "title": "Toast",
         "status": "published",
-        "ingredients": [IngredientInput(text="Bread")],
-        "instructions": [InstructionInput(text="Toast it")],
+        "ingredients": [IngredientInput(id=BREAD, text="Bread")],
+        "instructions": [InstructionInput(id=TOAST, text="Toast it")],
     }
     values.update(changes)
     return RecipeInput(**values)
@@ -30,3 +36,27 @@ def test_rejects_missing_instruction() -> None:
 
 def test_rejects_whitespace_title() -> None:
     assert missing_for_publish(complete_recipe(title=" \n ")) == ["title"]
+
+
+def test_rejects_ingredient_without_id() -> None:
+    with pytest.raises(ValidationError):
+        IngredientInput(text="Bread")
+
+
+def test_rejects_instruction_without_id() -> None:
+    with pytest.raises(ValidationError):
+        InstructionInput(text="Toast it")
+
+
+def test_rejects_two_ingredients_with_one_id() -> None:
+    with pytest.raises(ValidationError):
+        complete_recipe(
+            ingredients=[IngredientInput(id=BREAD, text="Bread"), IngredientInput(id=BREAD, text="Butter")]
+        )
+
+
+def test_rejects_two_instructions_with_one_id() -> None:
+    with pytest.raises(ValidationError):
+        complete_recipe(
+            instructions=[InstructionInput(id=TOAST, text="Toast"), InstructionInput(id=TOAST, text="Butter")]
+        )

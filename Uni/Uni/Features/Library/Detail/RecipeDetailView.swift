@@ -1,121 +1,137 @@
-import PhotosUI
 import SwiftUI
+
+/// Layout the cover zoom needs before a recipe has laid itself out.
+enum RecipeDetailMetrics {
+    /// Space between the top safe area and the cover.
+    /// The safe-area boundary sits a few points below the island itself.
+    static let heroTopMargin: CGFloat = -1
+    static let chromeInset = UniSpace.s1
+    /// A guess at the title under the cover.
+    static let estimatedSummaryHeight: CGFloat = 72
+
+    /// Where the cover's top sits: clear of the status bar, measured from the
+    /// device rather than the view so it holds while the recipe zooms.
+    static var heroTop: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let safeTop = scenes
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .safeAreaInsets.top ?? 0
+        return max(0, safeTop + heroTopMargin)
+    }
+
+    /// The title locks immediately beneath the floating controls.
+    static var pinnedHeaderTop: CGFloat {
+        heroTop + UniFloatingButtonMetrics.size + chromeInset
+    }
+}
 
 struct RecipeDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeRecipe) private var closeRecipe
+    @Environment(CoverZoomCoordinator.self) private var coverZoom: CoverZoomCoordinator?
     @State private var recipe: Recipe
-    @State private var isLoading = true
+    @State private var showsDetails: Bool
+    @State private var methodPage = RecipeMethodPage.ingredients
     @State private var isDeleting = false
-    @State private var isChangingCover = false
     @State private var showsDeleteConfirmation = false
-    @State private var showsRemoveCoverConfirmation = false
     @State private var showsFolders = false
-    @State private var showsPhotoPicker = false
-    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var showsRecipeDetails = false
+    @State private var showsOptions = false
+    @State private var isEditing = false
+    @State private var isMethodHeaderPinned = false
     @State private var errorTitle = "Recipe Error"
     @State private var errorMessage: String?
-    @State private var isRevealed: Bool
 
     let store: RecipeStore
-    private let revealsAfterZoom: Bool
 
-    /// - Parameter revealsAfterZoom: holds everything but the cover back until
-    ///   a zoom transition has carried the cover into place, then brings the
-    ///   rest of the recipe in.
-    init(store: RecipeStore, recipe: Recipe, revealsAfterZoom: Bool = false) {
+    /// Opens with what the store already has, so a recipe seen before shows
+    /// in full at once and only refreshes behind the scenes.
+    init(store: RecipeStore, recipe: Recipe) {
         self.store = store
-        self.revealsAfterZoom = revealsAfterZoom
-        _recipe = State(initialValue: recipe)
-        _isRevealed = State(initialValue: !revealsAfterZoom)
+        let cached = store.cachedRecipe(id: recipe.id)
+        _recipe = State(initialValue: cached ?? recipe)
+        _showsDetails = State(initialValue: cached != nil)
     }
 
     var body: some View {
         ZStack(alignment: .top) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    hero(topInset: deviceTopSafeAreaInset)
-
-                    if isLoading {
-                        ProgressView("Loading recipe")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, UniSpace.s8)
-                            .opacity(isRevealed ? 1 : 0)
-                    } else {
-                        VStack(alignment: .leading, spacing: UniSpace.s6) {
-                            header
-                            folderChips
-                            ingredients
-                            instructions
-                            notes
-                        }
-                        .padding(UniSpace.s4)
-                        .opacity(isRevealed ? 1 : 0)
-                        .offset(y: isRevealed ? 0 : UniSpace.s8)
-                    }
-                }
+                RecipeDetailContent(
+                    recipe: recipe,
+                    store: store,
+                    showsDetails: showsDetails,
+                    methodPage: $methodPage,
+                    methodHeaderPinned: $isMethodHeaderPinned,
+                    reportsLayout: true,
+                    showDetails: { showsRecipeDetails = true }
+                )
             }
+
+            UniColor.canvas
+                .frame(height: RecipeDetailMetrics.pinnedHeaderTop)
+                .opacity(isMethodHeaderPinned ? 1 : 0)
+                .allowsHitTesting(false)
+                .animation(UniMotion.reveal, value: isMethodHeaderPinned)
 
             Group {
-                topFade(topInset: deviceTopSafeAreaInset)
-                floatingControls(topInset: deviceTopSafeAreaInset)
+                topFade
+                floatingControls
             }
-            .opacity(isRevealed ? 1 : 0)
+            .offset(y: isMethodHeaderPinned ? -RecipeDetailMetrics.chromeInset : 0)
+            .opacity(isMoving ? 0 : 1)
+            .allowsHitTesting(!isMoving)
+            .animation(UniMotion.reveal, value: isMethodHeaderPinned)
+            .animation(.smooth(duration: 0.2), value: isMoving)
         }
+        .coordinateSpace(.named(RecipeDetailContent.space))
         .ignoresSafeArea(edges: .top)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .overlay {
-            if isDeleting || isChangingCover {
-                ProgressView(progressLabel)
+            if isDeleting {
+                ProgressView("Deleting recipe")
                     .padding()
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
         }
         .task { await load() }
-        .task {
-            guard !isRevealed else { return }
-            try? await Task.sleep(for: UniMotion.zoomSettle)
-            withAnimation(UniMotion.unfold) { isRevealed = true }
+        .onChange(of: methodPage) { _, page in
+            coverZoom?.updateDetailLayout(for: recipe.id) { $0.methodPage = page }
         }
-        .photosPicker(
-            isPresented: $showsPhotoPicker,
-            selection: $selectedPhoto,
-            matching: .images
-        )
-        .onChange(of: selectedPhoto) { _, item in
-            guard let item else { return }
-            Task { await uploadCover(from: item) }
+        .onAppear { coverZoom?.setDetailOnTop(true, for: recipe.id) }
+        .onDisappear { coverZoom?.setDetailOnTop(false, for: recipe.id) }
+        .uniPanel(isPresented: $showsOptions) { dismiss in
+            UniPanelActionList(actions: [
+                UniPanelAction("Edit recipe") { after(dismiss) { isEditing = true } },
+                UniPanelAction("Delete recipe", role: .destructive) {
+                    after(dismiss) { showsDeleteConfirmation = true }
+                },
+            ])
         }
-        .confirmationDialog(
-            "Delete \(recipe.displayTitle)?",
+        .uniConfirm(
             isPresented: $showsDeleteConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Delete Recipe", role: .destructive) {
-                Task { await deleteRecipe() }
+            edge: .top,
+            title: "Delete \(recipe.displayTitle)?",
+            message: "This also deletes its ingredients and instructions. This cannot be undone.",
+            choice: .destructive("Delete") { Task { await deleteRecipe() } }
+        )
+        .navigationDestination(isPresented: $isEditing) {
+            RecipeEditorView(store: store, recipe: recipe) {
+                Task { await load() }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This also deletes its ingredients and instructions. This cannot be undone.")
         }
-        .confirmationDialog(
-            "Remove cover image?",
-            isPresented: $showsRemoveCoverConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Remove Cover Image", role: .destructive) {
-                Task { await removeCover() }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .dockScrollTracking()
+        // A recipe opened from its cover drops the dock as part of the zoom.
+        .hidesDock(closeRecipe == nil)
         .uniCanvasBackground()
-        .sheet(isPresented: $showsFolders) {
-            FolderAssignmentView(
-                store: store,
-                recipeID: recipe.id,
-                selectedFolderIDs: recipe.folderIDs
-            ) { recipe.folderIDs = Array($0) }
+        .uniPanel(isPresented: $showsRecipeDetails, title: "Details") { _ in
+            RecipeDetailsPanel(
+                recipe: recipe,
+                folders: store.folders.filter { recipe.folderIDs.contains($0.id) }
+            )
+        }
+        .uniPanel(isPresented: $showsFolders, title: "Save to folders") { _ in
+            FolderMembershipPanel(store: store, recipeID: recipe.id, folderIDs: $recipe.folderIDs)
         }
         .alert(errorTitle, isPresented: showsError) {
             Button("Reload") { Task { await load() } }
@@ -125,27 +141,12 @@ struct RecipeDetailView: View {
         }
     }
 
-    private func hero(topInset: CGFloat) -> some View {
-        return RecipeCoverImage(
-            path: recipe.coverPath,
-            refreshID: store.coverRefreshID(for: recipe.id),
-            contentMode: .fit,
-            placeholderTitle: recipe.displayTitle
-        )
-        .containerRelativeFrame(.horizontal) { length, _ in
-            GalleryLayoutMetrics.contentWidth(for: length)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
-        .padding(.horizontal, GalleryLayoutMetrics.bezel)
-        .padding(.top, detailTopMargin(for: topInset))
-        .padding(.bottom, UniSpace.s3)
+    /// Hides the floating controls while the recipe zooms in or out.
+    private var isMoving: Bool {
+        coverZoom?.movingRecipeID == recipe.id
     }
 
-    private func detailTopMargin(for topInset: CGFloat) -> CGFloat {
-        topInset + 10
-    }
-
-    private func topFade(topInset: CGFloat) -> some View {
+    private var topFade: some View {
         LinearGradient(
             colors: [
                 UniColor.canvas.opacity(0.72),
@@ -155,181 +156,60 @@ struct RecipeDetailView: View {
             startPoint: .top,
             endPoint: .bottom
         )
-        .frame(height: detailTopMargin(for: topInset))
+        .frame(height: RecipeDetailMetrics.heroTop)
         .allowsHitTesting(false)
     }
 
-    private var deviceTopSafeAreaInset: CGFloat {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return scenes
-            .flatMap(\.windows)
-            .first(where: \.isKeyWindow)?
-            .safeAreaInsets.top ?? 0
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(recipe.status == .draft ? "Draft" : "Published")
-                .font(UniFont.tag.font)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(statusColor.opacity(0.15), in: Capsule())
-                .foregroundStyle(statusColor)
-
-            Text(recipe.displayTitle)
-                .uniText(UniFont.section)
-
-            if let sourceURL = recipe.sourceURL.flatMap(URL.init(string:)) {
-                Link(destination: sourceURL) {
-                    Label(sourceLabel(for: sourceURL), systemImage: "arrow.up.right.square")
-                        .font(UniFont.label.font)
-                        .foregroundStyle(UniColor.active)
-                }
-            }
-        }
-    }
-
-    private var folderChips: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Folders")
-                .uniText(UniFont.title2)
-            if selectedFolders.isEmpty {
-                folderChip("Unfiled")
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(selectedFolders) { folder in
-                            folderChip(folder.name)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var ingredients: some View {
-        numberedSection("Ingredients", values: recipe.ingredients.map(ingredientText))
-    }
-
-    private var instructions: some View {
-        numberedSection("Instructions", values: recipe.instructions.map(\.text))
-    }
-
-    @ViewBuilder
-    private var notes: some View {
-        if let notes = recipe.notes?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !notes.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Notes")
-                    .uniText(UniFont.title2)
-                Text(notes)
-                    .uniText(UniFont.body)
-            }
-        }
-    }
-
-    private func numberedSection(_ title: String, values: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .uniText(UniFont.title2)
-
-            if values.isEmpty {
-                Text("None")
-                    .uniText(UniFont.bodySmall)
-                    .foregroundStyle(UniColor.ink3)
-            } else {
-                ForEach(Array(values.enumerated()), id: \.offset) { index, value in
-                    HStack(alignment: .firstTextBaseline, spacing: UniSpace.s3) {
-                        Text("\(index + 1)")
-                            .uniText(UniFont.label)
-                            .foregroundStyle(UniColor.gray)
-                            .frame(width: 24, alignment: .trailing)
-                        Text(value)
-                            .uniText(UniFont.body)
-                    }
-                }
-            }
-        }
-    }
-
-    private func floatingControls(topInset: CGFloat) -> some View {
-        HStack {
-            UniGlassButton("Back", systemImage: "chevron.left") { dismiss() }
+    /// Back, save and options, inset into the cover's top corners so their
+    /// corners run concentric with it.
+    private var floatingControls: some View {
+        HStack(spacing: UniSpace.s2) {
+            UniFloatingButton("Back", systemImage: "chevron.left") { close() }
 
             Spacer()
 
-            UniGlassButton(
-                "Add to folder",
-                systemImage: selectedFolders.contains { $0.permanentKind == .saved }
-                    ? "bookmark.fill" : "bookmark"
-            ) {
-                showsFolders = true
+            UniFloatingButton(isSaved ? "Saved" : "Save", action: { Task { await bookmark() } }) {
+                UniFloatingSymbol(systemImage: isSaved ? "bookmark.fill" : "bookmark")
+                    .foregroundStyle(isSaved ? UniColor.selected : UniColor.action)
             }
-            .disabled(isDeleting || isChangingCover)
+            .disabled(isDeleting)
+            .accessibilityIdentifier("recipe-save")
 
-            UniGlassMenu("Recipe actions", systemImage: "ellipsis") {
-                recipeActions
+            UniFloatingButton("Recipe options", action: { showsOptions = true }) {
+                UniOptionsGlyph()
             }
-            .disabled(isDeleting || isChangingCover)
+            .disabled(isDeleting)
         }
-        .padding(.horizontal, UniSpace.s3)
-        .padding(.top, detailTopMargin(for: topInset) + 10)
+        .padding(.horizontal, GalleryLayoutMetrics.bezel + RecipeDetailMetrics.chromeInset)
+        .padding(.top, RecipeDetailMetrics.heroTop + RecipeDetailMetrics.chromeInset)
     }
 
-    @ViewBuilder
-    private var recipeActions: some View {
-        NavigationLink {
-            RecipeEditorView(store: store, recipe: recipe) {
-                Task { await load() }
-            }
-        } label: {
-            Label("Edit recipe", systemImage: "pencil")
-        }
-
-        Button { showsPhotoPicker = true } label: {
-            Label(
-                recipe.coverPath == nil ? "Add Cover Image" : "Replace Cover Image",
-                systemImage: "photo.badge.plus"
-            )
-        }
-
-        if recipe.coverPath != nil {
-            Button(role: .destructive) {
-                showsRemoveCoverConfirmation = true
-            } label: {
-                Label("Remove Cover Image", systemImage: "photo.badge.minus")
-            }
-        }
-
-        Divider()
-
-        Button(role: .destructive) {
-            showsDeleteConfirmation = true
-        } label: {
-            Label("Delete recipe", systemImage: "trash")
+    /// Closes a panel, then acts once it has lifted away, so one panel never
+    /// opens over another that's still leaving.
+    private func after(_ dismiss: @escaping () -> Void, _ action: @escaping () -> Void) {
+        dismiss()
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            action()
         }
     }
 
-    private var statusColor: Color {
-        recipe.status == .draft ? .orange : .green
+    /// Files an unfiled recipe in Saved straight away, then shows its folders.
+    private func bookmark() async {
+        showsFolders = true
+        guard let saved = FolderMembership.folderToSaveOnOpen(folderIDs: recipe.folderIDs, folders: store.folders)
+        else { return }
+        recipe.folderIDs.append(saved)
+        do {
+            try await store.setFolder(saved, for: recipe.id, assigned: true)
+        } catch {
+            recipe.folderIDs.removeAll { $0 == saved }
+        }
     }
 
-    private var progressLabel: String {
-        if isDeleting { return "Deleting recipe" }
-        if isChangingCover { return "Updating cover image" }
-        return "Loading recipe"
-    }
-
-    private var selectedFolders: [Folder] {
-        store.folders.filter { recipe.folderIDs.contains($0.id) }
-    }
-
-    private func folderChip(_ name: String) -> some View {
-        Label(name, systemImage: "folder")
-            .uniText(UniFont.label)
-            .padding(.horizontal, UniSpace.s3)
-            .padding(.vertical, 6)
-            .background(UniColor.surfaceWarm2, in: Capsule())
+    /// Filed in any folder, not only Saved.
+    private var isSaved: Bool {
+        !recipe.folderIDs.isEmpty
     }
 
     private var showsError: Binding<Bool> {
@@ -339,60 +219,22 @@ struct RecipeDetailView: View {
         )
     }
 
-    private func sourceLabel(for url: URL) -> String {
-        recipe.sourceName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-            ?? url.host()
-            ?? "View source"
-    }
-
-    private func ingredientText(_ ingredient: Ingredient) -> String {
-        [ingredient.quantity, ingredient.unit, ingredient.text]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }
-            .joined(separator: " ")
+    /// Closes back to the gallery the way the recipe came in.
+    private func close() {
+        if let closeRecipe {
+            closeRecipe()
+        } else {
+            dismiss()
+        }
     }
 
     private func load() async {
-        isLoading = true
-        defer { isLoading = false }
-
         do {
             recipe = try await store.recipe(id: recipe.id)
+            showsDetails = true
             errorMessage = nil
         } catch {
             errorTitle = "Couldn’t Load Recipe"
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func uploadCover(from item: PhotosPickerItem) async {
-        defer { selectedPhoto = nil }
-
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
-                throw CoverError.notImage
-            }
-            let jpeg = try CoverUpload.prepare(
-                data: data,
-                contentTypes: item.supportedContentTypes
-            )
-            isChangingCover = true
-            defer { isChangingCover = false }
-            recipe.coverPath = try await store.uploadCover(jpeg, for: recipe)
-        } catch {
-            errorTitle = "Couldn’t Update Cover Image"
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func removeCover() async {
-        isChangingCover = true
-        defer { isChangingCover = false }
-
-        do {
-            try await store.removeCover(from: recipe)
-            recipe.coverPath = nil
-        } catch {
-            errorTitle = "Couldn’t Remove Cover Image"
             errorMessage = error.localizedDescription
         }
     }
@@ -404,14 +246,11 @@ struct RecipeDetailView: View {
 
         do {
             try await store.delete(recipe)
-            dismiss()
+            coverZoom?.recipeWasDeleted(recipe.id)
+            close()
         } catch {
             errorTitle = "Couldn’t Delete Recipe"
             errorMessage = error.localizedDescription
         }
     }
-}
-
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

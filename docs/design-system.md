@@ -16,6 +16,9 @@ a value or a control that isn't here, add it here first, then build it.
   `UniFont.cardTitle`, never a hex code or a point size.
 - **One way to do each thing.** One press style per kind of control, one sheet
   primitive, one empty state. Variation is a parameter, not a copy.
+- **One surface per group.** Do not nest rounded cards or stack fills to show
+  hierarchy. Use spacing, a divider, or one filled header within an outlined
+  card.
 - **Motion answers a touch.** Every animation starts from something the cook
   did, and none of them loop or decorate.
 
@@ -33,6 +36,8 @@ something to point at; reach for it directly only inside `Shared/`.
 | Destructive | `UniColor.destructive` | `#C8432F` | `#F0705C` | Text and outlines for deleting. Never a filled button |
 | Secondary text | `UniColor.ink3` | `#6B6A63` | `#B3AFA6` | Supporting lines under a title |
 | Meta | `UniColor.gray` | `#888780` | `#918D85` | Source sites, counts, captions |
+| Ingredient chip | `UniColor.ingredientChip`, `ingredientChipText` | `#E5E2DA`, ink1 | `#34322F`, ink1 | Step text linked to an ingredient |
+| Timer chip | `UniColor.timerChip`, `timerChipText` | terracotta wash, `#B4521F` | terracotta wash, `#E8A06B` | Step text that starts a timer, with a timer icon |
 
 Surfaces: `canvas` is the page; `surfaceWarm` and `surfaceWarm2` fill empty
 cover cells and placeholders; `hairline` and `hairlineStrong` draw dividers
@@ -67,12 +72,21 @@ text and outlines.
 
 Sentence case everywhere. Headings use `section`; nothing else is bold.
 
+### Editable fields
+
+Heading edits keep their display typography and use a single underline. Other
+text and value inputs use an unfilled rounded outline. A compound input uses
+one outline; spacing or a hairline may separate its values. Management
+controls sit inside reserved edge padding, so showing them does not resize the
+field. A field never combines an underline and an outline. Label outlined
+fields when their value is not clear from context.
+
 ## Space, radius and geometry
 
 - **Spacing** is a 4pt scale: `UniSpace.s1` (4) through `s12` (48). Use the
   scale, not literals.
-- **Radius** grows with the surface: `sm` 8 for thumbnails, `md` 12 for covers
-  and cards, `pill` for capsules.
+- **Radius** grows with the surface: `xs` 6, `sm` 12, `md` 16, and `lg` 20.
+  Reserve `pill` for capsules.
 - **Gallery:** an 8pt margin to the screen edge (`GalleryLayoutMetrics.bezel`),
   12pt between columns, 16pt between rows. Columns target 180pt, with at
   least two.
@@ -85,8 +99,8 @@ Sentence case everywhere. Headings use `section`; nothing else is bold.
 ## Surfaces and glass
 
 - Page content sits on `canvas` with no glass.
-- Floating chrome uses glass: the docks (`uniDockGlass`, frosted at 73%) and
-  the round buttons over a recipe photo (`uniFloatingGlass`).
+- Floating chrome is frosted: the docks (`uniDockGlass`, frosted at 73%) and
+  the rounded squares over a photo (`uniGlass`, with a float shadow).
 - Colors inside glass are resolved from the color scheme directly, because a
   dynamic color inside glass keeps its old value until the view redraws.
 
@@ -97,15 +111,21 @@ Sentence case everywhere. Headings use `section`; nothing else is bold.
 | `standard` (0.12s) | Presses and small state changes |
 | `liquid` (spring) | Toggles, edit mode bars and docks swapping |
 | `glide` (0.32s) | Switching dock tabs |
-| `unfold` (0.32s) | The rest of a page arriving after a zoom |
 | `scatter` (spring 0.42s) | Folder cover photos flying to their places |
 | `contract` / `expand` | A folder cover's pulse before it opens |
 | `drop` / `lift` | A top panel arriving and leaving |
 
 Named moves, built once and reused:
 
-- **Recipe zoom.** A gallery cover grows into the recipe page's hero image;
-  the rest of the page rises in after `zoomSettle`.
+- **Recipe zoom.** A gallery cover grows into the recipe page's cover, with
+  the title, source and folders on a card under it, and the card's bottom
+  edge follows a beat behind until it fills the screen. The gallery zooms in
+  around the cover like a camera moving in, with a light dim, and the dock
+  drops away. Back, a swipe from the left edge, or a pull down from the top
+  reverses it; a recipe scrolled past its cover slides away instead. It runs
+  on springs in `CoverZoomTransition.swift`, moving pictures of the gallery
+  and a still copy of the recipe page, never the live screens. Reduce Motion
+  fades instead.
 - **Folder open.** The tapped cover contracts to 93%, springs to 103%, and
   zooms. The page opens with the cover's mosaic in place, and its three photos
   scatter to their spots in the grid while the zoom finishes.
@@ -114,7 +134,9 @@ Named moves, built once and reused:
 - **Tab slide.** A swipe between dock tabs slides the new tab in from the
   side it sits on in the dock.
 
-Zooms need iOS 18. Earlier systems push without them.
+Folder zooms, and recipe zooms outside Kitchen's stack, need iOS 18.
+Earlier systems push without them. The recipe zoom in Kitchen works on
+iOS 17.
 
 ### Press feedback
 
@@ -123,8 +145,8 @@ sets a button style.
 
 | Kind of control | Feedback | Components |
 |---|---|---|
-| Glassless controls: icons, text, pills, chips | Grow to 108% | `UniIconButton`, `UniTextButton`, `UniWideButton`, `UniTagChip` |
-| Cards, tiles and glass buttons | Shrink to 98% | `UniTileButton`, `UniTileLink`, `UniGlassButton`, `UniGlassMenu` |
+| Glassless controls: icons, text, pills, chips | Grow to 108% | `UniIconButton`, `UniTextButton`, `UniWideButton`, `UniTagChip`, `UniSegmentedPicker` |
+| Cards, tiles and floating buttons | Shrink to 98% | `UniTileButton`, `UniTileLink`, `UniFloatingButton` |
 
 ### Haptics
 
@@ -150,9 +172,22 @@ All live in `Uni/Uni/Features/Shared/` and appear in the component catalog
 - **`UniIconMenu`** is an icon that opens a menu, drawn like `UniIconButton`.
 - **`UniBackButton`** and **`UniCloseButton`** are the back chevron and the
   close cross, both `navigation` size.
-- **`UniGlassButton`** is a round glass button for chrome over photos, and
-  **`UniGlassMenu`** is the same button opening a menu.
+- **`UniFloatingButton`** is a frosted rounded square for chrome over a
+  photo: a recipe's back, save and options, a draft's trash. It takes an SF
+  Symbol or any glyph, like **`UniOptionsGlyph`**, two lines with the lower
+  one shorter, which stands for a screen's options. It sits
+  `UniFloatingButtonMetrics.inset` into the photo's corner and uses the
+  standard `sm` radius. A mode toggle uses the dock-selection gray while
+  active.
 - **`UniTagChip`** is a capsule filter tag, filled when selected.
+- **`UniSegmentedPicker`** switches between a few pages of one thing, like a
+  recipe's ingredients and instructions: segments in a capsule track, the
+  picked one on a raised bubble that slides, with an optional count after
+  each title.
+- **`UniUnderlinedPicker`** switches between peer sections without enclosing
+  them in another shape. Its selected heading has a 4pt underline that moves
+  and resizes to the next title. Tapping or scrubbing the headings changes the
+  selection.
 - **`UniTileButton`** wraps a card or tile so it shrinks on press, and
   **`UniTileLink`** does the same for one that opens another screen.
 
@@ -174,12 +209,18 @@ states.
 
 **`UniPanel`** is the one sheet primitive. It comes from the bottom or drops
 from the top, sizes itself to its content up to half the screen, scrolls past
-that, and closes with a grab bar swipe or a tap outside. There's no close
-button.
+that without a scroll bar, and closes with a grab bar swipe or a tap outside.
+Content that fits doesn't scroll. There's no close button.
 
-- **Bottom** panels hold actions on what's selected: remove from folder, add
-  to a folder, move to a folder.
-- **Top** panels hold heavier confirmations, like deleting a folder.
+- **Bottom** panels hold actions on what's selected, and a recipe's details
+  and folders. Picking folders for a recipe is a gallery of folder tiles
+  that file and unfile it on each tap.
+- **Top** panels hold heavier confirmations, like deleting a folder or a
+  recipe.
+- **`UniPanelActionList`** stacks a panel's actions as plain rows on the
+  panel, split by a faint hairline, with destructive text for deleting. A
+  recipe's options (Edit recipe, Delete recipe) are a bottom panel of these
+  with no title.
 - `.uniPanel(isPresented:edge:title:)` holds any content, like the folder
   picker; `.uniPanel(item:title:)` is the bottom version driven by a value.
 - `.uniConfirm(isPresented:edge:title:message:choice:)` is a confirmation: a
@@ -194,6 +235,12 @@ button.
   in a white ring that turns `active` when selected.
 - **`UniActionDock`** replaces it during selection mode, with labelled
   actions under their icons.
+- **`UniPageDock`** is a text-only dock for a short sequence of editing pages.
+  The selected page uses the dock bubble, and the page content may also move
+  with a horizontal swipe.
+- **`.hidesDock()`** sends whichever dock is showing off the bottom of the
+  screen while a page shows, like a recipe or the editor. The dock stays
+  away while any page still asks, and the recipe zoom asks the same way.
 
 ### Selection mode
 
@@ -225,7 +272,26 @@ these.
   recipes be dragged onto folders.
 - Cards take an `accessory` for anything layered on the cover, such as the
   selection check or the Drafts trash button. There are no card variants.
+- **`RecipeMethodSection`** is a recipe's ingredients and instructions,
+  switched with a `UniUnderlinedPicker` or a sideways swipe. Ingredients are
+  plain rows with the larger name in the left three quarters and muted amount
+  text on the right. An instruction keeps its "Step 2" label and annotations
+  inside one warm text block.
+  Until the recipe loads, each page shows a skeleton of its own shape.
+- A recipe page opens on its cover and title, with the source's name under
+  the title ("Your recipe" when there's none). The caret beside the source
+  opens a bottom panel with the link, folders, status and dates.
 - The cook picks gallery or list once, in Profile (`RecipeViewMode`).
+
+### Chip text
+
+**`UniChipText`** is read-only text with chips: rounded pills drawn behind
+spans of it. An ingredient chip is a warm neutral pill; a timer chip is a
+terracotta wash with a timer icon in front. The words stay ordinary text, so
+they wrap, select and edit like the rest, and removing a chip never removes
+text. Room for each chip's padding is kerned into the characters around it.
+**`UniChipTextView`** is the same drawing in an editable text view, which the
+step editor uses.
 
 ### Folders
 

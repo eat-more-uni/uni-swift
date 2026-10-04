@@ -105,6 +105,17 @@ struct APIClient {
         )
     }
 
+    /// New annotations for a draft's instructions. Sends the draft as a save
+    /// would; nothing is saved.
+    func findAnnotations(in draft: RecipeWrite) async throws -> [FoundAnnotation] {
+        let found: FoundAnnotations = try await send(
+            method: "POST",
+            path: "v1/annotations/parse",
+            body: draft
+        )
+        return found.annotations
+    }
+
     func importRecipe(from url: String) async throws -> ImportedRecipe {
         try await send(
             method: "POST",
@@ -283,17 +294,22 @@ nonisolated struct RecipeWrite: Encodable {
 }
 
 nonisolated struct IngredientWrite: Encodable {
+    /// The ingredient's lasting ID: the stored one, or one the app made when
+    /// the cook added it. Annotations link to it.
+    let id: UUID
     let text: String
     let quantity: String?
     let unit: String?
 
-    init(text: String, quantity: String?, unit: String?) {
+    init(id: UUID, text: String, quantity: String?, unit: String?) {
+        self.id = id
         self.text = text
         self.quantity = quantity
         self.unit = unit
     }
 
     init(_ ingredient: Ingredient) {
+        id = ingredient.id
         text = ingredient.text
         quantity = ingredient.quantity
         unit = ingredient.unit
@@ -301,14 +317,21 @@ nonisolated struct IngredientWrite: Encodable {
 }
 
 nonisolated struct InstructionWrite: Encodable {
+    /// The instruction's lasting ID, kept the way an ingredient's is.
+    let id: UUID
     let text: String
+    let annotations: [InstructionAnnotation]
 
-    init(text: String) {
+    init(id: UUID, text: String, annotations: [InstructionAnnotation] = []) {
+        self.id = id
         self.text = text
+        self.annotations = annotations
     }
 
     init(_ instruction: Instruction) {
+        id = instruction.id
         text = instruction.text
+        annotations = instruction.annotations
     }
 }
 
