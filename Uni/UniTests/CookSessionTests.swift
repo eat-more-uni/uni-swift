@@ -244,6 +244,20 @@ struct CookStepStopsTests {
         #expect(stops.stop(nearest: 360) == 450)
     }
 
+    @Test func a_long_step_scrolls_freely_until_it_ends() {
+        let long = CookStepStops(ranges: [0...0, 200...900, 1_000...1_000], current: 1)
+
+        #expect(long.stop(nearest: 540) == 540)
+        #expect(long.stop(nearest: 960) == 1_000)
+        #expect(long.step(at: 700) == 1)
+    }
+
+    @Test func scrolling_up_into_a_long_step_lands_at_its_bottom() {
+        let long = CookStepStops(ranges: [0...0, 200...900, 1_000...1_000], current: 2)
+
+        #expect(long.stop(nearest: 930) == 900)
+    }
+
     @Test func a_jump_reaches_any_step() {
         #expect(stops.stop(nearest: 700, isFling: false) == 700)
     }

@@ -110,6 +110,8 @@ struct CookStepCarousel: View {
     @State private var position = ScrollPosition()
     /// Each step's top in the scroll content, which doesn't move as it scrolls.
     @State private var tops: [Int: CGFloat] = [:]
+    /// Each step's bottom in the scroll content, timers included.
+    @State private var bottoms: [Int: CGFloat] = [:]
     @State private var hasOpened = false
     /// The step a jump is scrolling to. Focus waits for it rather than
     /// lighting each step the scroll passes.
@@ -130,9 +132,12 @@ struct CookStepCarousel: View {
             VStack(spacing: UniSpace.s4) {
                 ForEach(Array(session.steps.enumerated()), id: \.offset) { index, step in
                     item(index: index, step: step)
-                        .onGeometryChange(for: CGFloat.self) {
-                            $0.frame(in: .named(Self.content)).minY
-                        } action: { tops[index] = $0 }
+                        .onGeometryChange(for: CGRect.self) {
+                            $0.frame(in: .named(Self.content))
+                        } action: { frame in
+                            tops[index] = frame.minY
+                            bottoms[index] = frame.maxY
+                        }
                 }
             }
             .padding(.horizontal, UniSpace.s4)
@@ -143,7 +148,7 @@ struct CookStepCarousel: View {
         }
         .scrollPosition($position)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .scrollTargetBehavior(CookStepStops(stops: stops, current: session.activeIndex))
+        .scrollTargetBehavior(CookStepStops(ranges: ranges, current: session.activeIndex))
         .scrollIndicators(.hidden)
         // Offsets in content terms, matching the stops and scroll targets.
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
@@ -176,18 +181,26 @@ struct CookStepCarousel: View {
         return max(0, top - peek)
     }
 
-    private var stops: [CGFloat] {
-        session.steps.indices.map(stop(for:))
+    /// The offsets a step keeps focus over: from its stop until its bottom
+    /// comes up to the bottom of the carousel. For a step that fits, that's
+    /// just its stop.
+    private var ranges: [ClosedRange<CGFloat>] {
+        session.steps.indices.map { index in
+            let stop = stop(for: index)
+            let bottom = (bottoms[index] ?? 0) + UniSpace.s4
+            return stop...max(stop, bottom - height)
+        }
     }
 
-    /// The step whose stop is nearest the scroll is the one in focus. Steps
-    /// keep their height in and out of focus, so this can't feed back.
+    /// The step whose range holds the scroll, or is nearest it, is the one in
+    /// focus. Steps keep their height in and out of focus, so this can't
+    /// feed back.
     private func focusNearestStop(to offset: CGFloat) {
         guard hasOpened, jumpingTo == nil,
-              let nearest = session.steps.indices.min(by: { abs(stop(for: $0) - offset) < abs(stop(for: $1) - offset) }),
-              nearest != session.activeIndex
+              let step = CookStepStops(ranges: ranges, current: session.activeIndex).step(at: offset),
+              step != session.activeIndex
         else { return }
-        session.move(to: nearest)
+        session.move(to: step)
     }
 
     /// A step with the timers started from it, which stay with it in or out
@@ -277,29 +290,49 @@ struct CookStepCard: View {
     }
 }
 
-/// Settles every scroll on a step's stop. A fling goes one step either way
-/// at most, whichever stop is nearest where it would have come to rest. A
-/// scroll with no fling behind it, like a jump to a step, goes to whichever
-/// stop is nearest its target.
+/// Where scrolling settles in cook mode. Within a step too tall for the
+/// screen, scrolling is free; it only snaps when it would cross into another
+/// step, landing at that step's stop, or at its bottom when coming up from
+/// below. A fling crosses one step at most; a jump can reach any.
 struct CookStepStops: ScrollTargetBehavior {
-    let stops: [CGFloat]
+    /// The offsets each step keeps focus over, in step order.
+    let ranges: [ClosedRange<CGFloat>]
     let current: Int
 
-    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        guard let stop = stop(nearest: target.rect.minY, isFling: context.velocity.dy != 0) else { return }
-        target.rect.origin.y = stop
+    init(ranges: [ClosedRange<CGFloat>], current: Int) {
+        self.ranges = ranges
+        self.current = current
     }
 
-    /// The stop a scroll heading for `proposed` settles on: for a fling, one
-    /// step either way at most, however hard.
+    /// Steps that all fit on screen, each with a single stop.
+    init(stops: [CGFloat], current: Int) {
+        self.init(ranges: stops.map { $0...$0 }, current: current)
+    }
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        guard let offset = stop(nearest: target.rect.minY, isFling: context.velocity.dy != 0) else { return }
+        target.rect.origin.y = offset
+    }
+
+    /// Where a scroll heading for `proposed` settles.
     func stop(nearest proposed: CGFloat, isFling: Bool = true) -> CGFloat? {
-        guard !stops.isEmpty else { return nil }
+        guard !ranges.isEmpty else { return nil }
+        if ranges.indices.contains(current), ranges[current].contains(proposed) { return proposed }
         let reachable = isFling
-            ? max(0, current - 1)...min(stops.count - 1, current + 1)
-            : 0...(stops.count - 1)
-        return reachable
-            .min { abs(stops[$0] - proposed) < abs(stops[$1] - proposed) }
-            .map { stops[$0] }
+            ? max(0, current - 1)...min(ranges.count - 1, current + 1)
+            : 0...(ranges.count - 1)
+        guard let nearest = reachable.min(by: { distance(proposed, to: ranges[$0]) < distance(proposed, to: ranges[$1]) })
+        else { return nil }
+        return min(max(proposed, ranges[nearest].lowerBound), ranges[nearest].upperBound)
+    }
+
+    /// The step a scroll at `offset` is on.
+    func step(at offset: CGFloat) -> Int? {
+        ranges.indices.min { distance(offset, to: ranges[$0]) < distance(offset, to: ranges[$1]) }
+    }
+
+    private func distance(_ offset: CGFloat, to range: ClosedRange<CGFloat>) -> CGFloat {
+        offset < range.lowerBound ? range.lowerBound - offset : max(0, offset - range.upperBound)
     }
 }
 
