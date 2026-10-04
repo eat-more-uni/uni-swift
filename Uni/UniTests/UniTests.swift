@@ -1493,6 +1493,20 @@ struct RecipeEditorDirtyTests {
 
         #expect(suggestions == ["Make ahead"])
     }
+
+    @Test func top_tags_rank_frequency_then_recency() {
+        var recent = sampleRecipe(id: UUID(), tags: ["Weeknight", "Spicy"])
+        recent.status = .published
+        var older = sampleRecipe(id: UUID(), tags: ["spicy", "Quick"])
+        older.status = .published
+        let draft = sampleRecipe(id: UUID(), tags: ["Draft only"])
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ImportSuccessURLProtocol.self),
+            recipes: [recent, older, draft]
+        )
+
+        #expect(store.topTags(limit: 2) == ["Spicy", "Weeknight"])
+    }
 }
 
 struct RecipeMethodPageTests {

@@ -1061,6 +1061,9 @@ struct RecipeEditorView: View {
                 TagFlowLayout {
                     ForEach(editor.tags, id: \.self) { tag in
                         HStack(spacing: UniSpace.s1) {
+                            Circle()
+                                .fill(UniColor.hairlineStrong)
+                                .frame(width: 5, height: 5)
                             Text(tag)
                                 .uniText(UniFont.label)
                             Button {
@@ -1076,13 +1079,8 @@ struct RecipeEditorView: View {
                         .padding(.leading, UniSpace.s3)
                         .padding(.trailing, 6)
                         .frame(height: 34)
-                        .background(
-                            UniColor.surfaceWarm,
-                            in: RoundedRectangle(cornerRadius: UniRadius.xs)
-                        )
                         .overlay {
-                            RoundedRectangle(cornerRadius: UniRadius.xs)
-                                .stroke(UniColor.hairlineStrong, lineWidth: 1)
+                            Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
                         }
                     }
                 }
@@ -1119,16 +1117,22 @@ struct RecipeEditorView: View {
             if !tagSuggestions.isEmpty {
                 TagFlowLayout {
                     ForEach(tagSuggestions, id: \.self) { suggestion in
-                        Button(suggestion) {
+                        Button {
                             performEdit { editor.addTag(suggestion) }
+                        } label: {
+                            HStack(spacing: UniSpace.s2) {
+                                Circle()
+                                    .fill(UniColor.hairlineStrong)
+                                    .frame(width: 5, height: 5)
+                                Text(suggestion)
+                            }
                         }
                         .buttonStyle(.plain)
                         .uniText(UniFont.meta)
                         .padding(.horizontal, UniSpace.s3)
                         .frame(height: 30)
                         .overlay {
-                            RoundedRectangle(cornerRadius: UniRadius.xs)
-                                .stroke(UniColor.hairlineStrong, lineWidth: 1)
+                            Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
                         }
                         .accessibilityLabel("Add tag \(suggestion)")
                     }

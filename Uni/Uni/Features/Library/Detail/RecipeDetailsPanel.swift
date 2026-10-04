@@ -43,6 +43,27 @@ struct RecipeDetailsPanel: View {
                 }
             }
 
+            if !recipe.tags.isEmpty {
+                detail("Tags") {
+                    ChipFlow(spacing: UniSpace.s2) {
+                        ForEach(recipe.tags, id: \.self) { tag in
+                            HStack(spacing: UniSpace.s2) {
+                                Circle()
+                                    .fill(UniColor.hairlineStrong)
+                                    .frame(width: 5, height: 5)
+                                Text(tag)
+                            }
+                            .uniText(UniFont.label)
+                            .padding(.horizontal, UniSpace.s3)
+                            .frame(height: 28)
+                            .overlay {
+                                Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
+                            }
+                        }
+                    }
+                }
+            }
+
             HStack(alignment: .top, spacing: UniSpace.s6) {
                 detail("Status") {
                     Text(recipe.status == .draft ? "Draft" : "Published")

@@ -198,6 +198,40 @@ final class RecipeStore {
         }
     }
 
+    /// The most useful library filters: frequent tags first, with the most
+    /// recently used tag breaking ties because recipes are newest-first.
+    func topTags(limit: Int = 8) -> [String] {
+        struct Rank {
+            let name: String
+            var count: Int
+            let firstSeen: Int
+        }
+
+        guard limit > 0 else { return [] }
+        var ranks: [String: Rank] = [:]
+        for (recipeIndex, recipe) in recipes.enumerated() where recipe.status == .published {
+            var counted: Set<String> = []
+            for tag in recipe.tags {
+                let key = tag.lowercased()
+                guard counted.insert(key).inserted else { continue }
+                if var rank = ranks[key] {
+                    rank.count += 1
+                    ranks[key] = rank
+                } else {
+                    ranks[key] = Rank(name: tag, count: 1, firstSeen: recipeIndex)
+                }
+            }
+        }
+
+        return ranks.values.sorted {
+            if $0.count != $1.count { return $0.count > $1.count }
+            if $0.firstSeen != $1.firstSeen { return $0.firstSeen < $1.firstSeen }
+            return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+        .prefix(limit)
+        .map(\.name)
+    }
+
     func importRecipe(from url: String) async throws -> ImportedRecipe {
         try await apiClient.importRecipe(from: url)
     }

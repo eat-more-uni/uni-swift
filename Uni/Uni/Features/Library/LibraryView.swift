@@ -6,7 +6,7 @@ struct LibraryView: View {
     @State private var newFolderName = ""
     @State private var folderError: String?
     @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
-    @State private var selectedFolderID: Folder.ID?
+    @State private var selectedTag: String?
     @State private var showsTopBar = true
     @Namespace private var folderZoom
     @State private var coverZoom = CoverZoomCoordinator()
@@ -141,13 +141,13 @@ struct LibraryView: View {
             .accessibilityLabel("Uni")
     }
 
-    /// Folders as tags. Picking one narrows the recipes below to it.
+    /// The cook's most-used tags. Picking one narrows the recipes below to it.
     private var tagBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: UniSpace.s2) {
-                tag("All", folderID: nil)
-                ForEach(store.folders) { folder in
-                    tag(folder.name, folderID: folder.id)
+                tag("All", value: nil)
+                ForEach(topTags, id: \.self) { value in
+                    tag(value, value: value)
                 }
             }
             .padding(.horizontal, UniSpace.s4)
@@ -158,9 +158,9 @@ struct LibraryView: View {
         .dockSwipeExcluded()
     }
 
-    private func tag(_ title: String, folderID: Folder.ID?) -> some View {
-        UniTagChip(title: title, isSelected: activeFolderID == folderID) {
-            withAnimation(UniMotion.standard) { selectedFolderID = folderID }
+    private func tag(_ title: String, value: String?) -> some View {
+        UniTagChip(title: title, isSelected: activeTag == value) {
+            withAnimation(UniMotion.standard) { selectedTag = value }
         }
     }
 
@@ -170,19 +170,24 @@ struct LibraryView: View {
         withAnimation(UniMotion.reveal) { showsTopBar = shows }
     }
 
-    /// The selected folder, or nil for all recipes. Falls back to all when
-    /// the selected folder has been deleted.
-    private var activeFolderID: Folder.ID? {
-        guard let selectedFolderID,
-              store.folders.contains(where: { $0.id == selectedFolderID })
-        else { return nil }
-        return selectedFolderID
+    private var topTags: [String] {
+        store.topTags()
+    }
+
+    /// Falls back to all recipes when an edit removes a selected top tag.
+    private var activeTag: String? {
+        guard let selectedTag else { return nil }
+        return topTags.first {
+            $0.caseInsensitiveCompare(selectedTag) == .orderedSame
+        }
     }
 
     private var visibleRecipes: [Recipe] {
         let published = store.recipes.filter { $0.status == .published }
-        guard let activeFolderID else { return published }
-        return published.filter { $0.folderIDs.contains(activeFolderID) }
+        guard let activeTag else { return published }
+        return published.filter { recipe in
+            recipe.tags.contains { $0.caseInsensitiveCompare(activeTag) == .orderedSame }
+        }
     }
 
     /// Zoom navigation, and so the gathered opening, needs iOS 18.
@@ -297,11 +302,11 @@ struct LibraryView: View {
     }
 
     private var emptyRecipes: UniEmptyState {
-        if activeFolderID != nil {
+        if let activeTag {
             UniEmptyState(
                 title: "Nothing here yet",
-                message: "Drop recipes onto this folder to file them.",
-                systemImage: "folder"
+                message: "No published recipes have the \(activeTag) tag.",
+                systemImage: "tag"
             )
         } else {
             UniEmptyState(
