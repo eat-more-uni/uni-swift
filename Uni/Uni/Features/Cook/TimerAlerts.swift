@@ -21,6 +21,8 @@ protocol TimerAlerts {
     /// Schedules the alert again for the time left.
     func resume(_ alert: TimerAlert) async -> Bool
     func cancel(id: UUID)
+    /// Withdraws every alert Uni has scheduled.
+    func cancelAll()
 }
 
 /// AlarmKit where the system has it, so a timer sounds through silent mode
@@ -61,6 +63,12 @@ final class SystemTimerAlerts: TimerAlerts {
     func cancel(id: UUID) {
         handler(for: id).cancel(id: id)
         notified.remove(id)
+    }
+
+    func cancelAll() {
+        alarms?.cancelAll()
+        notifications.cancelAll()
+        notified.removeAll()
     }
 
     private func handler(for id: UUID) -> any TimerAlerts {
@@ -111,6 +119,12 @@ final class AlarmTimerAlerts: TimerAlerts {
         try? manager.cancel(id: id)
     }
 
+    func cancelAll() {
+        for alarm in (try? manager.alarms) ?? [] {
+            try? manager.cancel(id: alarm.id)
+        }
+    }
+
     private func isAuthorized() async -> Bool {
         switch manager.authorizationState {
         case .authorized: return true
@@ -136,7 +150,7 @@ final class NotificationTimerAlerts: TimerAlerts {
         content.interruptionLevel = .timeSensitive
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, alert.seconds), repeats: false)
         do {
-            try await center.add(UNNotificationRequest(identifier: alert.id.uuidString, content: content, trigger: trigger))
+            try await center.add(UNNotificationRequest(identifier: Self.identifier(alert.id), content: content, trigger: trigger))
             return true
         } catch {
             return false
@@ -152,7 +166,24 @@ final class NotificationTimerAlerts: TimerAlerts {
     }
 
     func cancel(id: UUID) {
-        center.removePendingNotificationRequests(withIdentifiers: [id.uuidString])
-        center.removeDeliveredNotifications(withIdentifiers: [id.uuidString])
+        center.removePendingNotificationRequests(withIdentifiers: [Self.identifier(id)])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.identifier(id)])
+    }
+
+    func cancelAll() {
+        Task {
+            let pending = await center.pendingNotificationRequests()
+                .map(\.identifier)
+                .filter { $0.hasPrefix(Self.prefix) }
+            center.removePendingNotificationRequests(withIdentifiers: pending)
+        }
+    }
+
+    /// Timer notifications share a prefix, so clearing them leaves Uni's
+    /// other notifications alone.
+    private static let prefix = "cook-timer-"
+
+    private static func identifier(_ id: UUID) -> String {
+        prefix + id.uuidString
     }
 }

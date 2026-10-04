@@ -39,7 +39,8 @@ struct RecipeDetailView: View {
     @State private var showsRecipeDetails = false
     @State private var showsOptions = false
     @State private var isEditing = false
-    @State private var cookStart: CookStart?
+    @State private var pendingCook: CookStart?
+    @Environment(CookMode.self) private var cookMode: CookMode?
     @State private var isMethodHeaderPinned = false
     @State private var errorTitle = "Recipe Error"
     @State private var errorMessage: String?
@@ -67,9 +68,10 @@ struct RecipeDetailView: View {
                     reportsLayout: true,
                     showDetails: { showsRecipeDetails = true },
                     save: { Task { await bookmark() } },
-                    cook: { cookStart = CookStart(stepIndex: $0) }
+                    isCooking: cookMode?.isCooking(recipe.id) == true,
+                    cook: { startCooking(CookStart(stepIndex: $0)) }
                 )
-                .environment(\.startCooking) { cookStart = $0 }
+                .environment(\.startCooking) { startCooking($0) }
             }
 
             UniColor.canvas
@@ -120,8 +122,19 @@ struct RecipeDetailView: View {
             message: "This also deletes its ingredients and instructions. This cannot be undone.",
             choice: .destructive("Delete") { Task { await deleteRecipe() } }
         )
-        .fullScreenCover(item: $cookStart) { start in
-            CookModeView(recipe: recipe, start: start)
+        .uniConfirm(
+            isPresented: Binding(get: { pendingCook != nil }, set: { if !$0 { pendingCook = nil } }),
+            edge: .top,
+            title: "Stop cooking \(cookMode?.recipeWithTimers(otherThan: recipe.id) ?? "")?",
+            message: "Its timers stop when you start this recipe.",
+            choice: .destructive("Stop and cook this") {
+                guard let start = pendingCook else { return }
+                pendingCook = nil
+                cookMode?.open(recipe, at: start)
+            }
+        )
+        .onChange(of: cookMode?.finishedRecipeID) { _, finished in
+            if finished == recipe.id { close() }
         }
         .navigationDestination(isPresented: $isEditing) {
             RecipeEditorView(store: store, recipe: recipe) {
@@ -182,6 +195,16 @@ struct RecipeDetailView: View {
         }
         .padding(.horizontal, GalleryLayoutMetrics.bezel + RecipeDetailMetrics.chromeInset)
         .padding(.top, RecipeDetailMetrics.heroTop + RecipeDetailMetrics.chromeInset)
+    }
+
+    /// Opens cook mode, asking first when another recipe's timers would stop.
+    private func startCooking(_ start: CookStart) {
+        guard let cookMode else { return }
+        if cookMode.recipeWithTimers(otherThan: recipe.id) != nil {
+            pendingCook = start
+        } else {
+            cookMode.open(recipe, at: start)
+        }
     }
 
     /// Closes a panel, then acts once it has lifted away, so one panel never

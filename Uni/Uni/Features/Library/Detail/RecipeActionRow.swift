@@ -4,6 +4,8 @@ import SwiftUI
 /// main action leads on the left; icon actions gather on the right.
 struct RecipeActionRow: View {
     let isSaved: Bool
+    /// Cook reads Resume while the recipe has a session to go back to.
+    var isCooking = false
     /// Nil hides Cook, as while the steps load or when there are none.
     let cook: (() -> Void)?
     let save: () -> Void
@@ -11,8 +13,8 @@ struct RecipeActionRow: View {
     var body: some View {
         HStack(spacing: UniSpace.s2) {
             if let cook {
-                UniActionButton(title: "Cook", systemImage: "play.fill", action: cook)
-                    .accessibilityHint("Steps through the instructions one at a time")
+                UniActionButton(title: isCooking ? "Resume" : "Cook", systemImage: "play.fill", action: cook)
+                    .accessibilityHint(isCooking ? "Goes back to cook mode" : "Steps through the instructions one at a time")
                     .accessibilityIdentifier("recipe-cook")
             }
             Spacer(minLength: 0)

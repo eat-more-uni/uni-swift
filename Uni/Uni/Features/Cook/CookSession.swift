@@ -7,8 +7,10 @@ import Observation
 @MainActor
 @Observable
 final class CookSession {
+    let recipeID: Recipe.ID
     let recipeTitle: String
     let steps: [Instruction]
+    let ingredients: [Ingredient]
     private(set) var activeIndex: Int
     /// Oldest first.
     private(set) var timers: [CookTimer] = []
@@ -20,14 +22,15 @@ final class CookSession {
     @ObservationIgnored private let now: () -> Date
 
     init(
-        recipeTitle: String,
-        steps: [Instruction],
+        recipe: Recipe,
         startingAt index: Int = 0,
         alerts: (any TimerAlerts)? = nil,
         now: @escaping () -> Date = Date.init
     ) {
-        self.recipeTitle = recipeTitle
-        self.steps = steps
+        recipeID = recipe.id
+        recipeTitle = recipe.displayTitle
+        steps = recipe.instructions
+        ingredients = recipe.ingredients
         activeIndex = min(max(0, index), max(0, steps.count - 1))
         self.alerts = alerts ?? SystemTimerAlerts()
         self.now = now
@@ -92,7 +95,7 @@ final class CookSession {
         alerts.cancel(id: id)
     }
 
-    /// Leaving cook mode stops its timers.
+    /// Ending the session stops its timers.
     func end() {
         for timer in timers { alerts.cancel(id: timer.id) }
         timers.removeAll()

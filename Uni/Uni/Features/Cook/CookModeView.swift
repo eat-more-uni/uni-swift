@@ -1,40 +1,19 @@
 import SwiftUI
 import UIKit
 
-/// Which step cook mode opens on.
-struct CookStart: Identifiable {
-    let id = UUID()
-    let stepIndex: Int
-    /// A timer to start at that step as cook mode opens.
-    var timerSeconds: Int?
-}
-
 /// A recipe's steps one at a time, for cooking from: the step in focus is
 /// lit and the rest dim, the bar at the top fills as the cook moves on, and
-/// the screen stays awake.
+/// the screen stays awake. Closing it leaves the session and its timers
+/// running for when the cook comes back.
 struct CookModeView: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var session: CookSession
+    @Environment(CookMode.self) private var cookMode
     @State private var jumpTarget: Int?
-    @State private var confirmsLeaving = false
 
-    let ingredients: [Ingredient]
-    let start: CookStart
-
-    init(recipe: Recipe, start: CookStart, alerts: (any TimerAlerts)? = nil) {
-        _session = State(initialValue: CookSession(
-            recipeTitle: recipe.displayTitle,
-            steps: recipe.instructions,
-            startingAt: start.stepIndex,
-            alerts: alerts
-        ))
-        ingredients = recipe.ingredients
-        self.start = start
-    }
+    let session: CookSession
 
     var body: some View {
         VStack(spacing: 0) {
-            CookModeHeader(session: session, close: requestClose)
+            CookModeHeader(session: session, close: cookMode.leave)
             let elsewhere = session.timers(otherThan: session.activeStep?.id)
             if !elsewhere.isEmpty {
                 CookTimerTray(timers: elsewhere, stepNumber: session.stepNumber(of:)) { timer in
@@ -43,36 +22,12 @@ struct CookModeView: View {
                 .padding(.bottom, UniSpace.s2)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
-            CookStepCarousel(session: session, ingredients: ingredients, jumpTarget: $jumpTarget)
+            CookStepCarousel(session: session, jumpTarget: $jumpTarget)
         }
-        .animation(UniMotion.standard, value: session.timers.map(\.id))
+        .animation(UniMotion.standard, value: session.timers(otherThan: session.activeStep?.id).map(\.id))
         .background(UniColor.canvas.ignoresSafeArea())
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-        .task {
-            guard let seconds = start.timerSeconds, let step = session.activeStep else { return }
-            await session.startTimer(seconds: seconds, for: step.id)
-        }
-        .uniConfirm(
-            isPresented: $confirmsLeaving,
-            edge: .top,
-            title: session.timers.count == 1 ? "Stop your timer?" : "Stop your \(session.timers.count) timers?",
-            message: "Leaving cook mode stops its timers.",
-            choice: .destructive("Stop and leave", action: close)
-        )
-    }
-
-    private func requestClose() {
-        if session.timers.isEmpty {
-            close()
-        } else {
-            confirmsLeaving = true
-        }
-    }
-
-    private func close() {
-        session.end()
-        dismiss()
     }
 }
 
@@ -84,7 +39,7 @@ private struct CookModeHeader: View {
     var body: some View {
         VStack(spacing: UniSpace.s3) {
             HStack(spacing: UniSpace.s3) {
-                UniFloatingButton("Close cook mode", systemImage: "xmark", action: close)
+                UniFloatingButton("Leave cook mode", systemImage: "chevron.down", action: close)
                 Text(session.recipeTitle)
                     .uniText(UniFont.label)
                     .foregroundStyle(UniColor.ink3)
@@ -129,26 +84,29 @@ struct CookProgressBar: View {
 }
 
 /// The steps in a vertical carousel that snaps one step at a time. The step
-/// at the focus line is lit and full size; the rest dim and recede. Each
-/// change of step ticks.
+/// it snaps to is lit and full size, with the bottom of the step before it
+/// still showing so a tap goes back; the rest dim and recede. Each change of
+/// step ticks.
+///
+/// Focus follows the step the scroll view snaps to, never the layout, so a
+/// step growing as it lights can't move focus on its own.
 struct CookStepCarousel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var height: CGFloat = 0
     @State private var chipPopovers = ChipPopovers()
     @State private var scrolledStep: Int?
-    /// Where each laid-out step's top sits in the carousel.
-    @State private var tops: [Int: CGFloat] = [:]
-    /// False until the carousel has scrolled to the step cook mode opened
-    /// at, so the first layout can't move focus back to step 1.
-    @State private var hasSettled = false
     let session: CookSession
-    let ingredients: [Ingredient]
     /// A step to scroll to, as when a timer in the tray is tapped.
     @Binding var jumpTarget: Int?
 
-    /// How far below the top of the carousel the step in focus sits.
-    private let focusInset: CGFloat = UniSpace.s6
-    private static let space = "cookCarousel"
+    /// Room above the step in focus, where the one before it peeks in.
+    private let peek: CGFloat = 96
+
+    init(session: CookSession, jumpTarget: Binding<Int?>) {
+        self.session = session
+        _jumpTarget = jumpTarget
+        _scrolledStep = State(initialValue: session.activeIndex)
+    }
 
     var body: some View {
         ScrollView {
@@ -156,95 +114,75 @@ struct CookStepCarousel: View {
                 // Identified by index, which the scroll position binds to.
                 ForEach(Array(session.steps.enumerated()), id: \.offset) { index, step in
                     item(index: index, step: step)
-                        .onGeometryChange(for: CGFloat.self) { geometry in
-                            geometry.frame(in: .named(Self.space)).minY
-                        } action: { top in
-                            tops[index] = top
-                            focusNearestStep()
-                        }
                 }
             }
             .scrollTargetLayout()
             .padding(.horizontal, UniSpace.s4)
         }
         .scrollPosition(id: $scrolledStep, anchor: .top)
-        .contentMargins(.top, focusInset, for: .scrollContent)
-        // Room under the last step so it can come up to the focus line.
-        .contentMargins(.bottom, max(0, height * 0.7), for: .scrollContent)
+        .contentMargins(.top, peek, for: .scrollContent)
+        // Room under the last step so it can come up into focus too.
+        .contentMargins(.bottom, max(0, height - peek - UniSpace.s12), for: .scrollContent)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .snapsOneStepAtATime()
         .scrollIndicators(.hidden)
-        .coordinateSpace(.named(Self.space))
         .sensoryFeedback(.selection, trigger: session.activeIndex)
         .chipPopovers(chipPopovers, opensCookModeAt: { _ in nil }) { choice in
             Task { await session.startTimer(seconds: choice.seconds, for: choice.stepID) }
         }
-        .onChange(of: session.activeIndex) { chipPopovers.shown = nil }
+        .onChange(of: scrolledStep) { _, step in
+            guard let step else { return }
+            session.move(to: step)
+        }
+        .onChange(of: session.activeIndex) { _, index in
+            chipPopovers.shown = nil
+            // A timer started from the recipe page can move the session.
+            if scrolledStep != index {
+                withAnimation(UniMotion.glide) { scrolledStep = index }
+            }
+        }
         .onChange(of: jumpTarget) { _, target in
             guard let target else { return }
             withAnimation(UniMotion.glide) { scrolledStep = target }
             jumpTarget = nil
         }
-        .onChange(of: height > 0) { _, isMeasured in
-            guard isMeasured, !hasSettled else { return }
-            openAtStartingStep()
-        }
     }
 
-    /// Scrolls to the step cook mode opened at once there's room under the
-    /// last step to bring it up, then lets scrolling move the focus.
-    private func openAtStartingStep() {
-        let start = session.activeIndex
-        Task {
-            await Task.yield()
-            scrolledStep = start
-            try? await Task.sleep(for: .milliseconds(350))
-            hasSettled = true
-            focusNearestStep()
-        }
-    }
-
-    /// The step whose top is nearest the focus line is the one in focus.
-    private func focusNearestStep() {
-        guard hasSettled, let nearest = tops.min(by: { abs($0.value - focusInset) < abs($1.value - focusInset) })?.key,
-              nearest != session.activeIndex
-        else { return }
-        session.move(to: nearest)
-    }
-
-    /// A step, and under it while it's in focus, the timers started from it.
+    /// A step with the timers started from it, which stay with it in or out
+    /// of focus, so a step's height never changes as focus moves.
     private func item(index: Int, step: Instruction) -> some View {
         let isActive = index == session.activeIndex
+        let timers = session.timers(for: step.id)
         return VStack(spacing: UniSpace.s3) {
             CookStepCard(
                 number: index + 1,
                 step: step,
-                chips: step.chipSpans(ingredients: ingredients),
+                chips: step.chipSpans(ingredients: session.ingredients),
                 isActive: isActive,
                 reduceMotion: reduceMotion
             ) { chip, frame in
-                chipPopovers.show(chip, at: frame, in: step, ingredients: ingredients)
-            }
-            .onTapGesture {
-                guard !isActive else { return }
-                jumpTarget = index
+                chipPopovers.show(chip, at: frame, in: step, ingredients: session.ingredients)
             }
 
-            if isActive {
-                ForEach(session.timers(for: step.id)) { timer in
-                    CookTimerCard(
-                        timer: timer,
-                        isSilent: session.silentTimerIDs.contains(timer.id),
-                        pause: { session.pause(timer.id) },
-                        resume: { Task { await session.resume(timer.id) } },
-                        stop: { session.cancel(timer.id) }
-                    )
-                    .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
-                }
+            ForEach(timers) { timer in
+                CookTimerCard(
+                    timer: timer,
+                    isSilent: session.silentTimerIDs.contains(timer.id),
+                    pause: { session.pause(timer.id) },
+                    resume: { Task { await session.resume(timer.id) } },
+                    stop: { session.cancel(timer.id) }
+                )
+                .transition(.scale(scale: 0.96, anchor: .top).combined(with: .opacity))
             }
+            .opacity(isActive ? 1 : 0.38)
+            .allowsHitTesting(isActive)
         }
-        .animation(UniMotion.entrance, value: session.timers(for: step.id).map(\.id))
-        .animation(UniMotion.glide, value: isActive)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard !isActive else { return }
+            jumpTarget = index
+        }
+        .animation(UniMotion.entrance, value: timers.map(\.id))
     }
 }
 

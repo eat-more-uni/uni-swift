@@ -5,12 +5,13 @@ import Testing
 private let recipeID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
 private let userID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
 
-private func steps(_ count: Int) throws -> [Instruction] {
-    try (0..<count).map { index in
-        try JSONDecoder().decode(Instruction.self, from: Data(
-            #"{"id":"\#(UUID())","recipe_id":"\#(recipeID)","user_id":"\#(userID)","position":\#(index),"text":"Step text \#(index)","annotations":[]}"#.utf8
-        ))
+private func recipe(steps count: Int, id: UUID = recipeID, title: String = "Bread") throws -> Recipe {
+    let steps = (0..<count).map { index in
+        #"{"id":"\#(UUID())","recipe_id":"\#(id)","user_id":"\#(userID)","position":\#(index),"text":"Step text \#(index)","annotations":[]}"#
     }
+    return try JSONDecoder().decode(Recipe.self, from: Data(
+        #"{"id":"\#(id)","user_id":"\#(userID)","title":"\#(title)","source_url":null,"source_name":null,"notes":null,"cover_path":null,"status":"published","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z","ingredients":[],"instructions":[\#(steps.joined(separator: ","))],"recipe_folders":[]}"#.utf8
+    ))
 }
 
 @MainActor
@@ -39,6 +40,8 @@ private final class RecordingAlerts: TimerAlerts {
     }
 
     func cancel(id: UUID) { log.append("cancel") }
+
+    func cancelAll() { log.append("cancelAll") }
 }
 
 struct CookTimerTests {
@@ -81,7 +84,7 @@ struct CookTimerTests {
 @MainActor
 struct CookSessionTests {
     @Test func progress_follows_the_active_step() throws {
-        let session = CookSession(recipeTitle: "Bread", steps: try steps(4), alerts: RecordingAlerts())
+        let session = CookSession(recipe: try recipe(steps: 4), alerts: RecordingAlerts())
 
         #expect(session.progress == 0.25)
         session.move(to: 3)
@@ -91,15 +94,16 @@ struct CookSessionTests {
     }
 
     @Test func opens_at_the_step_it_was_started_from() throws {
-        let session = CookSession(recipeTitle: "Bread", steps: try steps(4), startingAt: 2, alerts: RecordingAlerts())
+        let session = CookSession(recipe: try recipe(steps: 4), startingAt: 2, alerts: RecordingAlerts())
 
         #expect(session.activeIndex == 2)
     }
 
     @Test func starting_a_timer_schedules_its_alert() async throws {
         let alerts = RecordingAlerts()
-        let steps = try steps(3)
-        let session = CookSession(recipeTitle: "Bread", steps: steps, alerts: alerts)
+        let cooking = try recipe(steps: 3)
+        let steps = cooking.instructions
+        let session = CookSession(recipe: cooking, alerts: alerts)
 
         let timer = await session.startTimer(seconds: 600, for: steps[1].id)
 
@@ -110,8 +114,9 @@ struct CookSessionTests {
     @Test func declined_alerts_leave_the_timer_running_silently() async throws {
         let alerts = RecordingAlerts()
         alerts.allowed = false
-        let steps = try steps(1)
-        let session = CookSession(recipeTitle: "Bread", steps: steps, alerts: alerts)
+        let cooking = try recipe(steps: 1)
+        let steps = cooking.instructions
+        let session = CookSession(recipe: cooking, alerts: alerts)
 
         let timer = await session.startTimer(seconds: 60, for: steps[0].id)
 
@@ -122,8 +127,9 @@ struct CookSessionTests {
     @Test func resuming_reschedules_the_alert_for_the_time_left() async throws {
         let alerts = RecordingAlerts()
         let clock = Clock()
-        let steps = try steps(1)
-        let session = CookSession(recipeTitle: "Bread", steps: steps, alerts: alerts, now: { clock.now })
+        let cooking = try recipe(steps: 1)
+        let steps = cooking.instructions
+        let session = CookSession(recipe: cooking, alerts: alerts, now: { clock.now })
         let timer = await session.startTimer(seconds: 300, for: steps[0].id)
 
         clock.now += 100
@@ -136,8 +142,9 @@ struct CookSessionTests {
     }
 
     @Test func timers_from_other_steps_stay_in_view() async throws {
-        let steps = try steps(3)
-        let session = CookSession(recipeTitle: "Bread", steps: steps, alerts: RecordingAlerts())
+        let cooking = try recipe(steps: 3)
+        let steps = cooking.instructions
+        let session = CookSession(recipe: cooking, alerts: RecordingAlerts())
         let early = await session.startTimer(seconds: 60, for: steps[0].id)
         let here = await session.startTimer(seconds: 60, for: steps[2].id)
 
@@ -149,8 +156,9 @@ struct CookSessionTests {
 
     @Test func ending_cook_mode_cancels_every_alert() async throws {
         let alerts = RecordingAlerts()
-        let steps = try steps(2)
-        let session = CookSession(recipeTitle: "Bread", steps: steps, alerts: alerts)
+        let cooking = try recipe(steps: 2)
+        let steps = cooking.instructions
+        let session = CookSession(recipe: cooking, alerts: alerts)
         await session.startTimer(seconds: 60, for: steps[0].id)
         await session.startTimer(seconds: 60, for: steps[1].id)
 
@@ -158,5 +166,57 @@ struct CookSessionTests {
 
         #expect(session.timers.isEmpty)
         #expect(alerts.log.filter { $0 == "cancel" }.count == 2)
+    }
+}
+
+@MainActor
+struct CookModeTests {
+    @Test func opening_clears_alerts_left_from_a_previous_launch() {
+        let alerts = RecordingAlerts()
+
+        _ = CookMode(alerts: alerts)
+
+        #expect(alerts.log == ["cancelAll"])
+    }
+
+    @Test func leaving_keeps_the_session_and_its_timers() async throws {
+        let bread = try recipe(steps: 3)
+        let cookMode = CookMode(alerts: RecordingAlerts())
+        cookMode.open(bread, at: CookStart(stepIndex: 1))
+        await cookMode.session?.startTimer(seconds: 60, for: bread.instructions[1].id)
+
+        cookMode.leave()
+        cookMode.open(bread)
+
+        #expect(cookMode.isPresented)
+        #expect(cookMode.session?.activeIndex == 1)
+        #expect(cookMode.session?.timers.count == 1)
+    }
+
+    @Test func cooking_another_recipe_replaces_the_session() async throws {
+        let bread = try recipe(steps: 2)
+        let soup = try recipe(steps: 2, id: UUID(), title: "Soup")
+        let alerts = RecordingAlerts()
+        let cookMode = CookMode(alerts: alerts)
+        cookMode.open(bread)
+        await cookMode.session?.startTimer(seconds: 60, for: bread.instructions[0].id)
+
+        #expect(cookMode.recipeWithTimers(otherThan: soup.id) == "Bread")
+        cookMode.open(soup)
+
+        #expect(cookMode.session?.recipeTitle == "Soup")
+        #expect(alerts.log.last == "cancel")
+    }
+
+    @Test func finishing_ends_the_session() throws {
+        let bread = try recipe(steps: 2)
+        let cookMode = CookMode(alerts: RecordingAlerts())
+        cookMode.open(bread)
+
+        cookMode.finish()
+
+        #expect(cookMode.session == nil)
+        #expect(!cookMode.isPresented)
+        #expect(cookMode.finishedRecipeID == bread.id)
     }
 }

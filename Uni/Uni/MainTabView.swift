@@ -8,6 +8,7 @@ struct MainTabView: View {
     @State private var store = RecipeStore()
     @State private var dockScroll = DockScrollState()
     @State private var dockOverride = UniDockOverride()
+    @State private var cookMode = CookMode()
     @State private var profilePhoto: URL?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -21,6 +22,7 @@ struct MainTabView: View {
                 .contentMargins(.bottom, dockInset, for: .scrollContent)
                 .environment(dockScroll)
                 .environment(dockOverride)
+                .environment(cookMode)
                 .environment(\.dockStep, stepDock)
 
             if !dockOverride.isHidden {
@@ -35,6 +37,12 @@ struct MainTabView: View {
                     )
                     .transition(dockTransition)
                 }
+            }
+        }
+        .fullScreenCover(isPresented: $cookMode.isPresented) {
+            if let session = cookMode.session {
+                CookModeView(session: session)
+                    .environment(cookMode)
             }
         }
         .tint(UniColor.active)

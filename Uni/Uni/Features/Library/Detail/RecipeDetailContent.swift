@@ -23,6 +23,8 @@ struct RecipeDetailContent: View {
     var showDetails: () -> Void = {}
     /// Saves the recipe from the action row above the title.
     var save: () -> Void = {}
+    /// Whether this recipe has a cook mode session to go back to.
+    var isCooking = false
     /// Opens cook mode at a step.
     var cook: (_ stepIndex: Int) -> Void = { _ in }
 
@@ -34,6 +36,7 @@ struct RecipeDetailContent: View {
                 VStack(alignment: .leading, spacing: UniSpace.s3) {
                     RecipeActionRow(
                         isSaved: !recipe.folderIDs.isEmpty,
+                        isCooking: isCooking,
                         cook: showsDetails && !recipe.instructions.isEmpty ? { cook(0) } : nil,
                         save: save
                     )
