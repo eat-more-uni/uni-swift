@@ -1061,29 +1061,23 @@ struct RecipeEditorView: View {
             if !editor.tags.isEmpty {
                 TagFlowLayout {
                     ForEach(editor.tags, id: \.self) { tag in
-                        HStack(spacing: UniSpace.s1) {
-                            Circle()
-                                .fill(Color.clear)
-                                .frame(width: 5, height: 5)
+                        HStack(spacing: 2) {
                             Text(tag)
-                                .uniText(UniFont.label)
+                                .uniText(UniFont.meta)
                             Button {
                                 performEdit { editor.removeTag(tag) }
                             } label: {
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .frame(width: 22, height: 22)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .frame(width: 18, height: 18)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Remove tag \(tag)")
                         }
-                        .padding(.leading, UniSpace.s3)
-                        .padding(.trailing, 6)
-                        .frame(height: 34)
-                        .background {
-                            TagChipFill()
-                                .fill(UniColor.surfaceWarm2, style: FillStyle(eoFill: true))
-                        }
+                        .padding(.leading, UniSpace.s2)
+                        .padding(.trailing, 5)
+                        .frame(height: 28)
+                        .background(UniColor.surfaceWarm2, in: Capsule())
                     }
                 }
             }
@@ -1127,21 +1121,13 @@ struct RecipeEditorView: View {
                         Button {
                             performEdit { editor.addTag(suggestion) }
                         } label: {
-                            HStack(spacing: UniSpace.s2) {
-                                Circle()
-                                    .fill(Color.clear)
-                                    .frame(width: 5, height: 5)
-                                Text(suggestion)
-                            }
+                            Text(suggestion)
                         }
                         .buttonStyle(.plain)
                         .uniText(UniFont.meta)
-                        .padding(.horizontal, UniSpace.s3)
-                        .frame(height: 30)
-                        .background {
-                            TagChipFill()
-                                .fill(UniColor.surfaceWarm2, style: FillStyle(eoFill: true))
-                        }
+                        .padding(.horizontal, UniSpace.s2)
+                        .frame(height: 24)
+                        .background(UniColor.surfaceWarm2, in: Capsule())
                         .accessibilityLabel("Add tag \(suggestion)")
                     }
                 }

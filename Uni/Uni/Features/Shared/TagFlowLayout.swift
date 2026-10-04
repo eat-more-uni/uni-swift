@@ -64,25 +64,3 @@ struct TagFlowLayout: Layout {
         let size: CGSize
     }
 }
-
-/// A pill whose leading dot is a real hole, so its surrounding surface shows
-/// through regardless of where the chip is used.
-struct TagChipFill: Shape {
-    var holeDiameter: CGFloat = 5
-    var leadingInset: CGFloat = UniSpace.s3
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.addRoundedRect(
-            in: rect,
-            cornerSize: CGSize(width: rect.height / 2, height: rect.height / 2)
-        )
-        path.addEllipse(in: CGRect(
-            x: rect.minX + leadingInset,
-            y: rect.midY - holeDiameter / 2,
-            width: holeDiameter,
-            height: holeDiameter
-        ))
-        return path
-    }
-}

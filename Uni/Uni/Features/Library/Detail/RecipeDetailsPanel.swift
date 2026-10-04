@@ -47,19 +47,11 @@ struct RecipeDetailsPanel: View {
                 detail("Tags") {
                     ChipFlow(spacing: UniSpace.s2) {
                         ForEach(recipe.tags, id: \.self) { tag in
-                            HStack(spacing: UniSpace.s2) {
-                                Circle()
-                                    .fill(Color.clear)
-                                    .frame(width: 5, height: 5)
-                                Text(tag)
-                            }
-                            .uniText(UniFont.label)
-                            .padding(.horizontal, UniSpace.s3)
-                            .frame(height: 28)
-                            .background {
-                                TagChipFill()
-                                    .fill(UniColor.surfaceWarm2, style: FillStyle(eoFill: true))
-                            }
+                            Text(tag)
+                                .uniText(UniFont.meta)
+                                .padding(.horizontal, UniSpace.s2)
+                                .frame(height: 24)
+                                .background(UniColor.surfaceWarm2, in: Capsule())
                         }
                     }
                 }
