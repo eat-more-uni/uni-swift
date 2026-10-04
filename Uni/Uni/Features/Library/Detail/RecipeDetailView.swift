@@ -83,12 +83,13 @@ struct RecipeDetailView: View {
         }
         .onAppear { coverZoom?.setDetailOnTop(true, for: recipe.id) }
         .onDisappear { coverZoom?.setDetailOnTop(false, for: recipe.id) }
-        .uniPanel(isPresented: $showsOptions, edge: .top) { dismiss in
-            RecipeOptionsPanel(
-                title: recipe.displayTitle,
-                edit: { after(dismiss) { isEditing = true } },
-                delete: { after(dismiss) { showsDeleteConfirmation = true } }
-            )
+        .uniPanel(isPresented: $showsOptions) { dismiss in
+            UniPanelActionList(actions: [
+                UniPanelAction("Edit recipe", systemImage: "pencil") { after(dismiss) { isEditing = true } },
+                UniPanelAction("Delete recipe", systemImage: "trash", role: .destructive) {
+                    after(dismiss) { showsDeleteConfirmation = true }
+                },
+            ])
         }
         .uniConfirm(
             isPresented: $showsDeleteConfirmation,
@@ -149,8 +150,9 @@ struct RecipeDetailView: View {
 
             Spacer()
 
-            UniFloatingButton(isSaved ? "Saved" : "Save", systemImage: isSaved ? "bookmark.fill" : "bookmark") {
-                Task { await bookmark() }
+            UniFloatingButton(isSaved ? "Saved" : "Save", action: { Task { await bookmark() } }) {
+                UniFloatingSymbol(systemImage: isSaved ? "bookmark.fill" : "bookmark")
+                    .foregroundStyle(isSaved ? UniColor.selected : UniColor.action)
             }
             .disabled(isDeleting)
             .accessibilityIdentifier("recipe-save")
@@ -169,7 +171,7 @@ struct RecipeDetailView: View {
     private func after(_ dismiss: @escaping () -> Void, _ action: @escaping () -> Void) {
         dismiss()
         Task {
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: .milliseconds(450))
             action()
         }
     }
@@ -187,8 +189,9 @@ struct RecipeDetailView: View {
         }
     }
 
+    /// Filed in any folder, not only Saved.
     private var isSaved: Bool {
-        store.folders.contains { recipe.folderIDs.contains($0.id) && $0.permanentKind == .saved }
+        !recipe.folderIDs.isEmpty
     }
 
     private var showsError: Binding<Bool> {

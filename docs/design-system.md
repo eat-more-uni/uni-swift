@@ -199,8 +199,12 @@ Content that fits doesn't scroll. There's no close button.
 - **Bottom** panels hold actions on what's selected, and a recipe's details
   and folders. Picking folders for a recipe is a gallery of folder tiles
   that file and unfile it on each tap.
-- **Top** panels hold heavier choices: a recipe's options, and
-  confirmations like deleting a folder or a recipe.
+- **Top** panels hold heavier confirmations, like deleting a folder or a
+  recipe.
+- **`UniPanelActionList`** stacks a panel's actions as plain rows on the
+  panel, split by a faint hairline, with destructive text for deleting. A
+  recipe's options (Edit recipe, Delete recipe) are a bottom panel of these
+  with no title.
 - `.uniPanel(isPresented:edge:title:)` holds any content, like the folder
   picker; `.uniPanel(item:title:)` is the bottom version driven by a value.
 - `.uniConfirm(isPresented:edge:title:message:choice:)` is a confirmation: a

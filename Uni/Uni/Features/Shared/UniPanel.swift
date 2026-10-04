@@ -285,3 +285,64 @@ struct UniGrabBar: View {
             .accessibilityHidden(true)
     }
 }
+
+/// One action in a panel's list.
+struct UniPanelAction: Identifiable {
+    enum Role {
+        case normal
+        /// Destructive text; the action should confirm before it deletes.
+        case destructive
+    }
+
+    let title: String
+    let systemImage: String
+    let role: Role
+    let action: () -> Void
+
+    var id: String { title }
+
+    init(_ title: String, systemImage: String, role: Role = .normal, action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.role = role
+        self.action = action
+    }
+}
+
+/// A panel's actions stacked as plain rows on the panel itself, split by a
+/// faint hairline: no buttons in boxes, no cards in cards.
+struct UniPanelActionList: View {
+    let actions: [UniPanelAction]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+                if index > 0 {
+                    Rectangle()
+                        .fill(UniColor.hairline.opacity(0.6))
+                        .frame(height: 0.5)
+                }
+                Button(action: action.action) {
+                    Label(action.title, systemImage: action.systemImage)
+                        .uniText(UniFont.body)
+                        .foregroundStyle(action.role == .destructive ? UniColor.destructive : UniColor.ink1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, UniSpace.s4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(UniPanelRowStyle())
+            }
+        }
+        .padding(.horizontal, UniSpace.s5)
+        .padding(.bottom, UniSpace.s4)
+    }
+}
+
+/// A row dims while pressed instead of growing; it spans the panel.
+private struct UniPanelRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.5 : 1)
+            .animation(UniMotion.standard, value: configuration.isPressed)
+    }
+}

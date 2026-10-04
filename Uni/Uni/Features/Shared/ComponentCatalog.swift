@@ -10,6 +10,7 @@ struct ComponentCatalog: View {
     @State private var selection = SelectionState<Int>(isActive: true, selected: [1])
     @State private var tag = 0
     @State private var segment = 0
+    @State private var showsActionPanel = false
 
     var body: some View {
         ScrollView {
@@ -41,6 +42,12 @@ struct ComponentCatalog: View {
             message: "The recipe will stay in your collection.",
             choice: .confirm("Remove") {}
         )
+        .uniPanel(isPresented: $showsActionPanel) { dismiss in
+            UniPanelActionList(actions: [
+                UniPanelAction("Edit", systemImage: "pencil", action: dismiss),
+                UniPanelAction("Delete", systemImage: "trash", role: .destructive, action: dismiss),
+            ])
+        }
         .uniConfirm(
             isPresented: $showsTopPanel,
             edge: .top,
@@ -149,6 +156,9 @@ struct ComponentCatalog: View {
                 }
                 UniWideButton("Top panel", tint: UniColor.action, style: .plain) {
                     showsTopPanel = true
+                }
+                UniWideButton("Actions", tint: UniColor.action, style: .plain) {
+                    showsActionPanel = true
                 }
             }
         }
