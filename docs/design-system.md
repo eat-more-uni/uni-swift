@@ -276,7 +276,9 @@ these.
   switched with a `UniUnderlinedPicker` or a sideways swipe. Ingredients are
   plain rows with the larger name in the left three quarters and muted amount
   text on the right. An instruction keeps its "Step 2" label and annotations
-  inside one warm text block.
+  inside one warm text block. Tapping an ingredient chip opens a panel with
+  its amount. A fixed timer chip goes straight to the `TimerLauncher` in the
+  environment; a range opens a panel that starts at its longest length.
   Until the recipe loads, each page shows a skeleton of its own shape.
 - A recipe page opens on its cover and title, with the source's name under
   the title ("Your recipe" when there's none). The caret beside the source
