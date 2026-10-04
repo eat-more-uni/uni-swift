@@ -19,6 +19,7 @@ nonisolated struct Recipe: Codable, Identifiable {
     var updatedAt: String
     var ingredients: [Ingredient]
     var instructions: [Instruction]
+    var tags: [String]
     var folderIDs: [UUID]
 
     var folderCount: Int { folderIDs.count }
@@ -43,6 +44,10 @@ nonisolated struct Recipe: Codable, Identifiable {
         }
     }
 
+    private struct RecipeTag: Codable {
+        let name: String
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id
         case userID = "user_id"
@@ -57,6 +62,7 @@ nonisolated struct Recipe: Codable, Identifiable {
         case updatedAt = "updated_at"
         case ingredients
         case instructions
+        case tags
         case recipeFolders = "recipe_folders"
     }
 
@@ -75,6 +81,7 @@ nonisolated struct Recipe: Codable, Identifiable {
         updatedAt = try values.decode(String.self, forKey: .updatedAt)
         ingredients = try values.decodeIfPresent([Ingredient].self, forKey: .ingredients) ?? []
         instructions = try values.decodeIfPresent([Instruction].self, forKey: .instructions) ?? []
+        tags = try values.decodeIfPresent([RecipeTag].self, forKey: .tags)?.map(\.name) ?? []
         folderIDs = try values.decodeIfPresent(
             [RecipeFolder].self,
             forKey: .recipeFolders
@@ -98,6 +105,7 @@ nonisolated struct Recipe: Codable, Identifiable {
         try values.encode(updatedAt, forKey: .updatedAt)
         try values.encode(ingredients, forKey: .ingredients)
         try values.encode(instructions, forKey: .instructions)
+        try values.encode(tags.map { RecipeTag(name: $0) }, forKey: .tags)
         try values.encode(
             folderIDs.map { RecipeFolder(folderID: $0) },
             forKey: .recipeFolders

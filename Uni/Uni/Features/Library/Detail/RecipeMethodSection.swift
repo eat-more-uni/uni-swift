@@ -102,6 +102,26 @@ struct RecipeMethodSection: View {
                     action: showDetails
                 )
             }
+            if !recipe.tags.isEmpty {
+                TagFlowLayout(horizontalSpacing: 7, verticalSpacing: 7) {
+                    ForEach(recipe.tags, id: \.self) { tag in
+                        Label(tag, systemImage: "tag")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(UniColor.ink2)
+                            .padding(.horizontal, UniSpace.s2)
+                            .frame(height: 26)
+                            .background(
+                                UniColor.surfaceWarm,
+                                in: RoundedRectangle(cornerRadius: UniRadius.xs)
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: UniRadius.xs)
+                                    .stroke(UniColor.hairlineStrong, lineWidth: 1)
+                            }
+                    }
+                }
+                .padding(.top, UniSpace.s1)
+            }
         }
         .onGeometryChange(for: CGFloat.self) {
             $0.frame(in: .named(RecipeDetailContent.space)).maxY

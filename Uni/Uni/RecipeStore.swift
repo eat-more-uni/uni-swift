@@ -98,7 +98,7 @@ final class RecipeStore {
     private static func fetchLibrary() async throws -> ([Recipe], [Folder]) {
         async let recipes: [Recipe] = supabase
             .from("recipes")
-            .select("*, recipe_folders(folder_id)")
+            .select("*, recipe_folders(folder_id), tags:recipe_tags(name)")
             .order("updated_at", ascending: false)
             .execute()
             .value
@@ -148,6 +148,7 @@ final class RecipeStore {
             .select(
                 "*, ingredients:recipe_ingredients(*), "
                     + "instructions:recipe_instructions(*, annotations:instruction_annotations(*)), "
+                    + "tags:recipe_tags(name), "
                     + "recipe_folders(folder_id)"
             )
             .eq("id", value: id.uuidString)
@@ -177,6 +178,24 @@ final class RecipeStore {
         }
         merge(saved)
         return saved
+    }
+
+    func tagSuggestions(matching query: String, excluding selected: [String]) -> [String] {
+        let needle = query.trimmed
+        guard !needle.isEmpty else { return [] }
+
+        let excluded = Set(selected.map { $0.lowercased() })
+        var suggestions: [String: String] = [:]
+        for tag in recipes.flatMap(\.tags) {
+            let key = tag.lowercased()
+            if !excluded.contains(key),
+               tag.localizedCaseInsensitiveContains(needle) {
+                suggestions[key] = suggestions[key] ?? tag
+            }
+        }
+        return suggestions.values.sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
     }
 
     func importRecipe(from url: String) async throws -> ImportedRecipe {
