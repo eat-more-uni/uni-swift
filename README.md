@@ -17,9 +17,9 @@ that span multiple tables go through the FastAPI service.
   architecture rules in `01-CONTEXT.md` and the schema limits in
   `19-LIMITATIONS.md`
 
-Copy `Uni/Secrets.xcconfig.example` to `Uni/Secrets.xcconfig`, add the project
-URL and publishable key, and assign it to the app target's build
-configurations. The local secrets file is ignored by Git.
+Copy `Uni/Secrets.xcconfig.example` to `Uni/Secrets.xcconfig` and add the
+deployed API URL, production Supabase URL, and publishable key. The Xcode
+project includes this ignored file for remote builds.
 
 ## Worktrees
 
@@ -51,9 +51,16 @@ The script starts the Docker-based Supabase stack, applies pending local
 migrations, and launches FastAPI with the local Supabase credentials. It also
 writes the ignored `Uni/Local.xcconfig` file used by Debug simulator builds.
 
-Debug simulator builds use local Supabase and FastAPI. Physical-device and
-archive builds use the remote values from `Uni/Secrets.xcconfig`. The simulator
-login screen has a local-only sign-in button backed by Supabase anonymous auth.
+Select **Uni Local** in Xcode and run on a simulator to use local Supabase and
+FastAPI. The simulator login screen has a local-only sign-in button backed by
+Supabase anonymous auth. A physical-device Debug build and a Release archive
+use the remote values from `Uni/Secrets.xcconfig`.
+
+To inspect production data on a simulator, select **Uni Production Preview**
+and run. This scheme uses the deployed API and production Supabase with the
+same features and UI as the local build. Changes made in this scheme affect
+production data. The preview does not require the local backend. Select
+**Uni Local** to return to the local database.
 
 The script keeps one Python virtual environment in the main checkout and
 reuses it across worktrees. It installs packages on the first run and whenever
