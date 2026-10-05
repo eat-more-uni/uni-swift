@@ -80,6 +80,8 @@ final class RecipeEditorViewModel {
     var sourceURL = ""
     private(set) var sourceName: String?
     var notes = ""
+    var tags: [String] = []
+    var tagInput = ""
     var ingredients: [EditableIngredient] = []
     var instructions: [EditableInstruction] = []
     private(set) var missingFields: Set<String> = []
@@ -90,6 +92,7 @@ final class RecipeEditorViewModel {
     /// What the last Auto annotate run did, for the instructions footer.
     private(set) var autoAnnotateSummary: String?
     private(set) var errorMessage: String?
+    private(set) var tagErrorMessage: String?
     /// A new cover, uploaded when the recipe saves.
     private(set) var pendingCoverData: Data?
     /// The cover the recipe has now.
@@ -117,6 +120,7 @@ final class RecipeEditorViewModel {
         sourceURL = draft.sourceURL ?? ""
         sourceName = draft.sourceName
         notes = draft.notes ?? ""
+        tags = draft.tags
         ingredients = draft.ingredients.map(EditableIngredient.init)
         instructions = draft.instructions.map(EditableInstruction.init)
         status = draft.status
@@ -134,6 +138,7 @@ final class RecipeEditorViewModel {
         return title != loadedSnapshot.title
             || sourceURL.nilIfBlank != loadedSnapshot.sourceURL
             || notes.nilIfBlank != loadedSnapshot.notes
+            || tags != loadedSnapshot.tags
             || editedIngredients != loadedSnapshot.ingredients
             || ingredients.map(\.id) != loadedSnapshot.ingredientIDs
             || instructions.map(\.text) != loadedSnapshot.instructions
@@ -229,12 +234,33 @@ final class RecipeEditorViewModel {
         }
     }
 
+    func addTag(_ proposedName: String? = nil) {
+        let name = (proposedName ?? tagInput)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard 1...40 ~= name.count else {
+            tagErrorMessage = "Use between 1 and 40 characters."
+            return
+        }
+
+        tagInput = ""
+        tagErrorMessage = nil
+        guard !tags.contains(where: {
+            $0.caseInsensitiveCompare(name) == .orderedSame
+        }) else { return }
+        tags.append(name)
+    }
+
+    func removeTag(_ tag: String) {
+        tags.removeAll { $0.caseInsensitiveCompare(tag) == .orderedSame }
+    }
+
     /// A recipe that was never saved counts as changed once it holds
     /// anything, so an empty one can be abandoned without a prompt.
     private var hasTypedContent: Bool {
         title.nilIfBlank != nil
             || sourceURL.nilIfBlank != nil
             || notes.nilIfBlank != nil
+            || !tags.isEmpty
             || editedIngredients.contains { $0 != .init(text: "", quantity: nil, unit: nil) }
             || instructions.contains { !$0.text.isEmpty }
     }
@@ -372,6 +398,9 @@ final class RecipeEditorViewModel {
         sourceURL = recipe.sourceURL ?? ""
         sourceName = recipe.sourceName
         notes = recipe.notes ?? ""
+        tags = recipe.tags
+        tagInput = ""
+        tagErrorMessage = nil
         ingredients = recipe.ingredients.map(EditableIngredient.init)
         instructions = recipe.instructions.map(EditableInstruction.init)
         loadedSnapshot = RecipeSnapshot(recipe)
@@ -387,6 +416,7 @@ final class RecipeEditorViewModel {
             sourceName: sourceName,
             notes: notes.nilIfBlank,
             status: status,
+            tags: tags,
             ingredients: ingredients.map {
                 IngredientWrite(
                     id: $0.id,
@@ -405,6 +435,7 @@ final class RecipeEditorViewModel {
         let title: String
         let sourceURL: String
         let notes: String
+        let tags: [String]
         let ingredients: [EditableIngredient]
         let instructions: [EditableInstruction]
         let autoAnnotateSummary: String?
@@ -418,6 +449,7 @@ final class RecipeEditorViewModel {
             title: title,
             sourceURL: sourceURL,
             notes: notes,
+            tags: tags,
             ingredients: ingredients,
             instructions: instructions,
             autoAnnotateSummary: autoAnnotateSummary,
@@ -431,6 +463,7 @@ final class RecipeEditorViewModel {
         title = state.title
         sourceURL = state.sourceURL
         notes = state.notes
+        tags = state.tags
         ingredients = state.ingredients
         instructions = state.instructions
         autoAnnotateSummary = state.autoAnnotateSummary
@@ -450,6 +483,7 @@ private enum RecipeEditorField: Hashable {
     case title
     case source
     case notes
+    case tag
     case ingredient(UUID, IngredientPart)
     case instruction(UUID)
 }
@@ -705,6 +739,7 @@ struct RecipeEditorView: View {
                     feedback
                     recipeFields
                     notesSection
+                    tagsSection
                 }
                 .padding(UniSpace.s4)
             }
@@ -1009,6 +1044,99 @@ struct RecipeEditorView: View {
                 }
                 .accessibilityIdentifier("recipe-notes")
         }
+    }
+
+    private var tagsSection: some View {
+        @Bindable var editor = editor
+
+        return VStack(alignment: .leading, spacing: UniSpace.s2) {
+            VStack(alignment: .leading, spacing: UniSpace.s1) {
+                Text("Tags")
+                    .uniText(UniFont.title2)
+                Text("Make it easy to find your recipe!")
+                    .uniText(UniFont.meta)
+                    .foregroundStyle(UniColor.ink3)
+            }
+
+            if !editor.tags.isEmpty {
+                TagFlowLayout {
+                    ForEach(editor.tags, id: \.self) { tag in
+                        HStack(spacing: 2) {
+                            Text(tag)
+                                .uniText(UniFont.meta)
+                            Button {
+                                performEdit { editor.removeTag(tag) }
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .frame(width: 18, height: 18)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Remove tag \(tag)")
+                        }
+                        .padding(.leading, UniSpace.s2)
+                        .padding(.trailing, 5)
+                        .frame(height: 28)
+                        .background(UniColor.surfaceWarm2, in: Capsule())
+                    }
+                }
+            }
+
+            HStack(spacing: UniSpace.s2) {
+                TextField("Add tag", text: $editor.tagInput)
+                    .textInputAutocapitalization(.words)
+                    .submitLabel(.done)
+                    .focused($focusedField, equals: .tag)
+                    .onSubmit { performEdit { editor.addTag() } }
+                    .accessibilityIdentifier("recipe-tag-input")
+
+                Button {
+                    performEdit { editor.addTag() }
+                } label: {
+                    Image(systemName: "plus")
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add tag")
+            }
+            .padding(.horizontal, UniSpace.s3)
+            .frame(minHeight: 52)
+            .overlay {
+                RoundedRectangle(cornerRadius: UniRadius.md)
+                    .strokeBorder(
+                        focusedField == .tag ? UniColor.selected : UniColor.hairlineStrong,
+                        lineWidth: focusedField == .tag ? 2 : 1
+                    )
+            }
+
+            if let message = editor.tagErrorMessage {
+                Text(message)
+                    .uniText(UniFont.bodySmall)
+                    .foregroundStyle(UniColor.destructive)
+            }
+
+            if !tagSuggestions.isEmpty {
+                TagFlowLayout {
+                    ForEach(tagSuggestions, id: \.self) { suggestion in
+                        Button {
+                            performEdit { editor.addTag(suggestion) }
+                        } label: {
+                            Text(suggestion)
+                        }
+                        .buttonStyle(.plain)
+                        .uniText(UniFont.meta)
+                        .padding(.horizontal, UniSpace.s2)
+                        .frame(height: 24)
+                        .background(UniColor.surfaceWarm2, in: Capsule())
+                        .accessibilityLabel("Add tag \(suggestion)")
+                    }
+                }
+            }
+        }
+    }
+
+    private var tagSuggestions: [String] {
+        store.tagSuggestions(matching: editor.tagInput, excluding: editor.tags)
     }
 
     private var ingredientsEditor: some View {
@@ -1412,6 +1540,7 @@ struct RecipeSnapshot: Equatable {
     let notes: String?
     let status: String
     let version: Int
+    let tags: [String]
     let ingredients: [IngredientSnapshot]
     /// Child IDs in order, so moving two identical rows still counts as a change.
     let ingredientIDs: [UUID]
@@ -1426,6 +1555,7 @@ struct RecipeSnapshot: Equatable {
         notes = recipe.notes
         status = recipe.status.rawValue
         version = recipe.version
+        tags = recipe.tags
         ingredients = recipe.ingredients.map {
             IngredientSnapshot(text: $0.text, quantity: $0.quantity, unit: $0.unit)
         }

@@ -1,1 +1,5 @@
 #include? "Secrets.xcconfig"
+#include? "Local.xcconfig"
+API_BASE_URL[config=Debug][sdk=iphonesimulator*] = http:/$()/127.0.0.1:8000
+SUPABASE_URL[config=Debug][sdk=iphonesimulator*] = $(LOCAL_SUPABASE_URL)
+SUPABASE_PUBLISHABLE_KEY[config=Debug][sdk=iphonesimulator*] = $(LOCAL_SUPABASE_PUBLISHABLE_KEY)

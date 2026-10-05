@@ -98,7 +98,10 @@ final class RecipeStore {
     private static func fetchLibrary() async throws -> ([Recipe], [Folder]) {
         async let recipes: [Recipe] = supabase
             .from("recipes")
-            .select("*, recipe_folders(folder_id)")
+            .select(
+                "*, recipe_folders(folder_id), tags:recipe_tags(name), "
+                    + "ingredients:recipe_ingredients(*)"
+            )
             .order("updated_at", ascending: false)
             .execute()
             .value
@@ -148,6 +151,7 @@ final class RecipeStore {
             .select(
                 "*, ingredients:recipe_ingredients(*), "
                     + "instructions:recipe_instructions(*, annotations:instruction_annotations(*)), "
+                    + "tags:recipe_tags(name), "
                     + "recipe_folders(folder_id)"
             )
             .eq("id", value: id.uuidString)
@@ -177,6 +181,58 @@ final class RecipeStore {
         }
         merge(saved)
         return saved
+    }
+
+    func tagSuggestions(matching query: String, excluding selected: [String]) -> [String] {
+        let needle = query.trimmed
+        guard !needle.isEmpty else { return [] }
+
+        let excluded = Set(selected.map { $0.lowercased() })
+        var suggestions: [String: String] = [:]
+        for tag in recipes.flatMap(\.tags) {
+            let key = tag.lowercased()
+            if !excluded.contains(key),
+               tag.localizedCaseInsensitiveContains(needle) {
+                suggestions[key] = suggestions[key] ?? tag
+            }
+        }
+        return suggestions.values.sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+    }
+
+    /// The most useful library filters: frequent tags first, with the most
+    /// recently used tag breaking ties because recipes are newest-first.
+    func topTags(limit: Int = 8) -> [String] {
+        struct Rank {
+            let name: String
+            var count: Int
+            let firstSeen: Int
+        }
+
+        guard limit > 0 else { return [] }
+        var ranks: [String: Rank] = [:]
+        for (recipeIndex, recipe) in recipes.enumerated() where recipe.status == .published {
+            var counted: Set<String> = []
+            for tag in recipe.tags {
+                let key = tag.lowercased()
+                guard counted.insert(key).inserted else { continue }
+                if var rank = ranks[key] {
+                    rank.count += 1
+                    ranks[key] = rank
+                } else {
+                    ranks[key] = Rank(name: tag, count: 1, firstSeen: recipeIndex)
+                }
+            }
+        }
+
+        return ranks.values.sorted {
+            if $0.count != $1.count { return $0.count > $1.count }
+            if $0.firstSeen != $1.firstSeen { return $0.firstSeen < $1.firstSeen }
+            return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+        .prefix(limit)
+        .map(\.name)
     }
 
     func importRecipe(from url: String) async throws -> ImportedRecipe {

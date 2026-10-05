@@ -1,7 +1,7 @@
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class IngredientInput(BaseModel):
@@ -56,8 +56,24 @@ class RecipeInput(BaseModel):
     source_name: str | None = None
     notes: str | None = None
     status: Literal["draft", "published"] = "draft"
+    tags: list[str] = Field(default_factory=list)
     ingredients: list[IngredientInput] = Field(default_factory=list)
     instructions: list[InstructionInput] = Field(default_factory=list)
+
+    @field_validator("tags")
+    @classmethod
+    def normalize_tags(cls, tags: list[str]) -> list[str]:
+        normalized: list[str] = []
+        seen: set[str] = set()
+        for tag in tags:
+            name = tag.strip()
+            if not 1 <= len(name) <= 40:
+                raise ValueError("tag names must be between 1 and 40 characters")
+            comparison_name = name.casefold()
+            if comparison_name not in seen:
+                normalized.append(name)
+                seen.add(comparison_name)
+        return normalized
 
     @model_validator(mode="after")
     def child_ids_are_unique(self) -> Self:

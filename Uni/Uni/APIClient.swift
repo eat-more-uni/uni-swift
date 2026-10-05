@@ -261,6 +261,7 @@ nonisolated struct RecipeWrite: Encodable {
     let sourceName: String?
     let notes: String?
     let status: RecipeStatus
+    let tags: [String]
     let ingredients: [IngredientWrite]
     let instructions: [InstructionWrite]
 
@@ -270,6 +271,7 @@ nonisolated struct RecipeWrite: Encodable {
         sourceName: String?,
         notes: String?,
         status: RecipeStatus,
+        tags: [String] = [],
         ingredients: [IngredientWrite],
         instructions: [InstructionWrite]
     ) {
@@ -278,6 +280,7 @@ nonisolated struct RecipeWrite: Encodable {
         self.sourceName = sourceName
         self.notes = notes
         self.status = status
+        self.tags = tags
         self.ingredients = ingredients
         self.instructions = instructions
     }
@@ -288,6 +291,7 @@ nonisolated struct RecipeWrite: Encodable {
         sourceName = recipe.sourceName
         notes = recipe.notes
         status = recipe.status
+        tags = recipe.tags
         ingredients = recipe.ingredients.map(IngredientWrite.init)
         instructions = recipe.instructions.map(InstructionWrite.init)
     }
@@ -341,6 +345,7 @@ nonisolated private struct RecipeUpdate: Encodable {
     let sourceName: String?
     let notes: String?
     let status: RecipeStatus
+    let tags: [String]
     let ingredients: [IngredientWrite]
     let instructions: [InstructionWrite]
     let expectedVersion: Int
@@ -351,6 +356,7 @@ nonisolated private struct RecipeUpdate: Encodable {
         sourceName = values.sourceName
         notes = values.notes
         status = values.status
+        tags = values.tags
         ingredients = values.ingredients
         instructions = values.instructions
         self.expectedVersion = expectedVersion

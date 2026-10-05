@@ -301,7 +301,7 @@ struct UniWideButton: View {
     }
 }
 
-/// A capsule filter tag, filled while selected.
+/// A compact tag filter, filled gray while selected and outlined otherwise.
 struct UniTagChip: View {
     let title: String
     let isSelected: Bool
@@ -317,10 +317,9 @@ struct UniTagChip: View {
                 .frame(height: 26)
                 .background(isSelected ? UniColor.selectionHighlight : .clear, in: Capsule())
                 .overlay {
-                    Capsule().strokeBorder(
-                        isSelected ? UniColor.selectionHighlight : UniColor.hairlineStrong,
-                        lineWidth: 1
-                    )
+                    if !isSelected {
+                        Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
+                    }
                 }
         }
         .buttonStyle(UniGrowStyle())

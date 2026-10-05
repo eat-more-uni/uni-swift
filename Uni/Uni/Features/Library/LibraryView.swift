@@ -6,7 +6,11 @@ struct LibraryView: View {
     @State private var newFolderName = ""
     @State private var folderError: String?
     @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
-    @State private var selectedFolderID: Folder.ID?
+    @State private var selectedTag: String?
+    @State private var isSearching = false
+    @State private var showsSearchOutline = false
+    @State private var searchText = ""
+    @State private var selectedSearchTags: [String] = []
     @State private var showsTopBar = true
     @Namespace private var folderZoom
     @State private var coverZoom = CoverZoomCoordinator()
@@ -45,6 +49,11 @@ struct LibraryView: View {
                     )
                     .zoomDestination(id: route.sourceID, in: folderZoom)
                 }
+                .navigationDestination(for: RecipeSearchRoute.self) { route in
+                    if let recipe = store.recipes.first(where: { $0.id == route.recipeID }) {
+                        RecipeDetailView(store: store, recipe: recipe)
+                    }
+                }
         }
         .coverZoomStage(coverZoom, store: store)
         .onAppear { coverZoom.dock = dockOverride }
@@ -73,7 +82,7 @@ struct LibraryView: View {
             ZStack(alignment: .top) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        Color.clear.frame(height: UniTopBarMetrics.height + tagBarHeight)
+                        Color.clear.frame(height: pinnedHeaderHeight)
 
                         folderStrip
 
@@ -96,6 +105,14 @@ struct LibraryView: View {
                 .dockScrollTracking()
 
                 pinnedHeader
+
+                if isSearching {
+                    searchDropdown
+                        .padding(.horizontal, UniSpace.s4)
+                        .padding(.top, UniTopBarMetrics.height + UniSpace.s1)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .zIndex(2)
+                }
             }
         case .offline, .failed:
             EmptyView()
@@ -117,11 +134,108 @@ struct LibraryView: View {
     }
 
     private var topBar: some View {
-        UniTopBar {
-            logo
-        } trailing: {
+        HStack(spacing: UniSpace.s3) {
+            if !isSearching {
+                logo
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            Spacer(minLength: isSearching ? 0 : UniSpace.s2)
+            searchControl
+                .frame(maxWidth: isSearching ? .infinity : nil)
+                .frame(width: isSearching ? nil : 36)
             UniIconButton("New recipe", systemImage: "plus", action: onNewRecipe)
         }
+        .frame(height: UniTopBarMetrics.height)
+        .padding(.horizontal, UniSpace.s4)
+        .animation(UniMotion.glide, value: isSearching)
+    }
+
+    private var searchControl: some View {
+        HStack(spacing: UniSpace.s2) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 16))
+                .foregroundStyle(UniColor.ink3)
+
+            if isSearching {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: UniSpace.s1) {
+                        ForEach(selectedSearchTags, id: \.self) { tag in
+                            searchTag(tag)
+                        }
+                        BackspaceTextField(
+                            text: $searchText,
+                            placeholder: "Search your kitchen",
+                            onDeleteBackward: deleteLastSearchTag
+                        )
+                            .frame(minWidth: selectedSearchTags.isEmpty ? 150 : 110)
+                    }
+                }
+                .contentMargins(0, for: .scrollContent)
+
+                Button {
+                    if searchText.isEmpty, selectedSearchTags.isEmpty {
+                        closeSearch()
+                    } else {
+                        searchText = ""
+                        selectedSearchTags = []
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(UniColor.ink3)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(
+                    searchText.isEmpty && selectedSearchTags.isEmpty
+                        ? "Close search"
+                        : "Clear search"
+                )
+            }
+        }
+        .padding(.horizontal, UniSpace.s2)
+        .frame(maxWidth: .infinity)
+        .frame(height: 36)
+        .contentShape(RoundedRectangle(cornerRadius: UniRadius.md))
+        .onTapGesture {
+            if !isSearching { beginSearch() }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: UniRadius.md)
+                .strokeBorder(Color.white, lineWidth: 1)
+                .opacity(isSearching || showsSearchOutline ? 1 : 0)
+        }
+    }
+
+    private func searchTag(_ tag: String) -> some View {
+        HStack(spacing: 2) {
+            Text(tag)
+                .uniText(UniFont.meta)
+                .lineLimit(1)
+            Button { removeSearchTag(tag) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .frame(width: 16, height: 16)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove tag \(tag)")
+        }
+        .padding(.leading, UniSpace.s2)
+        .padding(.trailing, 4)
+        .frame(height: 24)
+        .background(UniColor.surfaceWarm2, in: Capsule())
+    }
+
+    private var searchDropdown: some View {
+        KitchenSearchDropdown(
+            query: searchText,
+            selectedTags: selectedSearchTags,
+            recipes: store.recipes,
+            availableTags: allTags,
+            coverRefreshID: store.coverRefreshID(for:),
+            selectTag: addSearchTag,
+            openRecipe: openSearchRecipe
+        )
     }
 
     /// The logo artwork sits inside wide margins; trim the layout box to
@@ -141,13 +255,13 @@ struct LibraryView: View {
             .accessibilityLabel("Uni")
     }
 
-    /// Folders as tags. Picking one narrows the recipes below to it.
+    /// The cook's most-used tags. Picking one narrows the recipes below to it.
     private var tagBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: UniSpace.s2) {
-                tag("All", folderID: nil)
-                ForEach(store.folders) { folder in
-                    tag(folder.name, folderID: folder.id)
+                tag("All", value: nil)
+                ForEach(topTags, id: \.self) { value in
+                    tag(value, value: value)
                 }
             }
             .padding(.horizontal, UniSpace.s4)
@@ -158,31 +272,87 @@ struct LibraryView: View {
         .dockSwipeExcluded()
     }
 
-    private func tag(_ title: String, folderID: Folder.ID?) -> some View {
-        UniTagChip(title: title, isSelected: activeFolderID == folderID) {
-            withAnimation(UniMotion.standard) { selectedFolderID = folderID }
+    private func tag(_ title: String, value: String?) -> some View {
+        UniTagChip(title: title, isSelected: activeTag == value) {
+            withAnimation(UniMotion.standard) { selectedTag = value }
         }
     }
 
     private func updateTopBar(forScrollOffset offset: CGFloat) {
+        guard !isSearching else { return }
         let shows = offset < topBarThreshold
         guard shows != showsTopBar else { return }
         withAnimation(UniMotion.reveal) { showsTopBar = shows }
     }
 
-    /// The selected folder, or nil for all recipes. Falls back to all when
-    /// the selected folder has been deleted.
-    private var activeFolderID: Folder.ID? {
-        guard let selectedFolderID,
-              store.folders.contains(where: { $0.id == selectedFolderID })
-        else { return nil }
-        return selectedFolderID
+    private var topTags: [String] {
+        store.topTags()
+    }
+
+    private var allTags: [String] {
+        store.topTags(limit: .max)
+    }
+
+    private var pinnedHeaderHeight: CGFloat {
+        UniTopBarMetrics.height + tagBarHeight
+    }
+
+    private func beginSearch() {
+        guard !isSearching, !showsSearchOutline else { return }
+        showsTopBar = true
+        withAnimation(.easeIn(duration: 0.1)) { showsSearchOutline = true }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(90))
+            withAnimation(UniMotion.glide) { isSearching = true }
+        }
+    }
+
+    private func closeSearch() {
+        searchText = ""
+        selectedSearchTags = []
+        withAnimation(UniMotion.glide) { isSearching = false }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            withAnimation(.easeOut(duration: 0.1)) { showsSearchOutline = false }
+        }
+    }
+
+    private func addSearchTag(_ tag: String) {
+        guard !selectedSearchTags.contains(where: {
+            $0.caseInsensitiveCompare(tag) == .orderedSame
+        }) else { return }
+        selectedSearchTags.append(tag)
+        searchText = ""
+    }
+
+    private func removeSearchTag(_ tag: String) {
+        selectedSearchTags.removeAll { $0.caseInsensitiveCompare(tag) == .orderedSame }
+    }
+
+    private func deleteLastSearchTag() {
+        guard searchText.isEmpty, !selectedSearchTags.isEmpty else { return }
+        selectedSearchTags.removeLast()
+    }
+
+    private func openSearchRecipe(_ recipe: Recipe) {
+        closeSearch()
+        path.append(RecipeSearchRoute(recipeID: recipe.id))
+    }
+
+    /// Falls back to all recipes when an edit removes a selected top tag.
+    private var activeTag: String? {
+        guard let selectedTag else { return nil }
+        return topTags.first {
+            $0.caseInsensitiveCompare(selectedTag) == .orderedSame
+        }
     }
 
     private var visibleRecipes: [Recipe] {
         let published = store.recipes.filter { $0.status == .published }
-        guard let activeFolderID else { return published }
-        return published.filter { $0.folderIDs.contains(activeFolderID) }
+        guard let activeTag else { return published }
+        return published.filter { recipe in
+            recipe.tags.contains { $0.caseInsensitiveCompare(activeTag) == .orderedSame }
+        }
     }
 
     /// Zoom navigation, and so the gathered opening, needs iOS 18.
@@ -297,11 +467,11 @@ struct LibraryView: View {
     }
 
     private var emptyRecipes: UniEmptyState {
-        if activeFolderID != nil {
+        if let activeTag {
             UniEmptyState(
                 title: "Nothing here yet",
-                message: "Drop recipes onto this folder to file them.",
-                systemImage: "folder"
+                message: "No published recipes have the \(activeTag) tag.",
+                systemImage: "tag"
             )
         } else {
             UniEmptyState(
@@ -339,6 +509,10 @@ struct LibraryView: View {
 
 /// Pushes the full folder screen from Kitchen's strip.
 struct FolderListRoute: Hashable {}
+
+struct RecipeSearchRoute: Hashable {
+    let recipeID: UUID
+}
 
 /// Opens a folder by zooming out of its cover, in Kitchen's folder row
 /// (upright) or in all folders (on its side).

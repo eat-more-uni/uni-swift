@@ -14,6 +14,7 @@ from uuid import uuid4
 JOINS = {
     ("recipes", "recipe_ingredients"): "recipe_id",
     ("recipes", "recipe_instructions"): "recipe_id",
+    ("recipes", "recipe_tags"): "recipe_id",
     ("recipe_instructions", "instruction_annotations"): "instruction_id",
 }
 
@@ -46,6 +47,7 @@ class FakeSupabase:
             "recipes": [],
             "recipe_ingredients": [],
             "recipe_instructions": [],
+            "recipe_tags": [],
             "instruction_annotations": [],
         }
         self.tables.update(deepcopy(tables or {}))

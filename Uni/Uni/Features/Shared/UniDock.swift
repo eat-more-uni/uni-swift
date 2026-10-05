@@ -267,7 +267,7 @@ enum UniDockItem: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .kitchen: "house"
-        case .feed: "magnifyingglass"
+        case .feed: "square.stack"
         case .profile: "person.crop.circle"
         }
     }
