@@ -1,0 +1,128 @@
+import RiveRuntime
+import SwiftUI
+
+/// What the mascot does between moments: rests, watches a ring of food go
+/// round while something loads, or ponders.
+enum UniMascotActivity: Float {
+    case idle = 0
+    case loading = 1
+    case thinking = 2
+}
+
+/// A one-shot the mascot plays before going back to its activity. Each
+/// names a trigger on the rig's `MascotVM`.
+enum UniMascotMoment: String {
+    case celebrate, eat, turn, spin, wave, success, stepComplete, timerDone, retry
+}
+
+/// One request to play a moment. Two requests for the same moment are still
+/// two requests, so a screen can play one again.
+struct UniMascotCue: Equatable {
+    let moment: UniMascotMoment
+    private let id = UUID()
+
+    init(_ moment: UniMascotMoment) {
+        self.moment = moment
+    }
+}
+
+extension EnvironmentValues {
+    /// False while the mascot's screen is kept alive out of sight, like a
+    /// dock tab that isn't selected, so it stops drawing.
+    @Entry var uniMascotIsOnScreen = true
+}
+
+/// The Uni mascot, drawn from `uni-mascot.riv`. `size` is the body's width;
+/// the drawing spills past it so confetti, crumbs and the food ring don't
+/// move the layout. It's decorative, so it ignores touches and VoiceOver.
+/// With Reduce Motion it holds still and skips its moments.
+struct UniMascot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.uniMascotIsOnScreen) private var isOnScreen
+    @State private var rig: UniMascotRig?
+
+    let size: CGFloat
+    var activity: UniMascotActivity = .idle
+    /// Played once when the mascot appears.
+    var entrance: UniMascotMoment?
+    /// Played each time it changes.
+    var cue: UniMascotCue?
+
+    /// The artboard is square with the body about a quarter of its width.
+    private static let canvasScale: CGFloat = 500 / 128
+
+    var body: some View {
+        ZStack {
+            rig?.view
+        }
+        .frame(width: size * Self.canvasScale, height: size * Self.canvasScale)
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            let rig = rig ?? UniMascotRig(isAnimated: !reduceMotion)
+            self.rig = rig
+            rig.setActivity(activity)
+            rig.setPlaying(isOnScreen)
+            if let entrance {
+                rig.play(entrance)
+            }
+        }
+        .onDisappear { rig?.setPlaying(false) }
+        .onChange(of: activity) { rig?.setActivity(activity) }
+        .onChange(of: cue) {
+            if let cue {
+                rig?.play(cue.moment)
+            }
+        }
+        .onChange(of: isOnScreen) { rig?.setPlaying(isOnScreen) }
+    }
+}
+
+/// The Rive file, its state machine and the view-model instance that drives
+/// it. Missing or unreadable, the mascot just doesn't draw.
+@MainActor
+private final class UniMascotRig {
+    private let rive: RiveViewModel?
+    private let isAnimated: Bool
+    private var instance: RiveDataBindingViewModel.Instance?
+
+    init(isAnimated: Bool) {
+        self.isAnimated = isAnimated
+        guard let model = try? RiveModel(fileName: "uni-mascot") else {
+            rive = nil
+            return
+        }
+        rive = RiveViewModel(
+            model,
+            stateMachineName: "State Machine 1",
+            autoPlay: isAnimated,
+            artboardName: "animation_orange"
+        )
+        model.enableAutoBind { [weak self] instance in
+            self?.instance = instance
+        }
+    }
+
+    var view: AnyView? {
+        rive?.view()
+    }
+
+    func setActivity(_ activity: UniMascotActivity) {
+        instance?.numberProperty(fromPath: "activity")?.value = isAnimated ? activity.rawValue : 0
+    }
+
+    func play(_ moment: UniMascotMoment) {
+        guard isAnimated else { return }
+        instance?.triggerProperty(fromPath: moment.rawValue)?.trigger()
+    }
+
+    func setPlaying(_ isPlaying: Bool) {
+        guard isAnimated, let rive else { return }
+        if isPlaying {
+            rive.play()
+        } else {
+            rive.pause()
+        }
+    }
+}

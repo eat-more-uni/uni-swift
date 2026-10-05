@@ -7,11 +7,18 @@ struct UniEmptyState {
         let perform: () -> Void
     }
 
+    /// The mascot shown in place of the symbol.
+    struct Mascot {
+        var activity: UniMascotActivity = .idle
+        var entrance: UniMascotMoment?
+    }
+
     let title: String
     var message: String?
     var systemImage: String?
     var action: Action?
     var secondaryAction: Action?
+    var mascot: Mascot?
 }
 
 /// The frame for every top-level page: a header, the canvas, and
@@ -131,7 +138,10 @@ private struct UniEmptyStateView: View {
 
     var body: some View {
         VStack(spacing: UniSpace.s3) {
-            if let systemImage = state.systemImage {
+            if let mascot = state.mascot {
+                UniMascot(size: 72, activity: mascot.activity, entrance: mascot.entrance)
+                    .padding(.vertical, UniSpace.s5)
+            } else if let systemImage = state.systemImage {
                 Image(systemName: systemImage)
                     .font(.system(size: 34, weight: .light))
                     .foregroundStyle(UniColor.gray)
