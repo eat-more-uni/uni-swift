@@ -10,6 +10,7 @@ struct AuthView: View {
     @State private var isLoading = false
     @State private var authError: Error?
     @State private var appleNonce: String?
+    @State private var mascotCue: UniMascotCue?
 
     var body: some View {
         ZStack {
@@ -19,11 +20,15 @@ struct AuthView: View {
             VStack(spacing: 24) {
                 Spacer()
 
-                Image("UniLogo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: 240)
-                    .accessibilityLabel("Uni")
+                VStack(spacing: UniSpace.s8) {
+                    UniMascot(size: 96, activity: isLoading ? .thinking : .idle, entrance: .wave, cue: mascotCue)
+
+                    Image("UniLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: 240)
+                        .accessibilityLabel("Uni")
+                }
 
                 Spacer()
 
@@ -79,6 +84,11 @@ struct AuthView: View {
                     .frame(height: 24)
             }
             .padding()
+        }
+        .onChange(of: authError != nil) { _, failed in
+            if failed {
+                mascotCue = UniMascotCue(.retry)
+            }
         }
         .onOpenURL { url in
             _ = GIDSignIn.sharedInstance.handle(url)

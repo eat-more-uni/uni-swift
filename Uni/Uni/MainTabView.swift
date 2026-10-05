@@ -134,6 +134,7 @@ struct MainTabView: View {
             .opacity(isActive ? 1 : 0)
             .allowsHitTesting(isActive)
             .accessibilityHidden(!isActive)
+            .environment(\.uniMascotIsOnScreen, isActive)
     }
 }
 

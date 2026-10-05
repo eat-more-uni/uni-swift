@@ -478,7 +478,8 @@ struct LibraryView: View {
                 title: "No recipes yet",
                 message: "Create a recipe to start your kitchen.",
                 systemImage: "book.closed",
-                action: .init(title: "New recipe", perform: onNewRecipe)
+                action: .init(title: "New recipe", perform: onNewRecipe),
+                mascot: .init(entrance: .wave)
             )
         }
     }
@@ -492,14 +493,16 @@ struct LibraryView: View {
                 title: "You're offline",
                 message: "Check your connection and try again.",
                 systemImage: "wifi.slash",
-                action: retry
+                action: retry,
+                mascot: .init(entrance: .retry)
             )
         case .failed(let error):
             return UniEmptyState(
                 title: "Couldn't load recipes",
                 message: error.localizedDescription,
                 systemImage: "exclamationmark.triangle",
-                action: retry
+                action: retry,
+                mascot: .init(entrance: .retry)
             )
         default:
             return nil

@@ -13,7 +13,12 @@ struct ComingSoonView: View {
         UniScreen(
             title,
             swipesBetweenTabs: true,
-            empty: UniEmptyState(title: "Coming soon", message: goal, systemImage: systemImage)
+            empty: UniEmptyState(
+                title: "Coming soon",
+                message: goal,
+                systemImage: systemImage,
+                mascot: .init(activity: .thinking)
+            )
         ) {
             EmptyView()
         }
