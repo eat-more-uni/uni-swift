@@ -507,9 +507,10 @@ struct UniUnderlinedPicker<Option: Hashable>: View {
     }
 }
 
-/// The dock's way back into cook mode: a terracotta disc with a play
-/// glyph. With a timer running, a white ring around the glyph drains with
-/// it; when one is up, the glyph turns to a ringing bell.
+/// The dock's way back into cook mode: a terracotta disc with the mascot
+/// idling in it. With a timer running, a white ring around the mascot drains
+/// with it; paused, the mascot gives way to a pause glyph; when a timer is
+/// up, the mascot keeps jumping until it's dismissed.
 struct UniDockPlayButton: View {
     /// The soonest timer, as the button shows it.
     enum Timer: Equatable {
@@ -570,20 +571,13 @@ struct UniDockPlayButton: View {
                     .padding(3)
             }
 
-            Image(systemName: glyph)
-                .font(.system(size: timer == nil ? 15 : 12, weight: .bold))
-                .foregroundStyle(UniColor.white)
-                .offset(x: glyph == "play.fill" ? 1 : 0)
-                .contentTransition(.symbolEffect(.replace))
-                .symbolEffect(.wiggle, options: .repeating, isActive: timer == .done && !reduceMotion)
-        }
-    }
-
-    private var glyph: String {
-        switch timer {
-        case .done: "bell.fill"
-        case .paused: "pause.fill"
-        default: "play.fill"
+            if case .paused = timer {
+                Image(systemName: "pause.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UniColor.white)
+            } else {
+                UniMascot(size: Self.mascotSize, loop: timer == .done ? .timerDone : nil)
+            }
         }
     }
 
@@ -601,6 +595,8 @@ struct UniDockPlayButton: View {
 
     /// A dock item's height, so it sits inside the dock's glass.
     static let side = UniDockMetrics.itemHeight
+    /// The mascot fits inside the timer ring.
+    private static let mascotSize: CGFloat = 20
 }
 
 /// A screen's main action, like Cook: a filled capsule with a symbol and a
