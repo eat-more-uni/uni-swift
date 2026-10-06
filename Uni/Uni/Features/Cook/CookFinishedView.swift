@@ -58,13 +58,14 @@ struct CookFinishedView: View {
         }
     }
 
-    /// The mascot's glance down runs 30 frames at 60 fps; the rig cuts
-    /// straight from it into the celebration.
+    /// The mascot's glance down runs 30 frames at 60 fps. Celebrate fires as
+    /// it glances back up, so the rig cuts straight into the celebration
+    /// rather than ending the glance first, which would drop the trigger.
     private func celebrate() async {
         guard !reduceMotion else { return }
         try? await Task.sleep(for: .milliseconds(180))
         mascotCue = UniMascotCue(.lookDown)
-        try? await Task.sleep(for: .milliseconds(500))
+        try? await Task.sleep(for: .milliseconds(380))
         mascotCue = UniMascotCue(.celebrate)
     }
 
