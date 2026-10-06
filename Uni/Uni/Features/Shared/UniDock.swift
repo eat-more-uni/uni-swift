@@ -26,7 +26,12 @@ struct UniDock: View {
                 // Cook mode shares the dock's glass but isn't a destination:
                 // a divider keeps it apart, and scrubbing never reaches it.
                 HStack(spacing: 0) {
-                    UniDockPlayButton(title: resumeTitle, timer: cookTimer, action: resumeCooking)
+                    UniDockPlayButton(
+                        title: resumeTitle,
+                        timer: cookTimer,
+                        isThinking: compactness > 0.5,
+                        action: resumeCooking
+                    )
                         .padding(UniDockMetrics.inset)
                         .transition(.scale(scale: 0.4).combined(with: .opacity))
                     Capsule()

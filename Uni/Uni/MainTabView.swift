@@ -9,6 +9,7 @@ struct MainTabView: View {
     @State private var dockScroll = DockScrollState()
     @State private var dockOverride = UniDockOverride()
     @State private var cookMode = CookMode()
+    @State private var mascotStage = UniMascotStage()
     @State private var profilePhoto: URL?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -41,6 +42,7 @@ struct MainTabView: View {
                     .environment(cookMode)
             }
         }
+        .environment(\.uniMascotStage, mascotStage)
         .tint(UniColor.active)
         .scrollIndicators(.hidden)
         .onChange(of: selectedItem) {

@@ -508,9 +508,11 @@ struct UniUnderlinedPicker<Option: Hashable>: View {
 }
 
 /// The dock's way back into cook mode: a white disc, in light and dark
-/// alike, with the mascot idling in it. With a timer running, a terracotta
-/// ring around the mascot drains with it; paused, the mascot gives way to a pause glyph; when a timer is
-/// up, the mascot keeps jumping until it's dismissed.
+/// alike, with the mascot idling in it, now and then snacking or turning.
+/// It ponders while the dock shrinks, and steps out while another mascot is
+/// in view. With a timer running, a terracotta ring around the mascot
+/// drains with it; paused, the mascot gives way to a pause glyph; when a
+/// timer is up, the mascot keeps jumping until it's dismissed.
 struct UniDockPlayButton: View {
     /// The soonest timer, as the button shows it.
     enum Timer: Equatable {
@@ -520,11 +522,16 @@ struct UniDockPlayButton: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.uniMascotStage) private var stage
     @State private var taps = 0
     @State private var isBreathing = false
+    @State private var isMascotAway = false
+    @State private var idleMoment: UniMascotCue?
 
     let title: String
     var timer: Timer?
+    /// The mascot ponders, as while the dock shrinks on a scroll down.
+    var isThinking = false
     let action: () -> Void
 
     var body: some View {
@@ -545,6 +552,32 @@ struct UniDockPlayButton: View {
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { isBreathing = true }
+        }
+        .task(id: stage?.isTaken ?? false) { await stepAside(stage?.isTaken ?? false) }
+        .task(id: isIdle) { await fidget() }
+    }
+
+    private var isIdle: Bool {
+        !isThinking && !isMascotAway && timer != .done
+    }
+
+    /// Leaves a beat before stepping out, so a mascot that only flashes by
+    /// elsewhere doesn't blink this one away.
+    private func stepAside(_ isTaken: Bool) async {
+        if isTaken {
+            try? await Task.sleep(for: Self.stepAsideDelay)
+            guard !Task.isCancelled else { return }
+        }
+        withAnimation(.easeInOut(duration: 0.35)) { isMascotAway = isTaken }
+    }
+
+    /// While idle, the mascot snacks or turns at random intervals.
+    private func fidget() async {
+        guard isIdle else { return }
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(Double.random(in: Self.fidgetInterval)))
+            guard !Task.isCancelled else { return }
+            idleMoment = UniMascotCue(Bool.random() ? .eat : .turn)
         }
     }
 
@@ -576,7 +609,14 @@ struct UniDockPlayButton: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(UniColor.terracotta)
             } else {
-                UniMascot(size: Self.mascotSize, loop: timer == .done ? .timerDone : nil)
+                UniMascot(
+                    size: Self.mascotSize,
+                    activity: isThinking ? .thinking : .idle,
+                    cue: idleMoment,
+                    loop: timer == .done ? .timerDone : nil,
+                    takesStage: false
+                )
+                .opacity(isMascotAway ? 0 : 1)
             }
         }
     }
@@ -597,6 +637,9 @@ struct UniDockPlayButton: View {
     static let side = UniDockMetrics.itemHeight
     /// The mascot fits inside the timer ring.
     private static let mascotSize: CGFloat = 20
+    private static let stepAsideDelay: Duration = .milliseconds(600)
+    /// Seconds between the idle mascot's snacks and turns.
+    private static let fidgetInterval: ClosedRange<Double> = 10...20
 }
 
 /// A screen's main action, like Cook: a filled capsule with a symbol and a
