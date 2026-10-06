@@ -1,5 +1,5 @@
 begin;
-select plan(49);
+select plan(57);
 
 insert into auth.users (id, email)
 values
@@ -29,6 +29,13 @@ values (
   '11111111-1111-1111-1111-111111111111',
   0,
   'User A instruction'
+);
+
+insert into recipe_tags (recipe_id, user_id, name)
+values (
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1',
+  '11111111-1111-1111-1111-111111111111',
+  'Weeknight'
 );
 
 insert into instruction_annotations (
@@ -83,6 +90,12 @@ select throws_ok(
   'anonymous users cannot read recipe instructions'
 );
 select throws_ok(
+  $$select * from recipe_tags$$,
+  '42501',
+  null,
+  'anonymous users cannot read recipe tags'
+);
+select throws_ok(
   $$select * from folders$$,
   '42501',
   null,
@@ -127,6 +140,17 @@ select throws_ok(
   'anonymous users cannot insert recipe instructions'
 );
 select throws_ok(
+  $$insert into recipe_tags (recipe_id, user_id, name)
+    values (
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1',
+      '11111111-1111-1111-1111-111111111111',
+      'Anonymous tag'
+    )$$,
+  '42501',
+  null,
+  'anonymous users cannot insert recipe tags'
+);
+select throws_ok(
   $$insert into folders (user_id, name)
     values ('11111111-1111-1111-1111-111111111111', 'Anonymous folder')$$,
   '42501',
@@ -164,6 +188,12 @@ select throws_ok(
   'anonymous users cannot update recipe instructions'
 );
 select throws_ok(
+  $$update recipe_tags set name = 'Anonymous update'$$,
+  '42501',
+  null,
+  'anonymous users cannot update recipe tags'
+);
+select throws_ok(
   $$update folders set name = 'Anonymous update'$$,
   '42501',
   null,
@@ -193,6 +223,12 @@ select throws_ok(
   '42501',
   null,
   'anonymous users cannot delete recipe instructions'
+);
+select throws_ok(
+  $$delete from recipe_tags$$,
+  '42501',
+  null,
+  'anonymous users cannot delete recipe tags'
 );
 select throws_ok(
   $$delete from folders$$,
@@ -258,6 +294,11 @@ select is_empty(
   'user B cannot read user A recipe instructions'
 );
 select is_empty(
+  $$select name from recipe_tags
+    where recipe_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1'$$,
+  'user B cannot read user A recipe tags'
+);
+select is_empty(
   $$select id from instruction_annotations where id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1'$$,
   'user B cannot read user A instruction annotations'
 );
@@ -307,6 +348,12 @@ select is_empty(
   'user B cannot update user A recipe instructions'
 );
 select is_empty(
+  $$update recipe_tags set name = 'User B update'
+    where recipe_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1'
+    returning name$$,
+  'user B cannot update user A recipe tags'
+);
+select is_empty(
   $$update instruction_annotations set surface_text = 'User B update'
     where id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1'
     returning id$$,
@@ -345,6 +392,12 @@ select is_empty(
   'user B cannot delete user A recipe instructions'
 );
 select is_empty(
+  $$delete from recipe_tags
+    where recipe_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1'
+    returning name$$,
+  'user B cannot delete user A recipe tags'
+);
+select is_empty(
   $$delete from instruction_annotations
     where id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1'
     returning id$$,
@@ -380,6 +433,12 @@ select results_eq(
   $$select text from recipe_instructions where id = 'cccccccc-cccc-cccc-cccc-ccccccccccc1'$$,
   array['User A instruction'],
   'the denied writes left user A recipe instruction intact'
+);
+select results_eq(
+  $$select name::text from recipe_tags
+    where recipe_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1'$$,
+  array['Weeknight'],
+  'the denied writes left user A recipe tag intact'
 );
 select results_eq(
   $$select surface_text from instruction_annotations where id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1'$$,

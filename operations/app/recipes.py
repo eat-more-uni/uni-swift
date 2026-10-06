@@ -53,7 +53,8 @@ def now_iso() -> str:
 
 _RECIPE_WITH_CHILDREN = (
     "*, ingredients:recipe_ingredients(*), "
-    "instructions:recipe_instructions(*, annotations:instruction_annotations(*))"
+    "instructions:recipe_instructions(*, annotations:instruction_annotations(*)), "
+    "tags:recipe_tags(*)"
 )
 
 # Every annotation row carries every column, because a PostgREST batch
@@ -62,7 +63,7 @@ _ANNOTATION_PAYLOAD = {"ingredient_id": None, "minimum_seconds": None, "maximum_
 
 
 def _scalar_fields(recipe: RecipeInput) -> dict[str, Any]:
-    return recipe.model_dump(exclude={"ingredients", "instructions", "expected_version"})
+    return recipe.model_dump(exclude={"ingredients", "instructions", "tags", "expected_version"})
 
 
 def _validate_publish(recipe: RecipeInput) -> None:
@@ -206,9 +207,10 @@ def _reconcile(
     user_id: str,
     ingredients: list[IngredientInput],
     instructions: list[InstructionInput],
+    tags: list[str],
 ) -> None:
-    """Brings the recipe's children and annotations in line with the request.
-    Annotations go last, once the rows they point at exist."""
+    """Brings the recipe's tags, children, and annotations in line with the
+    request. Annotations go last, once the rows they point at exist."""
     annotations = _annotation_rows(recipe_id, user_id, instructions)
     existing = supabase.table("instruction_annotations").select("id").eq("recipe_id", recipe_id).execute()
     kept = {row["id"] for row in annotations}
@@ -217,6 +219,15 @@ def _reconcile(
         supabase.table("instruction_annotations").delete().in_("id", omitted).execute()
 
     _reconcile_children(supabase, recipe_id, user_id, ingredients, instructions)
+
+    supabase.table("recipe_tags").delete().eq("recipe_id", recipe_id).execute()
+    if tags:
+        supabase.table("recipe_tags").insert(
+            [
+                {"recipe_id": recipe_id, "user_id": user_id, "name": tag}
+                for tag in tags
+            ]
+        ).execute()
 
     if annotations:
         supabase.table("instruction_annotations").upsert(annotations, on_conflict="id").execute()
@@ -284,6 +295,7 @@ def create_recipe(recipe: RecipeInput, authenticated: Authenticated) -> dict[str
         user_id,
         recipe.ingredients,
         recipe.instructions,
+        recipe.tags,
     )
     return _read_recipe(supabase, recipe_id)
 
@@ -319,6 +331,7 @@ def update_recipe(
         user_id,
         recipe.ingredients,
         recipe.instructions,
+        recipe.tags,
     )
     return _read_recipe(supabase, recipe_id_string)
 

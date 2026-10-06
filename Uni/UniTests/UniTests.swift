@@ -776,6 +776,7 @@ struct RecipeStoreTests {
         let result = try #require(importer.result)
         let editor = RecipeEditorViewModel(draft: result.draft)
         editor.title = "Edited Toast"
+        editor.addTag("Make ahead")
 
         let saved = await editor.save(using: store, status: .draft)
 
@@ -787,6 +788,7 @@ struct RecipeStoreTests {
         )
         #expect(body["status"] as? String == "draft")
         #expect(body["title"] as? String == "Edited Toast")
+        #expect(body["tags"] as? [String] == ["Make ahead"])
     }
 }
 
@@ -1010,7 +1012,8 @@ private func sampleRecipe(
     id: UUID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
     coverPath: String? = nil,
     folderIDs: [UUID] = [],
-    ingredients: [String] = []
+    ingredients: [String] = [],
+    tags: [String] = []
 ) -> Recipe {
     let cover = coverPath.map { #""\#($0)""# } ?? "null"
     let memberships = folderIDs
@@ -1019,10 +1022,13 @@ private func sampleRecipe(
     let ingredientRows = ingredients.enumerated()
         .map { #"{"id":"\#(UUID().uuidString)","recipe_id":"\#(id.uuidString)","user_id":"00000000-0000-0000-0000-000000000002","position":\#($0.offset),"text":"\#($0.element)"}"# }
         .joined(separator: ",")
+    let recipeTags = tags
+        .map { #"{"name":"\#($0)"}"# }
+        .joined(separator: ",")
     return try! JSONDecoder().decode(
         Recipe.self,
         from: Data(
-            #"{"id":"\#(id.uuidString)","user_id":"00000000-0000-0000-0000-000000000002","title":"Toast","source_url":null,"source_name":null,"notes":null,"cover_path":\#(cover),"status":"draft","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z","ingredients":[\#(ingredientRows)],"instructions":[],"recipe_folders":[\#(memberships)]}"#.utf8
+            #"{"id":"\#(id.uuidString)","user_id":"00000000-0000-0000-0000-000000000002","title":"Toast","source_url":null,"source_name":null,"notes":null,"cover_path":\#(cover),"status":"draft","version":1,"created_at":"2026-09-13T00:00:00Z","updated_at":"2026-09-13T00:00:00Z","ingredients":[\#(ingredientRows)],"instructions":[],"recipe_folders":[\#(memberships)],"tags":[\#(recipeTags)]}"#.utf8
         )
     )
 }
@@ -1456,6 +1462,51 @@ struct RecipeEditorDirtyTests {
         editor.instructions[0].text = "Heat the pan"
         #expect(editor.isDirty)
     }
+
+    @Test func adding_a_tag_makes_it_dirty() {
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe())
+
+        editor.addTag("Make ahead")
+
+        #expect(editor.isDirty)
+    }
+
+    @Test func adding_the_same_tag_twice_keeps_one() {
+        let editor = RecipeEditorViewModel()
+
+        editor.addTag("Spicy")
+        editor.addTag("spicy")
+
+        #expect(editor.tags == ["Spicy"])
+    }
+
+    @Test func suggestions_use_tags_from_other_recipes() {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ImportSuccessURLProtocol.self),
+            recipes: [
+                sampleRecipe(id: UUID(), tags: ["Make ahead"]),
+                sampleRecipe(id: UUID(), tags: ["Weeknight", "Spicy"]),
+            ]
+        )
+
+        let suggestions = store.tagSuggestions(matching: "ma", excluding: [])
+
+        #expect(suggestions == ["Make ahead"])
+    }
+
+    @Test func top_tags_rank_frequency_then_recency() {
+        var recent = sampleRecipe(id: UUID(), tags: ["Weeknight", "Spicy"])
+        recent.status = .published
+        var older = sampleRecipe(id: UUID(), tags: ["spicy", "Quick"])
+        older.status = .published
+        let draft = sampleRecipe(id: UUID(), tags: ["Draft only"])
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ImportSuccessURLProtocol.self),
+            recipes: [recent, older, draft]
+        )
+
+        #expect(store.topTags(limit: 2) == ["Spicy", "Weeknight"])
+    }
 }
 
 struct RecipeMethodPageTests {
@@ -1477,6 +1528,58 @@ struct RecipeMethodPageTests {
 
     @Test func swiping_past_the_last_page_does_not_turn() {
         #expect(RecipeMethodPage.instructions.turned(by: CGSize(width: -80, height: 0)) == nil)
+    }
+}
+
+struct KitchenSearchTests {
+    @Test func recipe_search_trims_query_and_explains_one_match() {
+        var titleMatch = sampleRecipe(id: UUID(), tags: ["Gochujang"])
+        titleMatch.title = "Gochujang noodles"
+        titleMatch.status = .published
+        var ingredientMatch = sampleRecipe(id: UUID(), ingredients: ["2 tbsp gochujang"])
+        ingredientMatch.title = "Rice bowl"
+        ingredientMatch.status = .published
+
+        let results = KitchenSearch.recipes(
+            matching: "  GOCHUJANG ",
+            in: [titleMatch, ingredientMatch]
+        )
+
+        #expect(results.map(\.reason) == ["Title match", "Ingredient · 2 tbsp gochujang"])
+    }
+
+    @Test func recipe_search_matches_stored_tag_spelling() {
+        var recipe = sampleRecipe(tags: ["Spicy"])
+        recipe.status = .published
+
+        let results = KitchenSearch.recipes(matching: "spicy", in: [recipe])
+
+        #expect(results.map(\.reason) == ["Tag · Spicy"])
+    }
+
+    @Test func selected_tags_filter_while_text_keeps_searching() {
+        var match = sampleRecipe(id: UUID(), ingredients: ["Gochujang"], tags: ["Spicy"])
+        match.status = .published
+        var wrongTag = sampleRecipe(id: UUID(), ingredients: ["Gochujang"], tags: ["Mild"])
+        wrongTag.status = .published
+
+        let results = KitchenSearch.recipes(
+            matching: "gochujang",
+            tags: ["spicy"],
+            in: [match, wrongTag]
+        )
+
+        #expect(results.map(\.recipe.id) == [match.id])
+        #expect(results.map(\.reason) == ["Ingredient · Gochujang"])
+    }
+
+    @Test func selected_tag_alone_returns_tagged_recipes() {
+        var recipe = sampleRecipe(tags: ["Spicy"])
+        recipe.status = .published
+
+        let results = KitchenSearch.recipes(matching: "", tags: ["Spicy"], in: [recipe])
+
+        #expect(results.map(\.reason) == ["Tag · Spicy"])
     }
 }
 
@@ -1606,14 +1709,18 @@ struct StableChildIDTests {
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
 
+        var recipe = breadRecipe()
+        recipe.tags = ["Make ahead"]
+
         let body = try #require(
-            JSONSerialization.jsonObject(with: encoder.encode(RecipeWrite(recipe: breadRecipe()))) as? [String: Any]
+            JSONSerialization.jsonObject(with: encoder.encode(RecipeWrite(recipe: recipe))) as? [String: Any]
         )
         let ingredients = try #require(body["ingredients"] as? [[String: Any]])
         let instructions = try #require(body["instructions"] as? [[String: Any]])
 
         #expect(ingredients.map { $0["id"] as? String } == [flourID.uuidString, saltID.uuidString])
         #expect(instructions.map { $0["id"] as? String } == [mixID.uuidString])
+        #expect(body["tags"] as? [String] == ["Make ahead"])
     }
 
     @Test func imported_draft_gives_every_child_its_own_id() {

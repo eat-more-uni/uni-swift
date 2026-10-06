@@ -34,6 +34,26 @@ def test_rejects_missing_instruction() -> None:
     assert missing_for_publish(complete_recipe(instructions=[])) == ["instructions"]
 
 
+def test_tags_are_not_required_to_publish() -> None:
+    assert missing_for_publish(complete_recipe(tags=[])) == []
+
+
+def test_trims_and_deduplicates_tags_case_insensitively() -> None:
+    recipe = complete_recipe(tags=[" Spicy ", "spicy", "Weeknight"])
+
+    assert recipe.tags == ["Spicy", "Weeknight"]
+
+
+@pytest.mark.parametrize("tag", ["", " ", "x" * 41])
+def test_rejects_invalid_tag_length(tag: str) -> None:
+    with pytest.raises(ValidationError):
+        complete_recipe(tags=[tag])
+
+
+def test_accepts_a_forty_character_tag() -> None:
+    assert complete_recipe(tags=["x" * 40]).tags == ["x" * 40]
+
+
 def test_rejects_whitespace_title() -> None:
     assert missing_for_publish(complete_recipe(title=" \n ")) == ["title"]
 

@@ -28,6 +28,22 @@ struct AuthView: View {
                 Spacer()
 
                 VStack(spacing: 16) {
+                    #if DEBUG && targetEnvironment(simulator)
+                    Button("Continue locally") {
+                        localSignInButtonTapped()
+                    }
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(colorScheme == .dark ? .black : .white)
+                    .frame(width: 312, height: 48)
+                    .background(
+                        colorScheme == .dark ? Color.white : Color.black,
+                        in: RoundedRectangle(cornerRadius: 6)
+                    )
+                    .disabled(isLoading)
+                    .opacity(isLoading ? 0.5 : 1)
+                    .accessibilityIdentifier("local-sign-in")
+                    #endif
+
                     SignInWithAppleButton(.signIn) { request in
                         let nonce = UUID().uuidString
                         appleNonce = nonce
@@ -68,6 +84,22 @@ struct AuthView: View {
             _ = GIDSignIn.sharedInstance.handle(url)
         }
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private func localSignInButtonTapped() {
+        Task {
+            isLoading = true
+            defer { isLoading = false }
+
+            do {
+                authError = nil
+                _ = try await supabase.auth.signInAnonymously()
+            } catch {
+                authError = error
+            }
+        }
+    }
+    #endif
 
     private func googleSignInButtonTapped() {
         Task {

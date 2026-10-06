@@ -8,16 +8,47 @@ backend_dir="$worktree_root/operations"
 virtualenv="$main_root/operations/.venv"
 requirements="$backend_dir/requirements.txt"
 requirements_stamp="$virtualenv/.uni-requirements"
-env_file="$backend_dir/.env"
+local_xcode_config="$worktree_root/Uni/Local.xcconfig"
 
-if [ ! -f "$env_file" ]; then
-  env_file="$main_root/operations/.env"
-fi
+echo "Starting local Supabase"
+supabase start > /dev/null
+supabase migration up --local
 
-if [ ! -f "$env_file" ]; then
-  echo "error: missing operations/.env in this worktree and the main checkout" >&2
+supabase_environment=$(supabase status -o env)
+
+supabase_value() {
+  printf '%s\n' "$supabase_environment" | awk -F= -v key="$1" '
+    $1 == key {
+      value = substr($0, length(key) + 2)
+      sub(/^"/, "", value)
+      sub(/"$/, "", value)
+      print value
+      exit
+    }
+  '
+}
+
+SUPABASE_URL=$(supabase_value API_URL)
+SUPABASE_PUBLISHABLE_KEY=$(supabase_value PUBLISHABLE_KEY)
+SUPABASE_SECRET_KEY=$(supabase_value SECRET_KEY)
+
+if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
+  echo "error: local Supabase did not report the required API credentials" >&2
   exit 1
 fi
+
+export SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY
+
+supabase_protocol=${SUPABASE_URL%%://*}
+supabase_address=${SUPABASE_URL#*://}
+xcconfig_url="$supabase_protocol:/\$()/$supabase_address"
+local_xcode_config_tmp="$local_xcode_config.tmp.$$"
+trap 'rm -f "$local_xcode_config_tmp"' EXIT HUP INT TERM
+{
+  printf 'LOCAL_SUPABASE_URL = %s\n' "$xcconfig_url"
+  printf 'LOCAL_SUPABASE_PUBLISHABLE_KEY = %s\n' "$SUPABASE_PUBLISHABLE_KEY"
+} > "$local_xcode_config_tmp"
+mv "$local_xcode_config_tmp" "$local_xcode_config"
 
 if [ ! -x "$virtualenv/bin/python" ]; then
   echo "Creating shared backend environment at $virtualenv"
@@ -36,4 +67,4 @@ if [ "$requirements_hash" != "$installed_hash" ]; then
 fi
 
 cd "$backend_dir"
-exec "$virtualenv/bin/python" -m uvicorn app.main:app --reload --env-file "$env_file" "$@"
+exec "$virtualenv/bin/python" -m uvicorn app.main:app --reload "$@"
