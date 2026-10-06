@@ -507,9 +507,9 @@ struct UniUnderlinedPicker<Option: Hashable>: View {
     }
 }
 
-/// The dock's way back into cook mode: a terracotta disc with the mascot
-/// idling in it. With a timer running, a white ring around the mascot drains
-/// with it; paused, the mascot gives way to a pause glyph; when a timer is
+/// The dock's way back into cook mode: a white disc, in light and dark
+/// alike, with the mascot idling in it. With a timer running, a terracotta
+/// ring around the mascot drains with it; paused, the mascot gives way to a pause glyph; when a timer is
 /// up, the mascot keeps jumping until it's dismissed.
 struct UniDockPlayButton: View {
     /// The soonest timer, as the button shows it.
@@ -558,15 +558,15 @@ struct UniDockPlayButton: View {
                 .fill(UniColor.terracotta.opacity(0.35))
                 .scaleEffect(isBreathing ? 1.28 : 1)
                 .opacity(isBreathing && timer != nil ? 0 : timer == .done ? 0.6 : 0)
-            Circle().fill(UniGradient.cta)
+            Circle().fill(UniColor.white)
 
             if let fraction = fraction(at: now) {
                 Circle()
-                    .stroke(UniColor.white.opacity(0.3), lineWidth: 2.5)
+                    .stroke(UniColor.terracotta.opacity(0.25), lineWidth: 2.5)
                     .padding(3)
                 Circle()
                     .trim(from: 0, to: fraction)
-                    .stroke(UniColor.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .stroke(UniColor.terracotta, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .padding(3)
             }
@@ -574,7 +574,7 @@ struct UniDockPlayButton: View {
             if case .paused = timer {
                 Image(systemName: "pause.fill")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(UniColor.white)
+                    .foregroundStyle(UniColor.terracotta)
             } else {
                 UniMascot(size: Self.mascotSize, loop: timer == .done ? .timerDone : nil)
             }
