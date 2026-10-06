@@ -107,6 +107,8 @@ nonisolated enum KitchenSearch {
 }
 
 struct KitchenSearchDropdown: View {
+    @State private var showsMascot = false
+
     let query: String
     let selectedTags: [String]
     let recipes: [Recipe]
@@ -158,11 +160,17 @@ struct KitchenSearchDropdown: View {
         .shadow(color: .black.opacity(0.12), radius: 18, y: 8)
     }
 
-    /// Before anything is typed, the mascot ponders what to look for.
+    /// Before anything is typed, the mascot fades in to ponder what to look
+    /// for.
     private var nothingTyped: some View {
         UniMascot(size: 40, activity: .thinking)
+            .opacity(showsMascot ? 1 : 0)
             .padding(.vertical, UniSpace.s4)
             .frame(maxWidth: .infinity)
+            .onAppear {
+                withAnimation(.easeOut(duration: 0.35)) { showsMascot = true }
+            }
+            .onDisappear { showsMascot = false }
     }
 
     private var suggestions: some View {
