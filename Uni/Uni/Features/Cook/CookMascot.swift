@@ -1,11 +1,12 @@
 import SwiftUI
 
 /// The small mascot beside cook mode's progress bar. It completes each step
-/// the cook snaps forward to, pops on each step back, and jumps when a timer
-/// runs out.
+/// the cook snaps forward to, pops on each step back, and keeps jumping while
+/// a finished timer waits to be dismissed.
 struct CookMascot: View {
     @State private var cheer: StepCheer
     @State private var cue: UniMascotCue?
+    @State private var hasDoneTimer = false
 
     let session: CookSession
 
@@ -15,7 +16,7 @@ struct CookMascot: View {
     }
 
     var body: some View {
-        UniMascot(size: 30, cue: cue)
+        UniMascot(size: 30, cue: cue, loop: hasDoneTimer ? .timerDone : nil)
             .task(id: session.activeIndex) {
                 try? await Task.sleep(for: StepCheer.settleDelay)
                 guard !Task.isCancelled else { return }
@@ -25,12 +26,14 @@ struct CookMascot: View {
                 case nil: break
                 }
             }
-            .task(id: session.timers.compactMap(\.endsAt)) {
-                let now = Date.now
-                for end in session.timers.compactMap(\.endsAt).filter({ $0 > now }).sorted() {
-                    try? await Task.sleep(for: .seconds(end.timeIntervalSinceNow))
-                    guard !Task.isCancelled else { return }
-                    cue = UniMascotCue(.timerDone)
+            .task(id: session.timers) {
+                while !Task.isCancelled {
+                    let now = Date.now
+                    hasDoneTimer = session.timers.contains { $0.isDone(at: now) }
+                    guard !hasDoneTimer,
+                          let next = session.timers.compactMap(\.endsAt).filter({ $0 > now }).min()
+                    else { return }
+                    try? await Task.sleep(for: .seconds(next.timeIntervalSince(now)))
                 }
             }
     }
