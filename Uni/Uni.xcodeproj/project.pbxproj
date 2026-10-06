@@ -8,8 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		095F34DF30562DB000360A11 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 095F34DE30562DB000360A11 /* GoogleSignIn */; };
-		0A7E1C0130A1000000000001 /* RiveRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 0A7E1C0230A1000000000001 /* RiveRuntime */; };
 		09E69A2330552E2F00BE6700 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 09E69A2430552E2F00BE6700 /* Supabase */; };
+		0A7E1C0130A1000000000001 /* RiveRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 0A7E1C0230A1000000000001 /* RiveRuntime */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */

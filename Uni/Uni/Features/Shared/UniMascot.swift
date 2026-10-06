@@ -12,7 +12,7 @@ enum UniMascotActivity: Float {
 /// A one-shot the mascot plays before going back to its activity. Each
 /// names a trigger on the rig's `MascotVM`.
 enum UniMascotMoment: String {
-    case celebrate, eat, turn, spin, wave, success, stepComplete, timerDone, retry
+    case celebrate, eat, turn, spin, wave, success, stepComplete, timerDone, retry, lookDown
 }
 
 /// One request to play a moment. Two requests for the same moment are still
