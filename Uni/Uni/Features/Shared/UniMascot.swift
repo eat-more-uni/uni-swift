@@ -76,6 +76,10 @@ struct UniMascot: View {
     /// The artboard is square with the body about a quarter of its width.
     private static let canvasScale: CGFloat = 500 / 128
     private static let loopInterval: Duration = .seconds(3)
+    /// Mascots this small look the same at a lower frame rate, so they
+    /// redraw less often than the display can.
+    private static let smallSize: CGFloat = 48
+    private static let smallFramesPerSecond = 30
 
     var body: some View {
         ZStack {
@@ -86,7 +90,10 @@ struct UniMascot: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear {
-            let rig = rig ?? UniMascotRig(isAnimated: !reduceMotion)
+            let rig = rig ?? UniMascotRig(
+                isAnimated: !reduceMotion,
+                framesPerSecond: size <= Self.smallSize ? Self.smallFramesPerSecond : nil
+            )
             self.rig = rig
             rig.setActivity(activity)
             rig.setPlaying(isOnScreen)
@@ -130,20 +137,32 @@ extension UniMascot {
     }
 }
 
-/// The Rive file, its state machine and the view-model instance that drives
-/// it. Missing or unreadable, the mascot just doesn't draw.
+/// One mascot's state machine and the view-model instance that drives it.
+/// Every mascot shares one parsed file. Missing or unreadable, the mascot
+/// just doesn't draw.
 @MainActor
 private final class UniMascotRig {
+    private static let file = try? RiveFile(
+        name: "uni-mascot",
+        extension: ".riv",
+        in: .main,
+        loadCdn: false,
+        customLoader: nil
+    )
+
     private let rive: RiveViewModel?
     private let isAnimated: Bool
+    private let framesPerSecond: Int?
     private var instance: RiveDataBindingViewModel.Instance?
 
-    init(isAnimated: Bool) {
+    init(isAnimated: Bool, framesPerSecond: Int?) {
         self.isAnimated = isAnimated
-        guard let model = try? RiveModel(fileName: "uni-mascot") else {
+        self.framesPerSecond = framesPerSecond
+        guard let file = Self.file else {
             rive = nil
             return
         }
+        let model = RiveModel(riveFile: file)
         rive = RiveViewModel(
             model,
             stateMachineName: "State Machine 1",
@@ -156,7 +175,11 @@ private final class UniMascotRig {
     }
 
     var view: AnyView? {
-        rive?.view()
+        guard let rive else { return nil }
+        guard let framesPerSecond else { return rive.view() }
+        return AnyView(rive.view().onAppear {
+            rive.setPreferredFramesPerSecond(preferredFramesPerSecond: framesPerSecond)
+        })
     }
 
     func setActivity(_ activity: UniMascotActivity) {
