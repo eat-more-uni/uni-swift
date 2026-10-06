@@ -17,7 +17,8 @@ struct ComingSoonView: View {
                 title: "Coming soon",
                 message: goal,
                 systemImage: systemImage,
-                mascot: .init(activity: .thinking)
+                // A placeholder, so it shares the screen with the dock's mascot.
+                mascot: .init(activity: .thinking, takesStage: false)
             )
         ) {
             EmptyView()

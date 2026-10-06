@@ -11,6 +11,8 @@ struct UniEmptyState {
     struct Mascot {
         var activity: UniMascotActivity = .idle
         var entrance: UniMascotMoment?
+        /// Whether it asks the dock's mascot to step aside.
+        var takesStage = true
     }
 
     let title: String
@@ -139,7 +141,7 @@ private struct UniEmptyStateView: View {
     var body: some View {
         VStack(spacing: UniSpace.s3) {
             if let mascot = state.mascot {
-                UniMascot(size: 72, activity: mascot.activity, entrance: mascot.entrance)
+                UniMascot(size: 72, activity: mascot.activity, entrance: mascot.entrance, takesStage: mascot.takesStage)
                     .padding(.vertical, UniSpace.s5)
             } else if let systemImage = state.systemImage {
                 Image(systemName: systemImage)
