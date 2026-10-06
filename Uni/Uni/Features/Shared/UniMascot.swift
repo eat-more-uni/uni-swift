@@ -47,9 +47,12 @@ struct UniMascot: View {
     var entrance: UniMascotMoment?
     /// Played each time it changes.
     var cue: UniMascotCue?
+    /// Played now and again every few seconds while set, like an alarm.
+    var loop: UniMascotMoment?
 
     /// The artboard is square with the body about a quarter of its width.
     private static let canvasScale: CGFloat = 500 / 128
+    private static let loopInterval: Duration = .seconds(3)
 
     var body: some View {
         ZStack {
@@ -76,6 +79,13 @@ struct UniMascot: View {
             }
         }
         .onChange(of: isOnScreen) { rig?.setPlaying(isOnScreen) }
+        .task(id: loop) {
+            guard let loop else { return }
+            while !Task.isCancelled {
+                rig?.play(loop)
+                try? await Task.sleep(for: Self.loopInterval)
+            }
+        }
     }
 }
 
