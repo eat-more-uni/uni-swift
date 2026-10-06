@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The small mascot beside cook mode's progress bar. It cheers when the cook
-/// settles on a later step and jumps when a timer runs out.
+/// settles on a later step, pops on later steps while the cheer cools down,
+/// and jumps when a timer runs out.
 struct CookMascot: View {
     @State private var cheer: StepCheer
     @State private var cue: UniMascotCue?
@@ -18,8 +19,10 @@ struct CookMascot: View {
             .task(id: session.activeIndex) {
                 try? await Task.sleep(for: StepCheer.settleDelay)
                 guard !Task.isCancelled else { return }
-                if cheer.settle(on: session.activeIndex, at: .now) {
-                    cue = UniMascotCue(.stepComplete)
+                switch cheer.settle(on: session.activeIndex, at: .now) {
+                case .stepComplete: cue = UniMascotCue(.stepComplete)
+                case .success: cue = UniMascotCue(.success)
+                case nil: break
                 }
             }
             .task(id: session.timers.compactMap(\.endsAt)) {
@@ -34,12 +37,18 @@ struct CookMascot: View {
 }
 
 /// When moving between steps earns a cheer. Scrolling moves the active step
-/// many times a second, so only a step the cook settles on counts, it has to
-/// be later than the last one settled on, and cheers are spaced out.
+/// many times a second, so only a step the cook settles on counts, and it has
+/// to be later than the last one settled on. The full cheer is spaced out;
+/// steps in between get a smaller pop.
 nonisolated struct StepCheer {
+    enum Cheer: Equatable {
+        case stepComplete
+        case success
+    }
+
     /// How long the active step holds still before it counts as settled.
     static let settleDelay: Duration = .milliseconds(600)
-    /// The least time between two cheers.
+    /// The least time between two full cheers.
     static let cooldown: TimeInterval = 4
 
     private var settledIndex: Int
@@ -49,14 +58,14 @@ nonisolated struct StepCheer {
         settledIndex = index
     }
 
-    /// Records the step the cook settled on and says whether to cheer.
-    mutating func settle(on index: Int, at now: Date) -> Bool {
+    /// Records the step the cook settled on and says how to cheer, if at all.
+    mutating func settle(on index: Int, at now: Date) -> Cheer? {
         defer { settledIndex = index }
-        guard index > settledIndex else { return false }
+        guard index > settledIndex else { return nil }
         if let lastCheer, now.timeIntervalSince(lastCheer) < Self.cooldown {
-            return false
+            return .success
         }
         lastCheer = now
-        return true
+        return .stepComplete
     }
 }
