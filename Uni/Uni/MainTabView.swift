@@ -9,6 +9,7 @@ struct MainTabView: View {
     @State private var dockScroll = DockScrollState()
     @State private var dockOverride = UniDockOverride()
     @State private var cookMode = CookMode()
+    @State private var mascotStage = UniMascotStage()
     @State private var profilePhoto: URL?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -31,6 +32,9 @@ struct MainTabView: View {
                         .transition(dockTransition)
                 } else {
                     navigationDock
+                        // Cook mode covers the dock without making it
+                        // disappear, so its mascot would keep drawing unseen.
+                        .environment(\.uniMascotIsOnScreen, !cookMode.isPresented)
                         .transition(dockTransition)
                 }
             }
@@ -41,6 +45,7 @@ struct MainTabView: View {
                     .environment(cookMode)
             }
         }
+        .environment(\.uniMascotStage, mascotStage)
         .tint(UniColor.active)
         .scrollIndicators(.hidden)
         .onChange(of: selectedItem) {
@@ -134,6 +139,7 @@ struct MainTabView: View {
             .opacity(isActive ? 1 : 0)
             .allowsHitTesting(isActive)
             .accessibilityHidden(!isActive)
+            .environment(\.uniMascotIsOnScreen, isActive)
     }
 }
 

@@ -107,6 +107,8 @@ nonisolated enum KitchenSearch {
 }
 
 struct KitchenSearchDropdown: View {
+    @State private var showsMascot = false
+
     let query: String
     let selectedTags: [String]
     let recipes: [Recipe]
@@ -137,7 +139,7 @@ struct KitchenSearchDropdown: View {
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s3) {
             if trimmedQuery.isEmpty, selectedTags.isEmpty {
-                yourTags
+                nothingTyped
             } else {
                 if !tagSuggestions.isEmpty {
                     suggestions
@@ -158,23 +160,17 @@ struct KitchenSearchDropdown: View {
         .shadow(color: .black.opacity(0.12), radius: 18, y: 8)
     }
 
-    private var yourTags: some View {
-        VStack(alignment: .leading, spacing: UniSpace.s2) {
-            Text("Your tags")
-                .uniText(UniFont.overline)
-            if availableTags.isEmpty {
-                Text("Search titles, ingredients, and tags in your kitchen.")
-                    .uniText(UniFont.bodySmall)
-                    .foregroundStyle(UniColor.ink3)
-            } else {
-                TagFlowLayout {
-                    ForEach(availableTags, id: \.self) { tag in
-                        UniTagChip(title: tag, isSelected: false) { selectTag(tag) }
-                    }
-                }
+    /// Before anything is typed, the mascot fades in to ponder what to look
+    /// for.
+    private var nothingTyped: some View {
+        UniMascot(size: 40, activity: .thinking)
+            .opacity(showsMascot ? 1 : 0)
+            .padding(.vertical, UniSpace.s4)
+            .frame(maxWidth: .infinity)
+            .onAppear {
+                withAnimation(.easeOut(duration: 0.35)) { showsMascot = true }
             }
-        }
-        .padding(.vertical, UniSpace.s1)
+            .onDisappear { showsMascot = false }
     }
 
     private var suggestions: some View {

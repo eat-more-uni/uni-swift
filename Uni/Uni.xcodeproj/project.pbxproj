@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		095F34DF30562DB000360A11 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 095F34DE30562DB000360A11 /* GoogleSignIn */; };
 		09E69A2330552E2F00BE6700 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 09E69A2430552E2F00BE6700 /* Supabase */; };
+		0A7E1C0130A1000000000001 /* RiveRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 0A7E1C0230A1000000000001 /* RiveRuntime */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -74,6 +75,7 @@
 			files = (
 				09E69A2330552E2F00BE6700 /* Supabase in Frameworks */,
 				095F34DF30562DB000360A11 /* GoogleSignIn in Frameworks */,
+				0A7E1C0130A1000000000001 /* RiveRuntime in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -146,6 +148,7 @@
 			packageProductDependencies = (
 				09E69A2430552E2F00BE6700 /* Supabase */,
 				095F34DE30562DB000360A11 /* GoogleSignIn */,
+				0A7E1C0230A1000000000001 /* RiveRuntime */,
 			);
 			productName = Uni;
 			productReference = 09E699F830552DEF00BE6700 /* Uni.app */;
@@ -232,6 +235,7 @@
 			packageReferences = (
 				09E69A2230552E2F00BE6700 /* XCRemoteSwiftPackageReference "supabase-swift" */,
 				095F34DC30562D9A00360A11 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
+				0A7E1C0330A1000000000001 /* XCRemoteSwiftPackageReference "rive-ios" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 09E699F930552DEF00BE6700 /* Products */;
@@ -764,6 +768,14 @@
 				version = 2.55.2;
 			};
 		};
+		0A7E1C0330A1000000000001 /* XCRemoteSwiftPackageReference "rive-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/rive-app/rive-ios";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 6.28.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -776,6 +788,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 09E69A2230552E2F00BE6700 /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;
+		};
+		0A7E1C0230A1000000000001 /* RiveRuntime */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 0A7E1C0330A1000000000001 /* XCRemoteSwiftPackageReference "rive-ios" */;
+			productName = RiveRuntime;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

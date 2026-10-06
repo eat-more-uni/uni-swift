@@ -312,8 +312,8 @@ struct RecipeImportView: View {
 
     private var importingView: some View {
         VStack(spacing: 20) {
-            ProgressView()
-                .controlSize(.large)
+            UniMascot(size: 72, activity: .loading)
+                .padding(.vertical, UniSpace.s6)
             Text("Importing recipe")
                 .uniText(UniFont.title2)
             Text(importer.url)
@@ -335,7 +335,8 @@ struct RecipeImportView: View {
                 message: failure.message,
                 systemImage: "exclamationmark.triangle",
                 action: failure.isRetryable ? .init(title: "Retry", perform: startImport) : manual,
-                secondaryAction: failure.isRetryable ? manual : nil
+                secondaryAction: failure.isRetryable ? manual : nil,
+                mascot: .init(entrance: .retry)
             ),
             when: true
         )

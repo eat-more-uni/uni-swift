@@ -13,7 +13,13 @@ struct ComingSoonView: View {
         UniScreen(
             title,
             swipesBetweenTabs: true,
-            empty: UniEmptyState(title: "Coming soon", message: goal, systemImage: systemImage)
+            empty: UniEmptyState(
+                title: "Coming soon",
+                message: goal,
+                systemImage: systemImage,
+                // A placeholder, so it shares the screen with the dock's mascot.
+                mascot: .init(activity: .thinking, takesStage: false)
+            )
         ) {
             EmptyView()
         }

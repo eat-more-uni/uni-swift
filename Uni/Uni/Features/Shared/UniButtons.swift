@@ -268,13 +268,30 @@ struct UniWideButton: View {
     private let title: String
     private let tint: Color
     private let style: Style
+    /// Rounds a rectangle instead of drawing a capsule.
+    private let cornerRadius: CGFloat?
     private let action: () -> Void
 
-    init(_ title: String, tint: Color, style: Style = .filled, action: @escaping () -> Void) {
+    init(
+        _ title: String,
+        tint: Color,
+        style: Style = .filled,
+        cornerRadius: CGFloat? = nil,
+        action: @escaping () -> Void
+    ) {
         self.title = title
         self.tint = tint
         self.style = style
+        self.cornerRadius = cornerRadius
         self.action = action
+    }
+
+    private var shape: AnyShape {
+        if let cornerRadius {
+            AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        } else {
+            AnyShape(Capsule())
+        }
     }
 
     var body: some View {
@@ -289,19 +306,19 @@ struct UniWideButton: View {
                 .frame(height: 40)
                 .background {
                     if style == .filled {
-                        Capsule().fill(tint)
+                        shape.fill(tint)
                     } else {
-                        Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
+                        shape.stroke(UniColor.hairlineStrong, lineWidth: 1)
                     }
                 }
-                .contentShape(Capsule())
+                .contentShape(shape)
         }
         .buttonStyle(UniGrowStyle())
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 }
 
-/// A compact tag filter, filled gray while selected and outlined otherwise.
+/// A capsule filter tag, filled while selected.
 struct UniTagChip: View {
     let title: String
     let isSelected: Bool
@@ -317,9 +334,10 @@ struct UniTagChip: View {
                 .frame(height: 26)
                 .background(isSelected ? UniColor.selectionHighlight : .clear, in: Capsule())
                 .overlay {
-                    if !isSelected {
-                        Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
-                    }
+                    Capsule().strokeBorder(
+                        isSelected ? UniColor.selectionHighlight : UniColor.hairlineStrong,
+                        lineWidth: 1
+                    )
                 }
         }
         .buttonStyle(UniGrowStyle())
@@ -489,9 +507,12 @@ struct UniUnderlinedPicker<Option: Hashable>: View {
     }
 }
 
-/// The dock's way back into cook mode: a terracotta disc with a play
-/// glyph. With a timer running, a white ring around the glyph drains with
-/// it; when one is up, the glyph turns to a ringing bell.
+/// The dock's way back into cook mode: a white disc, in light and dark
+/// alike, with the mascot idling in it, now and then snacking or turning.
+/// It ponders while the dock shrinks, and steps out while another mascot is
+/// in view. With a timer running, a terracotta ring around the mascot
+/// drains with it; paused, the mascot gives way to a pause glyph; when a
+/// timer is up, the mascot keeps jumping until it's dismissed.
 struct UniDockPlayButton: View {
     /// The soonest timer, as the button shows it.
     enum Timer: Equatable {
@@ -501,11 +522,17 @@ struct UniDockPlayButton: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.uniMascotStage) private var stage
+    @Environment(\.uniMascotIsOnScreen) private var isOnScreen
     @State private var taps = 0
     @State private var isBreathing = false
+    @State private var isMascotAway = false
+    @State private var idleMoment: UniMascotCue?
 
     let title: String
     var timer: Timer?
+    /// The mascot ponders, as while the dock shrinks on a scroll down.
+    var isThinking = false
     let action: () -> Void
 
     var body: some View {
@@ -527,6 +554,32 @@ struct UniDockPlayButton: View {
             guard !reduceMotion else { return }
             withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { isBreathing = true }
         }
+        .task(id: stage?.isTaken ?? false) { await stepAside(stage?.isTaken ?? false) }
+        .task(id: isIdle) { await fidget() }
+    }
+
+    private var isIdle: Bool {
+        !isThinking && !isMascotAway && timer != .done
+    }
+
+    /// Leaves a beat before stepping out, so a mascot that only flashes by
+    /// elsewhere doesn't blink this one away.
+    private func stepAside(_ isTaken: Bool) async {
+        if isTaken {
+            try? await Task.sleep(for: Self.stepAsideDelay)
+            guard !Task.isCancelled else { return }
+        }
+        withAnimation(.easeInOut(duration: 0.35)) { isMascotAway = isTaken }
+    }
+
+    /// While idle, the mascot snacks or turns at random intervals.
+    private func fidget() async {
+        guard isIdle else { return }
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(Double.random(in: Self.fidgetInterval)))
+            guard !Task.isCancelled else { return }
+            idleMoment = UniMascotCue(Bool.random() ? .eat : .turn)
+        }
     }
 
     private var isCounting: Bool {
@@ -539,33 +592,34 @@ struct UniDockPlayButton: View {
                 .fill(UniColor.terracotta.opacity(0.35))
                 .scaleEffect(isBreathing ? 1.28 : 1)
                 .opacity(isBreathing && timer != nil ? 0 : timer == .done ? 0.6 : 0)
-            Circle().fill(UniGradient.cta)
+            Circle().fill(UniColor.white)
 
             if let fraction = fraction(at: now) {
                 Circle()
-                    .stroke(UniColor.white.opacity(0.3), lineWidth: 2.5)
+                    .stroke(UniColor.terracotta.opacity(0.25), lineWidth: 2.5)
                     .padding(3)
                 Circle()
                     .trim(from: 0, to: fraction)
-                    .stroke(UniColor.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .stroke(UniColor.terracotta, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .padding(3)
             }
 
-            Image(systemName: glyph)
-                .font(.system(size: timer == nil ? 15 : 12, weight: .bold))
-                .foregroundStyle(UniColor.white)
-                .offset(x: glyph == "play.fill" ? 1 : 0)
-                .contentTransition(.symbolEffect(.replace))
-                .symbolEffect(.wiggle, options: .repeating, isActive: timer == .done && !reduceMotion)
-        }
-    }
-
-    private var glyph: String {
-        switch timer {
-        case .done: "bell.fill"
-        case .paused: "pause.fill"
-        default: "play.fill"
+            if case .paused = timer {
+                Image(systemName: "pause.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UniColor.terracotta)
+            } else {
+                UniMascot(
+                    size: Self.mascotSize,
+                    activity: isThinking ? .thinking : .idle,
+                    cue: idleMoment,
+                    loop: timer == .done ? .timerDone : nil,
+                    takesStage: false
+                )
+                .opacity(isMascotAway ? 0 : 1)
+                .environment(\.uniMascotIsOnScreen, isOnScreen && !isMascotAway)
+            }
         }
     }
 
@@ -583,6 +637,11 @@ struct UniDockPlayButton: View {
 
     /// A dock item's height, so it sits inside the dock's glass.
     static let side = UniDockMetrics.itemHeight
+    /// The mascot fits inside the timer ring.
+    private static let mascotSize: CGFloat = 20
+    private static let stepAsideDelay: Duration = .milliseconds(600)
+    /// Seconds between the idle mascot's snacks and turns.
+    private static let fidgetInterval: ClosedRange<Double> = 10...20
 }
 
 /// A screen's main action, like Cook: a filled capsule with a symbol and a

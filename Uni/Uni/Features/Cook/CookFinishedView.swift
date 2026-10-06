@@ -1,12 +1,15 @@
 import SwiftUI
 
-/// The moment after the last step: the dish's cover settles in as the hero,
-/// a seal springs up in a burst of confetti, and the cook heads back to
-/// their recipes.
+/// The moment after the last step: the mascot looks down at the finished dish,
+/// then springs up and celebrates in a burst of confetti, while "Completed!"
+/// zooms in, then the dish's cover and how the cook went.
 struct CookFinishedView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasArrived = false
-    @State private var burstStart: Date?
+    @State private var showsTitle = false
+    @State private var showsSummary = false
+    @State private var showsContinue = false
+    @State private var mascotCue: UniMascotCue?
 
     let session: CookSession
     let coverRefreshID: UUID
@@ -17,37 +20,97 @@ struct CookFinishedView: View {
             UniColor.canvas.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                hero
-                message
                 Spacer(minLength: UniSpace.s6)
-                UniWideButton("Back to recipes", tint: UniColor.terracotta, action: done)
-                    .padding(.horizontal, UniSpace.s6)
-                    .padding(.bottom, UniSpace.s6)
-                    .opacity(hasArrived ? 1 : 0)
-                    .offset(y: hasArrived || reduceMotion ? 0 : UniSpace.s6)
+                mascot
+                title
+                    .padding(.top, UniSpace.s10)
+                summary
+                    .padding(.top, UniSpace.s8)
+                Spacer(minLength: UniSpace.s6)
+                UniWideButton("Continue", tint: UniColor.terracotta, cornerRadius: UniRadius.sm, action: done)
+                    .opacity(showsContinue ? 1 : 0)
+                    .offset(y: showsContinue || reduceMotion ? 0 : UniSpace.s6)
             }
-
-            if let burstStart, !reduceMotion {
-                ConfettiBurst(start: burstStart)
-                    .allowsHitTesting(false)
-                    .ignoresSafeArea()
-            }
+            .padding(.horizontal, UniSpace.s6)
+            .padding(.bottom, UniSpace.s6)
         }
         .sensoryFeedback(.success, trigger: hasArrived)
-        .task {
-            withAnimation(reduceMotion ? .easeOut(duration: 0.3) : .spring(response: 0.7, dampingFraction: 0.62)) {
-                hasArrived = true
-            }
-            guard !reduceMotion else { return }
-            try? await Task.sleep(for: .milliseconds(180))
-            burstStart = .now
-        }
+        .task { await arrive() }
+        .task { await celebrate() }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }
 
-    /// The dish's cover, or without one a terracotta wash, since the title
-    /// already reads below.
+    /// Each part lands a beat after the one above it.
+    private func arrive() async {
+        let motion: Animation = reduceMotion ? .easeOut(duration: 0.3) : .spring(response: 0.55, dampingFraction: 0.7)
+        withAnimation(motion) { hasArrived = true }
+        let reveals: [(delay: Int, reveal: () -> Void)] = [
+            (120, { showsTitle = true }),
+            (260, { showsSummary = true }),
+            (260, { showsContinue = true }),
+        ]
+        for step in reveals {
+            if !reduceMotion {
+                try? await Task.sleep(for: .milliseconds(step.delay))
+            }
+            withAnimation(motion) { step.reveal() }
+        }
+    }
+
+    /// The mascot's glance down runs 30 frames at 60 fps. Celebrate fires as
+    /// it glances back up, so the rig cuts straight into the celebration
+    /// rather than ending the glance first, which would drop the trigger.
+    private func celebrate() async {
+        guard !reduceMotion else { return }
+        try? await Task.sleep(for: .milliseconds(180))
+        mascotCue = UniMascotCue(.lookDown)
+        try? await Task.sleep(for: .milliseconds(380))
+        mascotCue = UniMascotCue(.celebrate)
+    }
+
+    private var mascot: some View {
+        UniMascot(size: 96, cue: mascotCue)
+            .scaleEffect(hasArrived || reduceMotion ? 1 : 0.3)
+            .opacity(hasArrived ? 1 : 0)
+    }
+
+    private var title: some View {
+        VStack(spacing: UniSpace.s2) {
+            Text("Completed!")
+                .font(.system(size: 44, weight: .bold, design: .rounded))
+                .foregroundStyle(UniColor.ink1)
+            Text(session.recipeTitle)
+                .uniText(UniFont.title2)
+                .foregroundStyle(UniColor.ink2)
+                .multilineTextAlignment(.center)
+        }
+        .zoomsIn(showsTitle, reduceMotion: reduceMotion)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The dish's cover in a rounded square beside its steps and cook time.
+    private var summary: some View {
+        HStack(spacing: UniSpace.s4) {
+            cover
+                .frame(width: 88, height: 88)
+                .clipShape(RoundedRectangle(cornerRadius: UniRadius.md, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: UniSpace.s1) {
+                Text(steps)
+                    .uniText(UniFont.title1)
+                    .foregroundStyle(UniColor.ink1)
+                Text(cookTime)
+                    .uniText(UniFont.title2)
+                    .foregroundStyle(UniColor.ink2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .zoomsIn(showsSummary, reduceMotion: reduceMotion)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The dish's cover, or without one a terracotta wash.
     @ViewBuilder
     private var cover: some View {
         if session.coverPath != nil {
@@ -57,122 +120,20 @@ struct CookFinishedView: View {
         }
     }
 
-    private var hero: some View {
-        cover
-        .frame(maxWidth: .infinity)
-        .frame(height: 300)
-        .scaleEffect(hasArrived || reduceMotion ? 1 : 1.18)
-        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: UniRadius.lg, bottomTrailingRadius: UniRadius.lg))
-        .overlay(alignment: .bottom) { seal.offset(y: 44) }
-        .ignoresSafeArea(edges: .top)
-        .accessibilityHidden(true)
+    private var steps: String {
+        session.steps.count == 1 ? "1 step" : "\(session.steps.count) steps"
     }
 
-    private var seal: some View {
-        Image(systemName: "checkmark")
-            .font(.system(size: 38, weight: .bold))
-            .foregroundStyle(UniColor.white)
-            .frame(width: 88, height: 88)
-            .background(UniGradient.cta, in: Circle())
-            .overlay(Circle().strokeBorder(UniColor.canvas, lineWidth: 5))
-            .uniShadow(.floatMedium)
-            .scaleEffect(hasArrived ? 1 : 0.3)
-            .rotationEffect(.degrees(hasArrived || reduceMotion ? 0 : -30))
-            .symbolEffect(.bounce, value: hasArrived)
-    }
-
-    private var message: some View {
-        VStack(spacing: UniSpace.s2) {
-            Text("Finished!")
-                .font(.system(size: 44, weight: .bold, design: .rounded))
-                .foregroundStyle(UniColor.ink1)
-            Text(session.recipeTitle)
-                .uniText(UniFont.title2)
-                .foregroundStyle(UniColor.ink2)
-                .multilineTextAlignment(.center)
-            Text(summary)
-                .uniText(UniFont.meta)
-                .padding(.top, UniSpace.s1)
-        }
-        .padding(.horizontal, UniSpace.s6)
-        .padding(.top, UniSpace.s12)
-        .opacity(hasArrived ? 1 : 0)
-        .offset(y: hasArrived || reduceMotion ? 0 : UniSpace.s4)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var summary: String {
-        let steps = session.steps.count == 1 ? "1 step" : "\(session.steps.count) steps"
+    private var cookTime: String {
         let minutes = max(1, Int(Date.now.timeIntervalSince(session.startedAt) / 60))
-        return "\(steps) · cooked in \(DurationText.format(TimerDuration(minimumSeconds: minutes * 60, maximumSeconds: minutes * 60)))"
+        return "Cooked in \(DurationText.format(TimerDuration(minimumSeconds: minutes * 60, maximumSeconds: minutes * 60)))"
     }
 }
 
-/// Paper confetti thrown up from the seal, falling and spinning away over
-/// about two seconds.
-private struct ConfettiBurst: View {
-    let start: Date
-
-    private static let pieces: [Piece] = (0..<70).map { Piece(seed: $0) }
-    private static let colors: [Color] = [
-        UniColor.terracotta, UniColor.terracottaLight, UniColor.terracottaBright, UniColor.surfaceWarm2, UniColor.ink1,
-    ]
-    private static let lifetime: TimeInterval = 2.2
-    /// Where the seal sits: the bottom of the hero, in screen points.
-    private static let sealCenter: CGFloat = 300
-
-    var body: some View {
-        TimelineView(.animation) { timeline in
-            let elapsed = timeline.date.timeIntervalSince(start)
-            Canvas { context, size in
-                guard elapsed < Self.lifetime else { return }
-                let origin = CGPoint(x: size.width / 2, y: Self.sealCenter)
-                for piece in Self.pieces {
-                    let t = elapsed
-                    let x = origin.x + piece.velocity.dx * t
-                    let y = origin.y + piece.velocity.dy * t + 0.5 * 900 * t * t
-                    let fade = max(0, 1 - t / Self.lifetime)
-                    var pieceContext = context
-                    pieceContext.opacity = fade
-                    pieceContext.translateBy(x: x, y: y)
-                    pieceContext.rotate(by: .degrees(piece.spin * t * 360))
-                    let rect = CGRect(x: -piece.size.width / 2, y: -piece.size.height / 2, width: piece.size.width, height: piece.size.height)
-                    pieceContext.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(Self.colors[piece.color]))
-                }
-            }
-        }
-    }
-
-    private struct Piece {
-        let velocity: CGVector
-        let spin: Double
-        let size: CGSize
-        let color: Int
-
-        init(seed: Int) {
-            var generator = SeededGenerator(seed: UInt64(seed) &* 2_654_435_761 &+ 1)
-            let angle = Double.random(in: (-.pi * 0.95)...(-.pi * 0.05), using: &generator)
-            let speed = Double.random(in: 380...820, using: &generator)
-            velocity = CGVector(dx: cos(angle) * speed, dy: sin(angle) * speed)
-            spin = Double.random(in: -2.5...2.5, using: &generator)
-            size = CGSize(width: Double.random(in: 6...11, using: &generator), height: Double.random(in: 9...16, using: &generator))
-            color = Int.random(in: 0..<5, using: &generator)
-        }
-    }
-}
-
-/// The same confetti every time, so the burst is designed, not dice.
-private struct SeededGenerator: RandomNumberGenerator {
-    var state: UInt64
-
-    init(seed: UInt64) {
-        state = seed == 0 ? 0x9E37_79B9_7F4A_7C15 : seed
-    }
-
-    mutating func next() -> UInt64 {
-        state ^= state << 13
-        state ^= state >> 7
-        state ^= state << 17
-        return state
+private extension View {
+    /// Grows from smaller as it fades in; with Reduce Motion it only fades.
+    func zoomsIn(_ isShown: Bool, reduceMotion: Bool) -> some View {
+        scaleEffect(isShown || reduceMotion ? 1 : 0.6)
+            .opacity(isShown ? 1 : 0)
     }
 }

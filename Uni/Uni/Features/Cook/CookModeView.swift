@@ -64,7 +64,8 @@ struct CookModeView: View {
     }
 }
 
-/// Close, the recipe's name, and how far through its steps the cook is.
+/// Close, the recipe's name, and how far through its steps the cook is,
+/// with the mascot cheering them along.
 private struct CookModeHeader: View {
     let session: CookSession
     let close: () -> Void
@@ -89,8 +90,11 @@ private struct CookModeHeader: View {
                 .contentTransition(.numericText())
                 .animation(UniMotion.standard, value: session.activeIndex)
                 .padding(.top, UniSpace.s1)
-            CookProgressBar(activeIndex: session.activeIndex, stepCount: session.steps.count, scrub: scrub)
-                .padding(.vertical, -UniSpace.s3)
+            HStack(spacing: UniSpace.s3) {
+                CookMascot(session: session)
+                CookProgressBar(activeIndex: session.activeIndex, stepCount: session.steps.count, scrub: scrub)
+                    .padding(.vertical, -UniSpace.s3)
+            }
         }
         .padding(.horizontal, UniSpace.s4)
         .padding(.top, UniSpace.s2)
