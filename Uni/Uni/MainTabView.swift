@@ -32,6 +32,9 @@ struct MainTabView: View {
                         .transition(dockTransition)
                 } else {
                     navigationDock
+                        // Cook mode covers the dock without making it
+                        // disappear, so its mascot would keep drawing unseen.
+                        .environment(\.uniMascotIsOnScreen, !cookMode.isPresented)
                         .transition(dockTransition)
                 }
             }

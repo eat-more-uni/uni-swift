@@ -523,6 +523,7 @@ struct UniDockPlayButton: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.uniMascotStage) private var stage
+    @Environment(\.uniMascotIsOnScreen) private var isOnScreen
     @State private var taps = 0
     @State private var isBreathing = false
     @State private var isMascotAway = false
@@ -617,6 +618,7 @@ struct UniDockPlayButton: View {
                     takesStage: false
                 )
                 .opacity(isMascotAway ? 0 : 1)
+                .environment(\.uniMascotIsOnScreen, isOnScreen && !isMascotAway)
             }
         }
     }
