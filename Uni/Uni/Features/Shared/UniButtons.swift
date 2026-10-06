@@ -268,13 +268,30 @@ struct UniWideButton: View {
     private let title: String
     private let tint: Color
     private let style: Style
+    /// Rounds a rectangle instead of drawing a capsule.
+    private let cornerRadius: CGFloat?
     private let action: () -> Void
 
-    init(_ title: String, tint: Color, style: Style = .filled, action: @escaping () -> Void) {
+    init(
+        _ title: String,
+        tint: Color,
+        style: Style = .filled,
+        cornerRadius: CGFloat? = nil,
+        action: @escaping () -> Void
+    ) {
         self.title = title
         self.tint = tint
         self.style = style
+        self.cornerRadius = cornerRadius
         self.action = action
+    }
+
+    private var shape: AnyShape {
+        if let cornerRadius {
+            AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        } else {
+            AnyShape(Capsule())
+        }
     }
 
     var body: some View {
@@ -289,19 +306,19 @@ struct UniWideButton: View {
                 .frame(height: 40)
                 .background {
                     if style == .filled {
-                        Capsule().fill(tint)
+                        shape.fill(tint)
                     } else {
-                        Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
+                        shape.stroke(UniColor.hairlineStrong, lineWidth: 1)
                     }
                 }
-                .contentShape(Capsule())
+                .contentShape(shape)
         }
         .buttonStyle(UniGrowStyle())
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 }
 
-/// A compact tag filter, filled gray while selected and outlined otherwise.
+/// A capsule filter tag, filled while selected.
 struct UniTagChip: View {
     let title: String
     let isSelected: Bool
@@ -317,9 +334,10 @@ struct UniTagChip: View {
                 .frame(height: 26)
                 .background(isSelected ? UniColor.selectionHighlight : .clear, in: Capsule())
                 .overlay {
-                    if !isSelected {
-                        Capsule().strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
-                    }
+                    Capsule().strokeBorder(
+                        isSelected ? UniColor.selectionHighlight : UniColor.hairlineStrong,
+                        lineWidth: 1
+                    )
                 }
         }
         .buttonStyle(UniGrowStyle())
