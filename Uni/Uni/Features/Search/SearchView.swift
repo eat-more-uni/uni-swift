@@ -137,7 +137,7 @@ struct KitchenSearchDropdown: View {
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s3) {
             if trimmedQuery.isEmpty, selectedTags.isEmpty {
-                yourTags
+                nothingTyped
             } else {
                 if !tagSuggestions.isEmpty {
                     suggestions
@@ -158,23 +158,11 @@ struct KitchenSearchDropdown: View {
         .shadow(color: .black.opacity(0.12), radius: 18, y: 8)
     }
 
-    private var yourTags: some View {
-        VStack(alignment: .leading, spacing: UniSpace.s2) {
-            Text("Your tags")
-                .uniText(UniFont.overline)
-            if availableTags.isEmpty {
-                Text("Search titles, ingredients, and tags in your kitchen.")
-                    .uniText(UniFont.bodySmall)
-                    .foregroundStyle(UniColor.ink3)
-            } else {
-                TagFlowLayout {
-                    ForEach(availableTags, id: \.self) { tag in
-                        UniTagChip(title: tag, isSelected: false) { selectTag(tag) }
-                    }
-                }
-            }
-        }
-        .padding(.vertical, UniSpace.s1)
+    /// Before anything is typed, the mascot ponders what to look for.
+    private var nothingTyped: some View {
+        UniMascot(size: 40, activity: .thinking)
+            .padding(.vertical, UniSpace.s4)
+            .frame(maxWidth: .infinity)
     }
 
     private var suggestions: some View {
