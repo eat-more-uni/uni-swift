@@ -157,7 +157,6 @@ struct CookProgressBar: View {
             .frame(height: 28)
             .contentShape(Rectangle())
             .gesture(scrubGesture)
-            .sensoryFeedback(.selection, trigger: shownIndex)
             .accessibilityElement()
             .accessibilityLabel("Step")
             .accessibilityValue("\(activeIndex + 1) of \(stepCount)")
@@ -242,7 +241,6 @@ struct CookStepCarousel: View {
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
             focusNearestStop(to: offset)
         }
-        .sensoryFeedback(.selection, trigger: session.activeIndex)
         .onChange(of: session.activeIndex) { chipPopovers.shown = nil }
         // A new timer can land below the screen under a long step; bring it up.
         .onChange(of: session.timers.map(\.id)) { old, new in
@@ -434,4 +432,3 @@ struct CookStepStops: ScrollTargetBehavior {
         offset < range.lowerBound ? range.lowerBound - offset : max(0, offset - range.upperBound)
     }
 }
-

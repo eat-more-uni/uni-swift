@@ -51,7 +51,6 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
         .contentShape(Capsule())
         .gesture(scrubGesture)
         .modifier(DockGlassIfNeeded(isOn: drawsGlass))
-        .sensoryFeedback(.selection, trigger: target)
     }
 
     private var itemWidth: CGFloat {

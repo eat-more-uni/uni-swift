@@ -39,7 +39,6 @@ struct FolderMembershipPanel: View {
         }
         .padding(.top, UniSpace.s2)
         .padding(.bottom, UniSpace.s6)
-        .sensoryFeedback(.selection, trigger: folderIDs)
     }
 
     /// Shows the change at once and undoes it if the save fails.

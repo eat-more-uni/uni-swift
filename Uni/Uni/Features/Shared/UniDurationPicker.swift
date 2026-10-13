@@ -58,7 +58,6 @@ struct UniDurationWheels: View {
             wheel("sec", selection: parts.seconds, range: 0..<60)
         }
         .frame(height: 140)
-        .sensoryFeedback(.selection, trigger: seconds)
     }
 
     private func wheel(_ unit: String, selection: Binding<Int>, range: Range<Int>) -> some View {

@@ -593,6 +593,9 @@ struct RecipeEditorView: View {
         .toolbar(.hidden, for: .navigationBar)
         .uniCanvasBackground()
         .hidesDock()
+        .sensoryFeedback(.error, trigger: editor.hasConflict) { _, conflict in conflict }
+        .sensoryFeedback(.error, trigger: editor.errorMessage != nil) { _, failed in failed }
+        .sensoryFeedback(.error, trigger: coverError != nil) { _, failed in failed }
         .overlay {
             if editor.isLoading {
                 ProgressView("Loading recipe")

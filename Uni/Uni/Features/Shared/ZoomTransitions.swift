@@ -29,19 +29,16 @@ private struct ContractExpandTap: ViewModifier {
     let action: () -> Void
 
     @State private var scale: CGFloat = 1
-    @State private var taps = 0
 
     func body(content: Content) -> some View {
         content
             .scaleEffect(scale)
             .onTapGesture { open() }
-            .sensoryFeedback(.impact(weight: .light), trigger: taps)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { action() }
     }
 
     private func open() {
-        taps += 1
         Task { @MainActor in
             withAnimation(UniMotion.contract) { scale = UniMotion.contractScale }
             try? await Task.sleep(for: UniMotion.contractDuration)

@@ -48,7 +48,6 @@ private struct UniIconGlyph: View {
 /// A system-style icon button with no glass behind it.
 struct UniIconButton: View {
     @Environment(\.isEnabled) private var isEnabled
-    @State private var taps = 0
 
     private let title: String
     private let systemImage: String
@@ -72,14 +71,12 @@ struct UniIconButton: View {
 
     var body: some View {
         Button {
-            taps += 1
             action()
         } label: {
             UniIconGlyph(systemImage: systemImage, size: size, tint: tint)
                 .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(UniGrowStyle())
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .accessibilityLabel(title)
     }
 }
@@ -126,7 +123,6 @@ struct UniTextButton: View {
     }
 
     @Environment(\.isEnabled) private var isEnabled
-    @State private var taps = 0
 
     private let title: String
     private let tint: Color
@@ -150,7 +146,6 @@ struct UniTextButton: View {
 
     var body: some View {
         Button {
-            taps += 1
             action()
         } label: {
             // Sized to the widest title it can show, so a title that
@@ -175,7 +170,6 @@ struct UniTextButton: View {
                 .animation(UniMotion.standard, value: title)
         }
         .buttonStyle(UniGrowStyle())
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 }
 
@@ -263,8 +257,6 @@ struct UniWideButton: View {
         case plain
     }
 
-    @State private var taps = 0
-
     private let title: String
     private let tint: Color
     private let style: Style
@@ -296,7 +288,6 @@ struct UniWideButton: View {
 
     var body: some View {
         Button {
-            taps += 1
             action()
         } label: {
             Text(title)
@@ -314,7 +305,6 @@ struct UniWideButton: View {
                 .contentShape(shape)
         }
         .buttonStyle(UniGrowStyle())
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 }
 
@@ -341,7 +331,6 @@ struct UniTagChip: View {
                 }
         }
         .buttonStyle(UniGrowStyle())
-        .sensoryFeedback(.selection, trigger: isSelected)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -396,7 +385,6 @@ struct UniSegmentedPicker<Option: Hashable>: View {
             .contentShape(Capsule())
         }
         .buttonStyle(UniGrowStyle())
-        .sensoryFeedback(.selection, trigger: isSelected)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -450,7 +438,6 @@ struct UniUnderlinedPicker<Option: Hashable>: View {
         }
         .contentShape(Rectangle())
         .gesture(scrubGesture)
-        .sensoryFeedback(.selection, trigger: selection)
     }
 
     private var itemWidth: CGFloat {
@@ -524,7 +511,6 @@ struct UniDockPlayButton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.uniMascotStage) private var stage
     @Environment(\.uniMascotIsOnScreen) private var isOnScreen
-    @State private var taps = 0
     @State private var isBreathing = false
     @State private var isMascotAway = false
     @State private var idleMoment: UniMascotCue?
@@ -537,7 +523,6 @@ struct UniDockPlayButton: View {
 
     var body: some View {
         Button {
-            taps += 1
             action()
         } label: {
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isCounting)) { context in
@@ -547,7 +532,6 @@ struct UniDockPlayButton: View {
             .contentShape(Circle())
         }
         .buttonStyle(UniShrinkStyle())
-        .sensoryFeedback(.impact(weight: .medium), trigger: taps)
         .sensoryFeedback(.warning, trigger: timer == .done) { _, isDone in isDone }
         .accessibilityLabel(title)
         .onAppear {
@@ -657,8 +641,6 @@ struct UniActionButton: View {
     }
 
     @Environment(\.isEnabled) private var isEnabled
-    @State private var taps = 0
-
     let title: String
     let systemImage: String
     var tint: Color = UniColor.terracotta
@@ -667,7 +649,6 @@ struct UniActionButton: View {
 
     var body: some View {
         Button {
-            taps += 1
             action()
         } label: {
             HStack(spacing: UniSpace.s2) {
@@ -685,7 +666,6 @@ struct UniActionButton: View {
             .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(UniGrowStyle())
-        .sensoryFeedback(.impact(weight: .medium), trigger: taps)
     }
 }
 
@@ -714,7 +694,6 @@ struct UniToggleIconButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(UniGrowStyle())
-        .sensoryFeedback(.selection, trigger: isOn)
         .accessibilityLabel(isOn ? onTitle : title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
@@ -722,8 +701,6 @@ struct UniToggleIconButton: View {
 
 /// A card or tile that does something when tapped.
 struct UniTileButton<Label: View>: View {
-    @State private var taps = 0
-
     private let action: () -> Void
     private let label: Label
 
@@ -734,13 +711,11 @@ struct UniTileButton<Label: View>: View {
 
     var body: some View {
         Button {
-            taps += 1
             action()
         } label: {
             label
         }
         .buttonStyle(UniShrinkStyle())
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 }
 
@@ -775,7 +750,6 @@ enum UniFloatingButtonMetrics {
 /// recipe's back, save and options buttons.
 struct UniFloatingButton<Glyph: View>: View {
     @Environment(\.isEnabled) private var isEnabled
-    @State private var taps = 0
 
     private let title: String
     private let filled: Bool
@@ -810,7 +784,6 @@ struct UniFloatingButton<Glyph: View>: View {
 
     private func button(shape: RoundedRectangle) -> some View {
         Button {
-            taps += 1
             action()
         } label: {
             glyph
@@ -820,7 +793,6 @@ struct UniFloatingButton<Glyph: View>: View {
                 .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(UniShrinkStyle())
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .accessibilityLabel(title)
     }
 }
@@ -835,7 +807,6 @@ extension UniFloatingButton where Glyph == UniFloatingSymbol {
 /// Its height is fixed while its width follows the label.
 struct UniLabeledIconButton: View {
     @Environment(\.isEnabled) private var isEnabled
-    @State private var taps = 0
 
     let title: String
     let systemImage: String
@@ -859,7 +830,6 @@ struct UniLabeledIconButton: View {
 
     private func button(shape: RoundedRectangle) -> some View {
         Button {
-            taps += 1
             action()
         } label: {
             VStack(spacing: 2) {
@@ -879,7 +849,6 @@ struct UniLabeledIconButton: View {
             .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(UniShrinkStyle())
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .accessibilityLabel(title)
     }
 }
@@ -887,7 +856,6 @@ struct UniLabeledIconButton: View {
 /// A text action in the same floating chrome as an icon button.
 struct UniFloatingTextButton: View {
     @Environment(\.isEnabled) private var isEnabled
-    @State private var taps = 0
 
     let title: String
     var tint: Color = UniColor.action
@@ -925,7 +893,6 @@ struct UniFloatingTextButton: View {
 
     private var button: some View {
         Button {
-            taps += 1
             action()
         } label: {
             ZStack {
@@ -941,7 +908,6 @@ struct UniFloatingTextButton: View {
                 .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(UniShrinkStyle())
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 }
 
