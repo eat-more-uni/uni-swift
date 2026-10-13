@@ -532,9 +532,6 @@ struct RecipeEditorView: View {
     @State private var instructionSelections: [UUID: NSRange] = [:]
     @State private var activeInstructionEditorID: UUID?
     @State private var page = RecipeEditorPage.cover
-    @State private var dockPageProgress: CGFloat?
-    @GestureState(resetTransaction: Transaction(animation: UniMotion.glide))
-    private var pageDragX: CGFloat = 0
     @State private var undoStates: [RecipeEditorViewModel.EditState] = []
     @State private var redoStates: [RecipeEditorViewModel.EditState] = []
     @State private var focusedEditStart: RecipeEditorViewModel.EditState?
@@ -648,8 +645,7 @@ struct RecipeEditorView: View {
                     UniPageDock(
                         selection: pageSelection,
                         options: RecipeEditorPage.allCases,
-                        title: \.title,
-                        scrubProgress: $dockPageProgress
+                        title: \.title
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -696,39 +692,13 @@ struct RecipeEditorView: View {
                 + UniSpace.s4 * CGFloat(RecipeEditorPage.allCases.count - 1),
             alignment: .leading
         )
-        .offset(x: -editorPageProgress(stride: stride) * stride)
+        .offset(x: -CGFloat(page.rawValue) * stride)
         .contentShape(Rectangle())
-        .simultaneousGesture(pageSwipe)
-    }
-
-    private var pageSwipe: some Gesture {
-        DragGesture(minimumDistance: 24)
-            .updating($pageDragX) { value, dragX, _ in
-                guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
-                let atFirstPage = page == .cover && value.translation.width > 0
-                let atLastPage = page == .instructions && value.translation.width < 0
-                dragX = atFirstPage || atLastPage ? 0 : value.translation.width
-            }
-            .onEnded { value in
-                let dx = value.translation.width
-                let dy = value.translation.height
-                guard abs(dx) > 50, abs(dx) > abs(dy) * 1.5 else { return }
-                let rawValue = page.rawValue + (dx < 0 ? 1 : -1)
-                guard let next = RecipeEditorPage(rawValue: rawValue) else { return }
-                move(to: next)
-            }
     }
 
     private func move(to newPage: RecipeEditorPage) {
         guard newPage != page else { return }
         withAnimation(UniMotion.glide) { page = newPage }
-    }
-
-    private func editorPageProgress(stride: CGFloat) -> CGFloat {
-        if let dockPageProgress { return dockPageProgress }
-        guard stride > 0 else { return CGFloat(page.rawValue) }
-        let progress = CGFloat(page.rawValue) - pageDragX / stride
-        return min(CGFloat(RecipeEditorPage.allCases.count - 1), max(0, progress))
     }
 
     private var coverPage: some View {
