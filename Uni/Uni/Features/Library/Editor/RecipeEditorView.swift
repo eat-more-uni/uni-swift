@@ -1168,7 +1168,12 @@ struct RecipeEditorView: View {
             }
 
             EditorAddRow("Add ingredient") {
-                performEdit { editor.ingredients.append(.init()) }
+                let ingredient = RecipeEditorViewModel.EditableIngredient()
+                performEdit { editor.ingredients.append(ingredient) }
+                Task { @MainActor in
+                    await Task.yield()
+                    focusedField = .ingredient(ingredient.id, .name)
+                }
             }
             .accessibilityIdentifier("recipe-add-ingredient")
 
