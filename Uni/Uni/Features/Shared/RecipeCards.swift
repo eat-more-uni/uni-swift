@@ -325,7 +325,6 @@ struct RecipeSelectionButton<Label: View>: View {
                 .animation(UniMotion.standard, value: isSelected)
         }
         .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: isSelected)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

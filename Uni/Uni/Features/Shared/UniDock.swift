@@ -174,7 +174,6 @@ struct UniPageDock<Option: Hashable>: View {
         .gesture(scrubGesture)
         .uniDockGlass(in: Capsule())
         .padding(.horizontal, UniSpace.s4)
-        .sensoryFeedback(.selection, trigger: target)
     }
 
     private var itemWidth: CGFloat {

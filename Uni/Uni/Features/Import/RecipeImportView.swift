@@ -243,6 +243,8 @@ struct RecipeImportView: View {
                     }
                 }
         }
+        .sensoryFeedback(.success, trigger: importer.result != nil) { _, imported in imported }
+        .sensoryFeedback(.error, trigger: importer.failure != nil) { _, failed in failed }
         .sheet(
             isPresented: $editorSession.isPresented,
             onDismiss: editorDismissed
