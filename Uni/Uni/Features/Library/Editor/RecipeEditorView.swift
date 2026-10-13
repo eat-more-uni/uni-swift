@@ -656,6 +656,7 @@ struct RecipeEditorView: View {
             }
             .padding(.bottom, UniSpace.s2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .ignoresSafeArea(activeInstructionID == nil ? .keyboard : [], edges: .bottom)
             .clipped()
         }
         .animation(UniMotion.liquid, value: activeInstructionID)
