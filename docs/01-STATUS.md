@@ -64,6 +64,8 @@ blocker clears.
 schema. TikTok and Instagram captions need an official API grant or an OS
 share-extension path. Pre-import also needs a corpus of recipes to import from.
 Until then the New sheet offers scratch and URL.
+The proposed release plan is in `social-recipe-import-handoff.md`; none of its
+releases are implemented yet.
 
 **Feed.** Blocked on the visibility model: a `visibility` column, a second set
 of RLS policies, public author profiles, and an answer on moderation. Folder

@@ -49,6 +49,10 @@ next stage.
 the three features that stay behind a Coming soon screen. Read it, don't paste
 it as a stage.
 
+`social-recipe-import-handoff.md` is a separate, release-by-release plan for
+replacing the social-import Coming soon path. It is not one of the six design
+stages. Start it only when that work is requested.
+
 ## Design system
 
 `design-system.md` is the design system: tokens, components, motion and copy
