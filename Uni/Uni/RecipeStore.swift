@@ -300,7 +300,8 @@ final class RecipeStore {
         }
     }
 
-    func createFolder(named name: String) async throws {
+    @discardableResult
+    func createFolder(named name: String) async throws -> Folder {
         guard name.trimmed.caseInsensitiveCompare("Draft") != .orderedSame else {
             throw FolderError.reservedName
         }
@@ -317,6 +318,7 @@ final class RecipeStore {
                 .value
             folders.append(folder)
             sortFolders()
+            return folder
         } catch {
             throw FolderError.wrapping(error)
         }

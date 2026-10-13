@@ -4,6 +4,9 @@ import SwiftUI
 /// files or unfiles the recipe at once; there's nothing to confirm.
 struct FolderMembershipPanel: View {
     @State private var pending: Set<UUID> = []
+    @State private var showsCreate = false
+    @State private var draftName = ""
+    @State private var isCreating = false
     @State private var errorMessage: String?
 
     let store: RecipeStore
@@ -19,6 +22,13 @@ struct FolderMembershipPanel: View {
                     .padding(.horizontal, UniSpace.s8)
             }
             MasonryLayout(horizontalSpacing: UniSpace.s6, verticalSpacing: UniSpace.s5) {
+                NewFolderTile(shape: .landscape) {
+                    draftName = ""
+                    showsCreate = true
+                }
+                .disabled(isCreating)
+                .accessibilityIdentifier("folder-membership-new-folder")
+
                 ForEach(FolderOrdering.visible(store.folders)) { folder in
                     UniTileButton {
                         Task { await toggle(folder) }
@@ -39,6 +49,14 @@ struct FolderMembershipPanel: View {
         }
         .padding(.top, UniSpace.s2)
         .padding(.bottom, UniSpace.s6)
+        .alert("New Folder", isPresented: $showsCreate) {
+            TextField("Folder name", text: $draftName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create") { Task { await createAndSelectFolder(named: draftName) } }
+                .disabled(draftName.trimmed.isEmpty)
+        } message: {
+            Text("Name this folder.")
+        }
     }
 
     /// Shows the change at once and undoes it if the save fails.
@@ -54,6 +72,21 @@ struct FolderMembershipPanel: View {
         } catch {
             folderIDs = before
             errorMessage = "Couldn’t update \(folder.name). Try again."
+        }
+    }
+
+    private func createAndSelectFolder(named name: String) async {
+        isCreating = true
+        defer { isCreating = false }
+        do {
+            let folder = try await store.createFolder(named: name)
+            try await store.setFolder(folder.id, for: recipeID, assigned: true)
+            if !folderIDs.contains(folder.id) {
+                folderIDs.append(folder.id)
+            }
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 }
