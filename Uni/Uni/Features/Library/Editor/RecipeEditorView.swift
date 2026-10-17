@@ -1068,18 +1068,17 @@ struct RecipeEditorView: View {
                             Text(tag)
                                 .uniText(UniFont.meta)
                             Button {
-                                performEdit { editor.removeTag(tag) }
+                                performTagEdit { editor.removeTag(tag) }
                             } label: {
                                 Image(systemName: "xmark")
                                     .font(.system(size: 10, weight: .semibold))
-                                    .frame(width: 18, height: 18)
+                                    .frame(width: 44, height: 44)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Remove tag \(tag)")
                         }
                         .padding(.leading, UniSpace.s2)
-                        .padding(.trailing, 5)
-                        .frame(height: 28)
+                        .frame(minHeight: 44)
                         .background(UniColor.surfaceWarm2, in: Capsule())
                     }
                 }
@@ -1090,20 +1089,24 @@ struct RecipeEditorView: View {
                     .textInputAutocapitalization(.words)
                     .submitLabel(.done)
                     .focused($focusedField, equals: .tag)
-                    .onSubmit { performEdit { editor.addTag() } }
+                    .onSubmit { performTagEdit { editor.addTag() } }
                     .accessibilityIdentifier("recipe-tag-input")
 
                 Button {
-                    performEdit { editor.addTag() }
+                    performTagEdit { editor.addTag() }
                 } label: {
                     Image(systemName: "plus")
-                        .frame(width: 34, height: 34)
+                        .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add tag")
             }
             .padding(.horizontal, UniSpace.s3)
             .frame(minHeight: 52)
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                TapGesture().onEnded { focusedField = .tag }
+            )
             .overlay {
                 RoundedRectangle(cornerRadius: UniRadius.md)
                     .strokeBorder(
@@ -1122,14 +1125,14 @@ struct RecipeEditorView: View {
                 TagFlowLayout {
                     ForEach(tagSuggestions, id: \.self) { suggestion in
                         Button {
-                            performEdit { editor.addTag(suggestion) }
+                            performTagEdit { editor.addTag(suggestion) }
                         } label: {
                             Text(suggestion)
                         }
                         .buttonStyle(.plain)
                         .uniText(UniFont.meta)
                         .padding(.horizontal, UniSpace.s2)
-                        .frame(height: 24)
+                        .frame(minHeight: 44)
                         .background(UniColor.surfaceWarm2, in: Capsule())
                         .accessibilityLabel("Add tag \(suggestion)")
                     }
@@ -1352,6 +1355,18 @@ struct RecipeEditorView: View {
         let before = editor.editState
         edit()
         recordUndo(before)
+    }
+
+    private func performTagEdit(_ edit: () -> Void) {
+        let keepsFocus = focusedField == .tag
+        commitFocusedEdit()
+        let before = editor.editState
+        edit()
+        recordUndo(before)
+        if keepsFocus {
+            focusedField = .tag
+            focusedEditStart = editor.editState
+        }
     }
 
     private func performInstructionEdit(_ edit: () -> Void) {
@@ -1641,7 +1656,7 @@ private struct IngredientEditorRow: View {
                     .foregroundStyle(ingredient.quantity.isEmpty ? UniColor.ink3 : UniColor.ink1)
                     .lineLimit(1)
                     .padding(.horizontal, UniSpace.s3)
-                    .frame(minWidth: 72, alignment: .trailing)
+                    .frame(minWidth: 96, alignment: .trailing)
                     .frame(minHeight: 64, alignment: .trailing)
                     .padding(.trailing, controlGutter)
                     .background(
@@ -1650,6 +1665,7 @@ private struct IngredientEditorRow: View {
                     )
             }
             .buttonStyle(.plain)
+            .contentShape(Rectangle())
             .accessibilityLabel(amountAccessibilityLabel)
         }
         .overlay {
@@ -1780,8 +1796,14 @@ private struct InstructionEditorRow: View {
 }
 
 private struct IngredientAmountPanel: View {
+    private enum Field {
+        case quantity
+        case unit
+    }
+
     @Binding var ingredient: RecipeEditorViewModel.EditableIngredient
     let dismiss: () -> Void
+    @FocusState private var focusedField: Field?
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s4) {
@@ -1797,6 +1819,7 @@ private struct IngredientAmountPanel: View {
                     .multilineTextAlignment(.center)
                     .keyboardType(.decimalPad)
                     .frame(maxWidth: .infinity, minHeight: 48)
+                    .focused($focusedField, equals: .quantity)
                     .accessibilityIdentifier("recipe-ingredient-quantity-\(ingredient.id)")
 
                 panelDivider
@@ -1814,6 +1837,7 @@ private struct IngredientAmountPanel: View {
                 .font(UniFont.body.font)
                 .padding(.horizontal, UniSpace.s3)
                 .frame(minHeight: 48)
+                .focused($focusedField, equals: .unit)
                 .overlay {
                     RoundedRectangle(cornerRadius: UniRadius.md)
                         .strokeBorder(UniColor.hairlineStrong, lineWidth: 1)
@@ -1824,6 +1848,7 @@ private struct IngredientAmountPanel: View {
         }
         .padding(.horizontal, UniSpace.s5)
         .padding(.bottom, UniSpace.s4)
+        .task { focusedField = .quantity }
     }
 
     private var panelDivider: some View {
@@ -1845,7 +1870,9 @@ private struct IngredientAmountPanel: View {
     }
 
     private func adjustAmount(by change: Double) {
+        let field = focusedField ?? .quantity
         numericAmount.wrappedValue = min(1_000, max(0, numericAmount.wrappedValue + change))
+        focusedField = field
     }
 
     private var numericAmount: Binding<Double> {
