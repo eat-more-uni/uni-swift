@@ -17,7 +17,26 @@ struct FolderRecipeSelectionView: View {
     let mode: FolderRecipeSelectionMode
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            UniGrabBar()
+                .padding(.top, UniSpace.s2)
+
+            HStack(spacing: UniSpace.s3) {
+                Text(mode == .add ? "Add to \(folder.name)" : "Edit \(folder.name)")
+                    .uniText(UniFont.sheetTitle)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if mode == .edit, !recipes.isEmpty {
+                    UniTextButton(selectionButtonTitle) { toggleAll() }
+                        .disabled(isSaving)
+                }
+                UniIconButton("Close", systemImage: "xmark", size: .navigation) { dismiss() }
+                    .disabled(isSaving)
+            }
+            .padding(.horizontal, UniSpace.s5)
+            .frame(minHeight: 52)
+
             ScrollView {
                 if viewMode == .gallery {
                     gallery
@@ -25,6 +44,7 @@ struct FolderRecipeSelectionView: View {
                     list
                 }
             }
+            .scrollBounceBehavior(.basedOnSize)
             .uniEmptyState(
                 UniEmptyState(
                     title: mode == .add ? "No recipes to add" : "Empty folder",
@@ -32,37 +52,26 @@ struct FolderRecipeSelectionView: View {
                 ),
                 when: recipes.isEmpty
             )
-            .navigationTitle(mode == .add ? "Add to \(folder.name)" : "Edit \(folder.name)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                UniToolbarItem(placement: .cancellationAction) {
-                    UniCloseButton("Cancel") { dismiss() }
-                        .disabled(isSaving)
-                }
-                UniToolbarItem(placement: .primaryAction) {
-                    if mode == .edit, !recipes.isEmpty {
-                        UniTextButton(selectionButtonTitle) { toggleAll() }
-                            .disabled(isSaving)
-                    }
-                }
+
+            if !recipes.isEmpty {
+                actionBar
             }
-            .safeAreaInset(edge: .bottom) {
-                if !recipes.isEmpty {
-                    actionBar
-                }
+        }
+        .background(UniColor.canvas)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.hidden)
+        .presentationBackground(UniColor.canvas)
+        .overlay {
+            if isSaving {
+                ProgressView()
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
-            .overlay {
-                if isSaving {
-                    ProgressView()
-                        .padding()
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-                }
-            }
-            .alert("Couldn’t Update Folder", isPresented: showsError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "The folder could not be updated.")
-            }
+        }
+        .alert("Couldn’t Update Folder", isPresented: showsError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "The folder could not be updated.")
         }
     }
 
@@ -83,29 +92,17 @@ struct FolderRecipeSelectionView: View {
     }
 
     private var list: some View {
-        LazyVStack(spacing: 0) {
+        LazyVStack(spacing: UniSpace.s2) {
             ForEach(recipes) { recipe in
-                Button { toggle(recipe) } label: {
-                    HStack(spacing: UniSpace.s3) {
-                        selectionMark(for: recipe)
-                        RecipeCoverImage(
-                            path: recipe.coverPath,
-                            refreshID: store.coverRefreshID(for: recipe.id)
-                        )
-                        .frame(width: 52, height: 52)
-                        .clipShape(RoundedRectangle(cornerRadius: UniRadius.sm))
-                        Text(recipe.displayTitle)
-                            .foregroundStyle(UniColor.ink1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(.horizontal, UniSpace.s4)
-                    .padding(.vertical, UniSpace.s2)
-                    .contentShape(Rectangle())
+                UniTileButton { toggle(recipe) } label: {
+                    RecipeCardRow(recipe: recipe, coverRefreshID: store.coverRefreshID(for: recipe.id))
+                        .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
+                        .overlay { selectionOutline(for: recipe) }
                 }
-                .buttonStyle(.plain)
-                Divider().padding(.leading, 96)
+                .accessibilityAddTraits(selectedIDs.contains(recipe.id) ? .isSelected : [])
             }
         }
+        .padding(UniSpace.s4)
     }
 
     private var gallery: some View {
@@ -114,25 +111,13 @@ struct FolderRecipeSelectionView: View {
             spacing: UniSpace.s4
         ) {
             ForEach(recipes) { recipe in
-                Button { toggle(recipe) } label: {
-                    VStack(alignment: .leading, spacing: UniSpace.s2) {
-                        RecipeCoverImage(
-                            path: recipe.coverPath,
-                            refreshID: store.coverRefreshID(for: recipe.id),
-                            placeholderTitle: recipe.displayTitle
-                        )
-                        .aspectRatio(4 / 3, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
-                        HStack {
-                            Text(recipe.displayTitle)
-                                .uniText(UniFont.label)
-                                .lineLimit(2)
-                            Spacer(minLength: UniSpace.s1)
-                            selectionMark(for: recipe)
-                        }
-                    }
+                UniTileButton { toggle(recipe) } label: {
+                    RecipeCard(recipe: recipe, coverRefreshID: store.coverRefreshID(for: recipe.id))
+                        .padding(UniSpace.s2)
+                        .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
+                        .overlay { selectionOutline(for: recipe) }
                 }
-                .buttonStyle(.plain)
+                .accessibilityAddTraits(selectedIDs.contains(recipe.id) ? .isSelected : [])
             }
         }
         .padding(UniSpace.s4)
@@ -141,13 +126,12 @@ struct FolderRecipeSelectionView: View {
     private var actionBar: some View {
         HStack(spacing: UniSpace.s3) {
             if mode == .add {
-                Button(addButtonTitle) { Task { await add() } }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity)
+                UniWideButton(addButtonTitle, tint: UniColor.selected) { Task { await add() } }
                     .disabled(selectedIDs.isEmpty || isSaving)
             } else {
-                Button("Remove", role: .destructive) { Task { await remove() } }
-                    .buttonStyle(.bordered)
+                UniWideButton("Remove", tint: UniColor.destructive, style: .plain) {
+                    Task { await remove() }
+                }
                     .disabled(selectedIDs.isEmpty || isSaving)
 
                 Menu {
@@ -156,13 +140,16 @@ struct FolderRecipeSelectionView: View {
                     }
                 } label: {
                     Label("Move", systemImage: "folder")
+                        .font(UniFont.button.font)
+                        .foregroundStyle(UniColor.white)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(UniColor.selected, in: Capsule())
                 }
-                .buttonStyle(.borderedProminent)
                 .disabled(selectedIDs.isEmpty || destinations.isEmpty || isSaving)
             }
         }
         .padding(UniSpace.s4)
-        .background(.bar)
+        .background(UniColor.canvas)
     }
 
     private var addButtonTitle: String {
@@ -176,8 +163,13 @@ struct FolderRecipeSelectionView: View {
         )
     }
 
-    private func selectionMark(for recipe: Recipe) -> some View {
-        RecipeSelectionMark(isSelected: selectedIDs.contains(recipe.id))
+    private func selectionOutline(for recipe: Recipe) -> some View {
+        RoundedRectangle(cornerRadius: UniRadius.md)
+            .strokeBorder(
+                selectedIDs.contains(recipe.id) ? UniColor.selected : UniColor.hairline,
+                lineWidth: selectedIDs.contains(recipe.id) ? 2 : 1
+            )
+            .allowsHitTesting(false)
     }
 
     private func toggle(_ recipe: Recipe) {
