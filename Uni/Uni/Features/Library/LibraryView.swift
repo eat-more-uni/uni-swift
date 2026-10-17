@@ -202,7 +202,7 @@ struct LibraryView: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: UniRadius.md)
-                .strokeBorder(Color.white, lineWidth: 1)
+                .strokeBorder(UniColor.canvasInverse, lineWidth: 1)
                 .opacity(isSearching || showsSearchOutline ? 1 : 0)
         }
     }
