@@ -5,6 +5,12 @@ import SwiftUI
 struct MainTabView: View {
     @State private var selectedItem = UniDockItem.kitchen
     @State private var showsNewSheet = false
+    @State private var showsManualEditor = false
+    @State private var showsImport = false
+    @State private var showsDrafts = false
+    @State private var showsFolderPrompt = false
+    @State private var folderName = ""
+    @State private var folderError: String?
     @State private var store = RecipeStore()
     @State private var dockScroll = DockScrollState()
     @State private var dockOverride = UniDockOverride()
@@ -51,8 +57,36 @@ struct MainTabView: View {
         .onChange(of: selectedItem) {
             withAnimation(UniMotion.glide) { dockScroll.reset() }
         }
-        .sheet(isPresented: $showsNewSheet) {
-            NewSheet(store: store)
+        .uniPanel(isPresented: $showsNewSheet, title: "New") { _ in
+            NewActionPanel(
+                drafts: store.recipes.filter { $0.status == .draft },
+                coverRefreshID: store.coverRefreshID(for:),
+                choose: chooseNewAction
+            )
+        }
+        .sheet(isPresented: $showsManualEditor) {
+            NavigationStack {
+                RecipeEditorView(store: store) { showsManualEditor = false }
+            }
+        }
+        .sheet(isPresented: $showsImport) {
+            RecipeImportView(store: store) { showsImport = false }
+        }
+        .sheet(isPresented: $showsDrafts) {
+            DraftsView(store: store)
+        }
+        .alert("New folder", isPresented: $showsFolderPrompt) {
+            TextField("Name", text: $folderName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create") { createFolder() }
+                .disabled(folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } message: {
+            Text("Name this folder.")
+        }
+        .alert("Folder error", isPresented: showsFolderError) {
+            Button("OK") { folderError = nil }
+        } message: {
+            Text(folderError ?? "")
         }
         .task {
             guard let metadata = try? await supabase.auth.session.user.userMetadata else { return }
@@ -93,6 +127,39 @@ struct MainTabView: View {
         withAnimation(UniMotion.glide) { selectedItem = items[index + step] }
     }
 
+    private func chooseNewAction(_ action: NewPanelAction) {
+        showsNewSheet = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            switch action {
+            case .recipe: showsManualEditor = true
+            case .importLink: showsImport = true
+            case .drafts: showsDrafts = true
+            case .folder:
+                folderName = ""
+                showsFolderPrompt = true
+            }
+        }
+    }
+
+    private var showsFolderError: Binding<Bool> {
+        Binding(
+            get: { folderError != nil },
+            set: { if !$0 { folderError = nil } }
+        )
+    }
+
+    private func createFolder() {
+        let name = folderName
+        Task {
+            do {
+                try await store.createFolder(named: name)
+            } catch {
+                folderError = error.localizedDescription
+            }
+        }
+    }
+
     /// Every destination stays alive so switching away and back keeps its
     /// navigation state.
     private var tabs: some View {
@@ -112,7 +179,7 @@ struct MainTabView: View {
             }
 
             destination(.profile) {
-                ProfileView()
+                ProfileView(store: store)
             }
         }
     }
@@ -143,99 +210,32 @@ struct MainTabView: View {
     }
 }
 
-private struct NewSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var showsImport = false
-    @State private var showsDrafts = false
-    @State private var showsFolderPrompt = false
-    @State private var folderName = ""
-    @State private var folderError: String?
+private enum NewPanelAction {
+    case recipe
+    case importLink
+    case folder
+    case drafts
+}
 
-    let store: RecipeStore
+private struct NewActionPanel: View {
+    let drafts: [Recipe]
+    let coverRefreshID: (UUID) -> UUID
+    let choose: (NewPanelAction) -> Void
 
     var body: some View {
-        NavigationStack {
-            List {
-                NavigationLink {
-                    RecipeEditorView(store: store) { dismiss() }
-                } label: {
-                    Label("Recipe from scratch", systemImage: "square.and.pencil")
-                }
+        VStack(spacing: 0) {
+            UniPanelActionList(actions: [
+                UniPanelAction("Recipe from scratch") { choose(.recipe) },
+                UniPanelAction("Import from a link") { choose(.importLink) },
+                UniPanelAction("New folder") { choose(.folder) },
+            ])
 
-                Button {
-                    showsImport = true
-                } label: {
-                    Label("Import from a link", systemImage: "link")
-                }
-
-                Button {
-                    folderName = ""
-                    showsFolderPrompt = true
-                } label: {
-                    Label("New folder", systemImage: "folder.badge.plus")
-                }
+            DraftPreviewButton(drafts: drafts, coverRefreshID: coverRefreshID) {
+                choose(.drafts)
             }
-            .overlay(alignment: .bottomTrailing) {
-                DraftPreviewButton(
-                    drafts: drafts,
-                    coverRefreshID: store.coverRefreshID(for:)
-                ) {
-                    showsDrafts = true
-                }
-                .padding(UniSpace.s5)
-            }
-            .navigationTitle("New")
-            .uniCanvasBackground()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                UniToolbarItem(placement: .cancellationAction) {
-                    UniCloseButton("Cancel") { dismiss() }
-                }
-            }
-            .sheet(isPresented: $showsImport) {
-                RecipeImportView(store: store) {
-                    showsImport = false
-                    dismiss()
-                }
-            }
-            .sheet(isPresented: $showsDrafts) {
-                DraftsView(store: store)
-            }
-            .alert("New folder", isPresented: $showsFolderPrompt) {
-                TextField("Name", text: $folderName)
-                Button("Cancel", role: .cancel) {}
-                Button("Create") { createFolder() }
-            } message: {
-                Text("Name this folder.")
-            }
-            .alert("Folder error", isPresented: showsFolderError) {
-                Button("OK") { folderError = nil }
-            } message: {
-                Text(folderError ?? "")
-            }
-        }
-    }
-
-    private var drafts: [Recipe] {
-        store.recipes.filter { $0.status == .draft }
-    }
-
-    private var showsFolderError: Binding<Bool> {
-        Binding(
-            get: { folderError != nil },
-            set: { if !$0 { folderError = nil } }
-        )
-    }
-
-    private func createFolder() {
-        let name = folderName
-        Task {
-            do {
-                try await store.createFolder(named: name)
-                dismiss()
-            } catch {
-                folderError = error.localizedDescription
-            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.trailing, UniSpace.s5)
+            .padding(.bottom, UniSpace.s4)
         }
     }
 }
@@ -256,43 +256,141 @@ private struct ProfileView: View {
     @State private var showsDeleteConfirmation = false
     @State private var isDeleting = false
     @State private var errorMessage: String?
+    let store: RecipeStore
 
     var body: some View {
         NavigationStack {
             UniScreen("Profile", swipesBetweenTabs: true) {
-            List {
-                Section("Recipes") {
-                    Picker("Layout", selection: $viewMode) {
-                        ForEach(RecipeViewMode.allCases) { mode in
-                            Label(mode.title, systemImage: mode.systemImage).tag(mode)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: UniSpace.s6) {
+                        VStack(alignment: .leading, spacing: UniSpace.s3) {
+                            Text("Recipe layout")
+                                .uniText(UniFont.section)
+                            HStack(spacing: UniSpace.s2) {
+                                ForEach(RecipeViewMode.allCases) { mode in
+                                    Button {
+                                        viewMode = mode
+                                    } label: {
+                                        Label(mode.title, systemImage: mode.systemImage)
+                                            .font(UniFont.button.font)
+                                            .foregroundStyle(viewMode == mode ? UniColor.selectedInk : UniColor.ink1)
+                                            .frame(maxWidth: .infinity, minHeight: 52)
+                                            .background(
+                                                viewMode == mode ? UniColor.tealWash : UniColor.surfaceWarm2,
+                                                in: RoundedRectangle(cornerRadius: UniRadius.md)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityAddTraits(viewMode == mode ? .isSelected : [])
+                                }
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: UniSpace.s3) {
+                            Text("Offline recipes")
+                                .uniText(UniFont.section)
+                            Text("Recipes and covers save automatically for offline reading.")
+                                .uniText(UniFont.bodySmall)
+                                .foregroundStyle(UniColor.ink3)
+
+                            if !store.folders.isEmpty {
+                                VStack(spacing: 0) {
+                                    ForEach(store.folders) { folder in
+                                        Toggle(folder.name, isOn: Binding(
+                                            get: { !store.offlineDisabledFolderIDs.contains(folder.id) },
+                                            set: { enabled in
+                                                Task { await store.setOfflineCaching(enabled, for: folder) }
+                                            }
+                                        ))
+                                        .tint(UniColor.selected)
+                                        .padding(.horizontal, UniSpace.s4)
+                                        .frame(minHeight: 52)
+
+                                        if folder.id != store.folders.last?.id {
+                                            Rectangle()
+                                                .fill(UniColor.hairline)
+                                                .frame(height: 1)
+                                                .padding(.leading, UniSpace.s4)
+                                        }
+                                    }
+                                }
+                                .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
+                            }
+
+                            Button {
+                                Task { await store.offloadOfflineData() }
+                            } label: {
+                                Text("Offload saved recipes")
+                                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                                    .padding(.horizontal, UniSpace.s4)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(UniColor.ink1)
+                            .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
+
+                            if store.offlineDataOffloaded {
+                                Text("Saved data removed. Automatic saving resumes next time you open the app.")
+                                    .uniText(UniFont.meta)
+                                    .foregroundStyle(UniColor.ink3)
+                            }
+                        }
+
+                        #if DEBUG
+                        NavigationLink("Component catalog") { ComponentCatalog() }
+                            .buttonStyle(.plain)
+                            .uniText(UniFont.body)
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                            .padding(.horizontal, UniSpace.s4)
+                            .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
+                        #endif
+
+                        VStack(alignment: .leading, spacing: UniSpace.s2) {
+                            VStack(spacing: 0) {
+                                Button {
+                                    Task {
+                                        await store.offloadOfflineData()
+                                        GIDSignIn.sharedInstance.signOut()
+                                        try? await supabase.auth.signOut()
+                                    }
+                                } label: {
+                                    Text("Sign out")
+                                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                                        .padding(.horizontal, UniSpace.s4)
+                                        .contentShape(Rectangle())
+                                }
+                                .foregroundStyle(UniColor.ink1)
+
+                                Rectangle()
+                                    .fill(UniColor.hairline)
+                                    .frame(height: 1)
+
+                                Button(role: .destructive) {
+                                    showsDeleteConfirmation = true
+                                } label: {
+                                    Text("Delete account")
+                                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                                        .padding(.horizontal, UniSpace.s4)
+                                        .contentShape(Rectangle())
+                                }
+                                .foregroundStyle(UniColor.destructive)
+                                .disabled(isDeleting)
+                            }
+                            .buttonStyle(.plain)
+                            .font(UniFont.body.font)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
+
+                            Text("Deleting your account permanently removes your recipes, covers, and folders.")
+                                .uniText(UniFont.meta)
+                                .foregroundStyle(UniColor.ink3)
                         }
                     }
+                    .padding(.horizontal, UniSpace.s4)
+                    .padding(.top, UniSpace.s4)
+                    .padding(.bottom, UniSpace.s12)
                 }
-
-                #if DEBUG
-                Section("Developer") {
-                    NavigationLink("Component catalog") { ComponentCatalog() }
-                }
-                #endif
-
-                Button("Sign out", role: .destructive) {
-                    Task {
-                        GIDSignIn.sharedInstance.signOut()
-                        try? await supabase.auth.signOut()
-                    }
-                }
-
-                Section {
-                    Button("Delete Account", role: .destructive) {
-                        showsDeleteConfirmation = true
-                    }
-                    .disabled(isDeleting)
-                } footer: {
-                    Text("Permanently deletes your recipes, covers, and folders.")
-                }
-            }
-            .dockScrollTracking()
-            .uniCanvasBackground()
+                .dockScrollTracking()
             }
             .overlay {
                 if isDeleting {
@@ -334,6 +432,7 @@ private struct ProfileView: View {
 
         do {
             try await APIClient(baseURL: Secrets.apiBaseURL).deleteAccount()
+            await store.eraseOfflineData()
             GIDSignIn.sharedInstance.signOut()
             try? await supabase.auth.signOut()
         } catch {
