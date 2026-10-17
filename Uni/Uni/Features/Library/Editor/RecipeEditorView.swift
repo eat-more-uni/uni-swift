@@ -546,6 +546,7 @@ struct RecipeEditorView: View {
     let store: RecipeStore
     let showsImportSummary: Bool
     let importWarnings: [String]
+    let showsSourceURLField: Bool
     let onSaved: () -> Void
 
     init(
@@ -560,6 +561,7 @@ struct RecipeEditorView: View {
         self.store = store
         self.showsImportSummary = showsImportSummary
         self.importWarnings = importWarnings
+        showsSourceURLField = draft != nil || recipe?.sourceURL?.nilIfBlank != nil
         self.onSaved = onSaved
         if let recipe {
             _editor = State(initialValue: RecipeEditorViewModel(recipe: recipe))
@@ -970,20 +972,22 @@ struct RecipeEditorView: View {
             )
             .accessibilityIdentifier("recipe-title")
 
-            VStack(alignment: .leading, spacing: UniSpace.s1) {
-                Text("Source URL")
-                    .uniText(UniFont.label)
-                    .foregroundStyle(UniColor.ink3)
-                EditorInputField(
-                    placeholder: "https://example.com/recipe",
-                    text: $editor.sourceURL,
-                    field: .source,
-                    focus: $focusedField,
-                    font: UniFont.body.font
-                )
-                .textInputAutocapitalization(.never)
-                .keyboardType(.URL)
-                .accessibilityIdentifier("recipe-source-url")
+            if showsSourceURLField {
+                VStack(alignment: .leading, spacing: UniSpace.s1) {
+                    Text("Source URL")
+                        .uniText(UniFont.label)
+                        .foregroundStyle(UniColor.ink3)
+                    EditorInputField(
+                        placeholder: "https://example.com/recipe",
+                        text: $editor.sourceURL,
+                        field: .source,
+                        focus: $focusedField,
+                        font: UniFont.body.font
+                    )
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    .accessibilityIdentifier("recipe-source-url")
+                }
             }
 
             if editor.missingFields.contains("title") {
