@@ -40,6 +40,7 @@ struct RecipeMethodSection: View {
     @GestureState(resetTransaction: Transaction(animation: UniMotion.glide))
     private var pageDragX: CGFloat = 0
     @State private var pageWidth: CGFloat = 0
+    @State private var checkedIngredientIDs: Set<Ingredient.ID> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s4) {
@@ -127,7 +128,10 @@ struct RecipeMethodSection: View {
         switch (page, isLoaded) {
         case (.ingredients, true):
             VStack(alignment: .leading, spacing: UniSpace.s4) {
-                RecipeIngredientList(ingredients: recipe.ingredients)
+                RecipeIngredientList(
+                    ingredients: recipe.ingredients,
+                    checkedIngredientIDs: $checkedIngredientIDs
+                )
                 countFooter(recipe.ingredients.count, singular: "ingredient")
             }
         case (.instructions, true):
@@ -210,6 +214,7 @@ struct RecipeMethodSection: View {
 /// Every ingredient, its amount in a column of its own.
 struct RecipeIngredientList: View {
     let ingredients: [Ingredient]
+    @Binding var checkedIngredientIDs: Set<Ingredient.ID>
 
     var body: some View {
         if ingredients.isEmpty {
@@ -226,21 +231,33 @@ struct RecipeIngredientList: View {
     }
 
     private func row(_ ingredient: Ingredient) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: UniSpace.s3) {
-            Text(ingredient.text)
-                .uniText(UniFont.body)
-                .foregroundStyle(.white)
-                .containerRelativeFrame(.horizontal, alignment: .leading) { length, _ in
-                    max(0, length * 0.70 - UniSpace.s3)
-                }
-            Text(ingredient.amountText)
-                .font(UniFont.body.font.weight(.semibold))
-                .foregroundStyle(UniColor.ink3)
-                .multilineTextAlignment(.trailing)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+        let isChecked = checkedIngredientIDs.contains(ingredient.id)
+        return Button {
+            if isChecked {
+                checkedIngredientIDs.remove(ingredient.id)
+            } else {
+                checkedIngredientIDs.insert(ingredient.id)
+            }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: UniSpace.s3) {
+                Text(ingredient.text)
+                    .uniText(UniFont.body)
+                    .foregroundStyle(isChecked ? UniColor.gray : .white)
+                    .containerRelativeFrame(.horizontal, alignment: .leading) { length, _ in
+                        max(0, length * 0.70 - UniSpace.s3)
+                    }
+                Text(ingredient.amountText)
+                    .font(UniFont.body.font.weight(.semibold))
+                    .foregroundStyle(isChecked ? UniColor.gray : UniColor.ink3)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .strikethrough(isChecked)
+            .padding(.vertical, UniSpace.s1)
         }
-        .padding(.vertical, UniSpace.s1)
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(isChecked ? "Completed" : "Not completed")
     }
 
 }
