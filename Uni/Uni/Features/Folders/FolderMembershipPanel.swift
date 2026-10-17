@@ -53,7 +53,7 @@ struct FolderMembershipPanel: View {
             TextField("Folder name", text: $draftName)
             Button("Cancel", role: .cancel) {}
             Button("Create") { Task { await createAndSelectFolder(named: draftName) } }
-                .disabled(draftName.trimmed.isEmpty)
+                .disabled(draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
             Text("Name this folder.")
         }
