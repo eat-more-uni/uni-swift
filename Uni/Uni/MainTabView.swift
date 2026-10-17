@@ -27,16 +27,20 @@ struct MainTabView: View {
                 .environment(\.dockStep, stepDock)
 
             if !dockOverride.isHidden {
-                if let actions = dockOverride.actions {
-                    UniActionDock(actions: actions)
-                        .transition(dockTransition)
-                } else {
-                    navigationDock
-                        // Cook mode covers the dock without making it
-                        // disappear, so its mascot would keep drawing unseen.
-                        .environment(\.uniMascotIsOnScreen, !cookMode.isPresented)
-                        .transition(dockTransition)
+                Group {
+                    if let actions = dockOverride.actions {
+                        UniActionDock(actions: actions)
+                            .transition(dockTransition)
+                    } else {
+                        navigationDock
+                            // Cook mode covers the dock without making it
+                            // disappear, so its mascot would keep drawing unseen.
+                            .environment(\.uniMascotIsOnScreen, !cookMode.isPresented)
+                            .transition(dockTransition)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .ignoresSafeArea(.keyboard, edges: .bottom)
             }
         }
         .fullScreenCover(isPresented: $cookMode.isPresented) {
