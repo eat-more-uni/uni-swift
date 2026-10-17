@@ -137,31 +137,26 @@ struct UniActionDock: View {
 struct UniPageDock<Option: Hashable>: View {
     @Binding var selection: Option
     @State private var width: CGFloat = 0
-    @State private var scrubX: CGFloat?
-    @State private var landingX: CGFloat?
 
     let options: [Option]
     let title: (Option) -> String
-    var scrubProgress: Binding<CGFloat?>? = nil
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(options, id: \.self) { option in
-                Text(title(option))
-                    .font(UniFont.buttonSmall.font)
-                    .foregroundStyle(option == target ? UniColor.ink1 : UniColor.ink3)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: UniDockMetrics.itemHeight)
-                    .contentShape(Rectangle())
-                    .accessibilityElement()
-                    .accessibilityLabel(title(option))
-                    .accessibilityAddTraits(
-                        option == selection ? [.isButton, .isSelected] : .isButton
-                    )
-                    .accessibilityAction {
-                        withAnimation(UniMotion.glide) { selection = option }
-                    }
+                Button {
+                    withAnimation(UniMotion.glide) { selection = option }
+                } label: {
+                    Text(title(option))
+                        .font(UniFont.buttonSmall.font)
+                        .foregroundStyle(option == selection ? UniColor.ink1 : UniColor.ink3)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: UniDockMetrics.itemHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(option == selection ? .isSelected : [])
             }
         }
         .padding(UniDockMetrics.inset)
@@ -170,8 +165,6 @@ struct UniPageDock<Option: Hashable>: View {
             guard $0.isFinite, $0 > 0, abs(width - $0) > 0.5 else { return }
             width = $0
         }
-        .contentShape(Capsule())
-        .gesture(scrubGesture)
         .uniDockGlass(in: Capsule())
         .padding(.horizontal, UniSpace.s4)
     }
@@ -181,16 +174,9 @@ struct UniPageDock<Option: Hashable>: View {
         return max(0, width - UniDockMetrics.inset * 2) / CGFloat(options.count)
     }
 
-    private var target: Option {
-        guard let scrubX, itemWidth > 0 else { return selection }
-        let index = Int((scrubX - UniDockMetrics.inset) / itemWidth)
-        return options[min(options.count - 1, max(0, index))]
-    }
-
     private var selectionBubble: some View {
         UniSelectionBubble()
             .frame(width: itemWidth, height: UniDockMetrics.itemHeight)
-            .scaleEffect(scrubX == nil ? 1 : UniDockMetrics.scrubScale)
             .offset(x: bubbleX)
             .allowsHitTesting(false)
     }
@@ -198,45 +184,8 @@ struct UniPageDock<Option: Hashable>: View {
     private var bubbleX: CGFloat {
         let inset = UniDockMetrics.inset
         guard itemWidth > 0 else { return inset }
-        if let scrubX {
-            return min(
-                max(inset, scrubX - itemWidth / 2),
-                inset + itemWidth * CGFloat(options.count - 1)
-            )
-        }
         let index = options.firstIndex(of: selection) ?? 0
         return inset + itemWidth * CGFloat(index)
-    }
-
-    private var scrubGesture: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                landingX = value.location.x
-                guard abs(value.translation.width) > UniSpace.s1 else { return }
-                scrubX = value.location.x
-                scrubProgress?.wrappedValue = progress(at: value.location.x)
-            }
-            .onEnded { _ in
-                let landed = option(at: landingX) ?? selection
-                withAnimation(UniMotion.glide) {
-                    selection = landed
-                    scrubProgress?.wrappedValue = nil
-                    scrubX = nil
-                    landingX = nil
-                }
-            }
-    }
-
-    private func progress(at x: CGFloat) -> CGFloat {
-        guard itemWidth > 0, !options.isEmpty else { return 0 }
-        let maximum = CGFloat(options.count - 1)
-        return min(maximum, max(0, (x - UniDockMetrics.inset) / itemWidth - 0.5))
-    }
-
-    private func option(at x: CGFloat?) -> Option? {
-        guard let x, itemWidth > 0, !options.isEmpty else { return nil }
-        let index = Int((x - UniDockMetrics.inset) / itemWidth)
-        return options[min(options.count - 1, max(0, index))]
     }
 }
 
