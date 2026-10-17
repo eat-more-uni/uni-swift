@@ -209,6 +209,7 @@ private struct FolderCoverMosaic: View {
 
 /// The tile at the end of Kitchen's strip that makes a new folder.
 struct NewFolderTile: View {
+    var shape: FolderTileShape = .portrait
     let action: () -> Void
 
     var body: some View {
@@ -216,7 +217,7 @@ struct NewFolderTile: View {
             VStack(alignment: .leading, spacing: UniSpace.s2) {
                 RoundedRectangle(cornerRadius: UniRadius.md)
                     .fill(UniColor.surfaceWarm)
-                    .aspectRatio(FolderTileShape.portrait.aspectRatio, contentMode: .fit)
+                    .aspectRatio(shape.aspectRatio, contentMode: .fit)
                     .overlay {
                         Image(systemName: "plus")
                             .font(.system(size: 22, weight: .medium))
@@ -231,7 +232,11 @@ struct NewFolderTile: View {
                     .uniText(UniFont.label)
                     .lineLimit(1)
             }
-            .frame(width: FolderTileShape.portraitWidth, alignment: .leading)
+            .frame(
+                width: shape == .portrait ? FolderTileShape.portraitWidth : nil,
+                alignment: .leading
+            )
+            .frame(maxWidth: shape == .landscape ? .infinity : nil, alignment: .leading)
         }
     }
 }
