@@ -18,6 +18,7 @@ struct MainTabView: View {
     @State private var mascotStage = UniMascotStage()
     @State private var profilePhoto: URL?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var sharedImport: SharedImportInbox.Entry?
     @State private var activeSharedImport: SharedImportInbox.Entry?
@@ -173,6 +174,10 @@ struct MainTabView: View {
             switch action {
             case .recipe: showsManualEditor = true
             case .importLink: showsImport = true
+            case .instagram:
+                if let url = URL(string: "https://www.instagram.com/") {
+                    openURL(url)
+                }
             case .drafts: showsDrafts = true
             case .folder:
                 folderName = ""
@@ -252,6 +257,7 @@ struct MainTabView: View {
 private enum NewPanelAction {
     case recipe
     case importLink
+    case instagram
     case folder
     case drafts
 }
@@ -266,6 +272,7 @@ private struct NewActionPanel: View {
             UniPanelActionList(actions: [
                 UniPanelAction("Recipe from scratch") { choose(.recipe) },
                 UniPanelAction("Import from a link") { choose(.importLink) },
+                UniPanelAction("Find a recipe on Instagram") { choose(.instagram) },
                 UniPanelAction("New folder") { choose(.folder) },
             ])
 
