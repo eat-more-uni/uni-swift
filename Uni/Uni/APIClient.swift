@@ -229,6 +229,11 @@ nonisolated struct ImportFailure: Error, Equatable {
         "too_large",
         "timeout",
         "no_recipe_found",
+        "multiple_recipes",
+        "post_unavailable",
+        "social_unavailable",
+        "quota_exhausted",
+        "extraction_failed",
         "upstream_error",
     ]
 

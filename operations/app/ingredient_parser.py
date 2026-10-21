@@ -77,6 +77,11 @@ _QUANTITY = re.compile(
     re.IGNORECASE,
 )
 _UNIT = re.compile(r"^(?P<unit>[A-Za-z]+)\.?(?:\s+)(?P<remainder>.+)$")
+_MODIFIED_UNIT = re.compile(
+    r"^(?P<modifier>heaped|level|packed|rounded|scant)\s+"
+    r"(?P<unit>[A-Za-z]+)\s+(?P<remainder>.+)$",
+    re.IGNORECASE,
+)
 
 
 def parse_ingredient(value: str) -> ParsedIngredient:
@@ -97,6 +102,13 @@ def parse_ingredient(value: str) -> ParsedIngredient:
         "text": remainder,
         "quantity": quantity,
     }
+    modified_unit_match = _MODIFIED_UNIT.match(remainder)
+    if modified_unit_match and modified_unit_match.group("unit").lower() in UNIT_ALIASES:
+        result["text"] = modified_unit_match.group("remainder")
+        result["unit"] = (
+            f'{modified_unit_match.group("modifier")} {modified_unit_match.group("unit")}'
+        )
+        return result
     unit_match = _UNIT.match(remainder)
     if unit_match is None:
         return result

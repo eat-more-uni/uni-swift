@@ -66,3 +66,19 @@ The script keeps one Python virtual environment in the main checkout and
 reuses it across worktrees. It installs packages on the first run and whenever
 `operations/requirements.txt` changes. FastAPI runs the `operations/` code
 from the worktree where you invoked the script.
+
+## Social caption import
+
+The backend can extract a recipe from a public social post caption without
+downloading media. This path is off by default. Website JSON-LD import remains
+available.
+
+Set `OPENAI_API_KEY` only on the backend. `SOCIAL_EXTRACTION_MODEL` defaults to
+`gpt-6-luna`. Enable sites individually with
+`SOCIAL_ENABLED_PLATFORMS=instagram,tiktok,youtube`. The backend also requires
+`SOCIAL_EGRESS_VERIFIED=1`; set it only after verifying that the deployed
+`yt-dlp` subprocess cannot reach private, loopback, link-local, or metadata
+addresses through any request path. The Python socket guard and local tests do
+not by themselves establish deployment-level network isolation. Verify a
+current public post on Render for each enabled site, then complete the
+[Release 1 cook checkpoint](docs/social-recipe-import-handoff.md#human-checkpoint-1).

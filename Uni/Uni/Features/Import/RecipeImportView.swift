@@ -307,7 +307,7 @@ struct RecipeImportView: View {
             } header: {
                 Text("Recipe URL")
             } footer: {
-                Text("Paste a public recipe page. Nothing is saved until you tap Save or Publish.")
+                Text("Paste a public recipe URL. Nothing is saved until you tap Save or Publish.")
             }
         }
     }
@@ -331,9 +331,18 @@ struct RecipeImportView: View {
 
     private func failureView(_ failure: ImportFailure) -> some View {
         let manual = UniEmptyState.Action(title: "Create manually") { openEditor(with: nil) }
+        let title: String
+        switch failure.code {
+        case "multiple_recipes": title = "Several recipes found"
+        case "no_recipe_found": title = "No recipe found"
+        case "post_unavailable": title = "Post unavailable"
+        case "social_unavailable": title = "Social import unavailable"
+        case "quota_exhausted": title = "Recipe import unavailable"
+        default: title = "Couldn't import recipe"
+        }
         return Color.clear.uniEmptyState(
             UniEmptyState(
-                title: "Couldn't import recipe",
+                title: title,
                 message: failure.message,
                 systemImage: "exclamationmark.triangle",
                 action: failure.isRetryable ? .init(title: "Retry", perform: startImport) : manual,
