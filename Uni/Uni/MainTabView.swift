@@ -18,6 +18,9 @@ struct MainTabView: View {
     @State private var mascotStage = UniMascotStage()
     @State private var profilePhoto: URL?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var sharedImport: SharedImportInbox.Entry?
+    @State private var activeSharedImport: SharedImportInbox.Entry?
 
     /// Height the dock occupies, so lists can scroll clear of it.
     private let dockInset: CGFloat = 54
@@ -92,13 +95,45 @@ struct MainTabView: View {
         } message: {
             Text(folderError ?? "")
         }
+        .sheet(item: $sharedImport, onDismiss: sharedImportDismissed) { entry in
+            RecipeImportView(
+                store: store,
+                initialURL: entry.sourceURL,
+                onClose: { sharedImport = nil }
+            ) {
+                sharedImport = nil
+            }
+        }
+        .onChange(of: showsNewSheet) { _, isPresented in
+            if !isPresented { showNextSharedImport() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { showNextSharedImport() }
+        }
         .task {
+            showNextSharedImport()
             guard let metadata = try? await supabase.auth.session.user.userMetadata else { return }
             profilePhoto = ProfilePhoto.url(
                 avatarURL: metadata["avatar_url"]?.stringValue,
                 picture: metadata["picture"]?.stringValue
             )
         }
+    }
+
+    private func showNextSharedImport() {
+        guard !showsNewSheet, sharedImport == nil, activeSharedImport == nil,
+              let entry = SharedImportInbox.next()
+        else { return }
+        activeSharedImport = entry
+        sharedImport = entry
+    }
+
+    private func sharedImportDismissed() {
+        if let entry = activeSharedImport {
+            SharedImportInbox.remove(entry)
+        }
+        activeSharedImport = nil
+        DispatchQueue.main.async { showNextSharedImport() }
     }
 
     private var dockTransition: AnyTransition {
