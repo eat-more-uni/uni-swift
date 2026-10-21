@@ -155,6 +155,30 @@ def _api_error_code(error: Exception) -> str | None:
     return None
 
 
+def _usable_thumbnail(value: Any) -> str | None:
+    if (
+        not isinstance(value, str)
+        or len(value) > 2048
+        or any(ord(character) < 32 or ord(character) == 127 for character in value)
+    ):
+        return None
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        return None
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or port not in (None, 443)
+        or parsed.fragment
+    ):
+        return None
+    return value
+
+
 def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
     platform = social_platform(url)
     if platform is None:
@@ -222,6 +246,7 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
 
     source_name = metadata.get("uploader") or metadata.get("channel")
     source_name = source_name[:200] if isinstance(source_name, str) else None
+    image_url = _usable_thumbnail(metadata.get("thumbnail"))
     result: dict[str, Any] = {"source_url": url}
     warnings: list[str] = []
     fields: list[tuple[str, Any]] = [
@@ -235,7 +260,11 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
             result[name] = value
         else:
             warnings.append(f"missing_{name}")
-    warnings.extend(["missing_image", "missing_yield"])
+    if image_url:
+        result["image_url"] = image_url
+    else:
+        warnings.append("missing_image")
+    warnings.append("missing_yield")
     result["warnings"] = warnings
     logger.info("social_import result=partial_or_complete platform=%s", platform)
     return result
