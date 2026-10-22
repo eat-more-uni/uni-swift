@@ -11,6 +11,11 @@
 		AB0000000000000000000002 /* SharedImportInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000006 /* SharedImportInbox.swift */; };
 		AB0000000000000000000003 /* SharedImportInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000006 /* SharedImportInbox.swift */; };
 		AB0000000000000000000004 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000007 /* ShareViewController.swift */; };
+		AB0000000000000000000030 /* SharedImportAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000032 /* SharedImportAuth.swift */; };
+		AB0000000000000000000031 /* SharedImportAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000032 /* SharedImportAuth.swift */; };
+		AB0000000000000000000033 /* ShareImportClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000034 /* ShareImportClient.swift */; };
+		AB0000000000000000000035 /* CoverUpload.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000036 /* CoverUpload.swift */; };
+		AB0000000000000000000037 /* ShareImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000038 /* ShareImportView.swift */; };
 		095F34DF30562DB000360A11 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 095F34DE30562DB000360A11 /* GoogleSignIn */; };
 		09E69A2330552E2F00BE6700 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 09E69A2430552E2F00BE6700 /* Supabase */; };
 		0A7E1C0130A1000000000001 /* RiveRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 0A7E1C0230A1000000000001 /* RiveRuntime */; };
@@ -60,6 +65,10 @@
 		AB0000000000000000000007 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		AB0000000000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AB0000000000000000000009 /* UniShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = UniShareExtension.entitlements; sourceTree = "<group>"; };
+		AB0000000000000000000032 /* SharedImportAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedImportAuth.swift; sourceTree = "<group>"; };
+		AB0000000000000000000034 /* ShareImportClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareImportClient.swift; sourceTree = "<group>"; };
+		AB0000000000000000000036 /* CoverUpload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Uni/Features/Covers/CoverUpload.swift; sourceTree = "<group>"; };
+		AB0000000000000000000038 /* ShareImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareImportView.swift; sourceTree = "<group>"; };
 		09E699F830552DEF00BE6700 /* Uni.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Uni.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		09E69A0530552DF200BE6700 /* UniTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UniTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		09E69A0F30552DF200BE6700 /* UniUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UniUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -137,6 +146,7 @@
 			isa = PBXGroup;
 			children = (
 				AB0000000000000000000006 /* SharedImportInbox.swift */,
+				AB0000000000000000000032 /* SharedImportAuth.swift */,
 			);
 			path = SharedImport;
 			sourceTree = "<group>";
@@ -145,6 +155,8 @@
 			isa = PBXGroup;
 			children = (
 				AB0000000000000000000007 /* ShareViewController.swift */,
+				AB0000000000000000000034 /* ShareImportClient.swift */,
+				AB0000000000000000000038 /* ShareImportView.swift */,
 				AB0000000000000000000008 /* Info.plist */,
 				AB0000000000000000000009 /* UniShareExtension.entitlements */,
 			);
@@ -166,6 +178,7 @@
 				09E699FA30552DEF00BE6700 /* Uni */,
 				AB0000000000000000000010 /* SharedImport */,
 				AB0000000000000000000011 /* UniShareExtension */,
+				AB0000000000000000000036 /* CoverUpload.swift */,
 				09E69A0830552DF200BE6700 /* UniTests */,
 				09E69A1230552DF200BE6700 /* UniUITests */,
 				095F34DD30562DAA00360A11 /* Frameworks */,
@@ -368,6 +381,10 @@
 			files = (
 				AB0000000000000000000003 /* SharedImportInbox.swift in Sources */,
 				AB0000000000000000000004 /* ShareViewController.swift in Sources */,
+				AB0000000000000000000031 /* SharedImportAuth.swift in Sources */,
+				AB0000000000000000000033 /* ShareImportClient.swift in Sources */,
+				AB0000000000000000000035 /* CoverUpload.swift in Sources */,
+				AB0000000000000000000037 /* ShareImportView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -376,6 +393,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AB0000000000000000000002 /* SharedImportInbox.swift in Sources */,
+				AB0000000000000000000030 /* SharedImportAuth.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -416,6 +434,7 @@
 /* Begin XCBuildConfiguration section */
 		AB0000000000000000000019 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 09E69A2730552E2F00BE6700 /* Configuration.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = UniShareExtension/UniShareExtension.entitlements;
@@ -441,6 +460,7 @@
 		};
 		AB0000000000000000000020 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 09E69A2730552E2F00BE6700 /* Configuration.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = UniShareExtension/UniShareExtension.entitlements;
@@ -466,6 +486,7 @@
 		};
 		AB0000000000000000000021 /* ProductionPreview */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 09E69A2730552E2F00BE6700 /* Configuration.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = UniShareExtension/UniShareExtension.entitlements;

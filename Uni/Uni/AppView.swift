@@ -24,8 +24,17 @@ struct AppView: View {
                         present: state.session != nil,
                         expired: state.session?.isExpired ?? true
                     )
+                    if let session = state.session, !session.isExpired {
+                        SharedImportAuth.store(
+                            accessToken: session.accessToken,
+                            expiresAt: session.expiresAt
+                        )
+                    } else {
+                        SharedImportAuth.clear()
+                    }
                 case .signedOut:
                     isAuthenticated = false
+                    SharedImportAuth.clear()
                 default:
                     break
                 }

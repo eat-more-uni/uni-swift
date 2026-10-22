@@ -2,6 +2,12 @@ import Foundation
 
 enum SharedImportInbox {
     static let groupIdentifier = "group.com.eatmoreuni.uni"
+    private static let savedRecipeKey = "shared-import-saved-recipe"
+
+    struct SavedRecipe: Codable {
+        let recipeID: UUID
+        let userID: UUID
+    }
 
     struct Entry: Identifiable {
         let fileURL: URL
@@ -72,6 +78,22 @@ enum SharedImportInbox {
 
     static func remove(_ entry: Entry) {
         try? FileManager.default.removeItem(at: entry.fileURL)
+    }
+
+    static func markSaved(recipeID: UUID, userID: UUID) {
+        let saved = SavedRecipe(recipeID: recipeID, userID: userID)
+        guard let data = try? JSONEncoder().encode(saved) else { return }
+        UserDefaults(suiteName: groupIdentifier)?.set(data, forKey: savedRecipeKey)
+    }
+
+    static func savedRecipe() -> SavedRecipe? {
+        let defaults = UserDefaults(suiteName: groupIdentifier)
+        guard let data = defaults?.data(forKey: savedRecipeKey) else { return nil }
+        return try? JSONDecoder().decode(SavedRecipe.self, from: data)
+    }
+
+    static func clearSavedRecipe() {
+        UserDefaults(suiteName: groupIdentifier)?.removeObject(forKey: savedRecipeKey)
     }
 
     private static var directoryURL: URL? {
