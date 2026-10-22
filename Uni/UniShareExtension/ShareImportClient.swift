@@ -117,7 +117,11 @@ struct ShareImportClient {
         guard let type = UTType(mimeType: mime) else {
             throw ShareImportError.server("The cover image could not be read.")
         }
-        return try CoverUpload.prepare(data: data, contentTypes: [type])
+        return try CoverUpload.prepareImportedCover(
+            data: data,
+            contentTypes: [type],
+            sourceURL: recipe.sourceURL
+        )
     }
 
     func save(
