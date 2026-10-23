@@ -17,8 +17,8 @@ enum ShareImportReminder {
         guard allowed else { return false }
 
         let content = UNMutableNotificationContent()
-        content.title = "Recipe saved!"
-        content.body = "Tap to open your recipe in Uni."
+        content.title = "See your new recipe!"
+        content.body = "Tap to open it in Uni."
         content.sound = .default
         content.userInfo = ["recipe_id": recipeID.uuidString]
         let request = UNNotificationRequest(

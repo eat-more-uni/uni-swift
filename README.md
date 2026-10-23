@@ -89,11 +89,11 @@ current public post on Render for each enabled site, then complete the
 
 Choose **Uni** in the iOS Share sheet for a post URL or text containing one.
 When signed in, the Share Extension imports the link and shows a recipe preview.
-Choose **All recipes** or a folder, then tap **Save draft** or **Publish**.
-After saving, **Open recipe** schedules a local notification. Tap it to open
-Uni at that recipe. Notification permission is required; otherwise, open Uni
-yourself and the saved recipe opens there. If the
-session has expired, the extension queues the link and asks you to open Uni.
+Choose **All recipes** or a folder, then tap **Save** to publish. The button
+turns into a checkmark, and Uni sends a local notification. Tap it to open
+the saved recipe. Notification permission is required; otherwise, open Uni
+yourself and the saved recipe opens there. If the session has expired, the
+extension queues the link and asks you to open Uni.
 It accepts links, not image or video files.
 
 The Debug Share Extension uses a labeled demo recipe by default, so its preview
