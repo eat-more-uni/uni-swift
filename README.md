@@ -96,6 +96,12 @@ yourself and the saved recipe opens there. If the
 session has expired, the extension queues the link and asks you to open Uni.
 It accepts links, not image or video files.
 
+The Debug Share Extension uses a labeled demo recipe by default, so its preview
+does not call the backend or OpenAI. Set `SHARE_IMPORT_DEMO = NO` in
+`Uni/Configuration.xcconfig` to test live extraction. The demo switch is
+compiled out of Release and ProductionPreview. Saving a demo recipe still uses
+the configured backend and Supabase project.
+
 The app and Share Extension require the App Group
 `group.com.eatmoreuni.uni` on both signing profiles. Register that group in the
 Apple Developer account before testing on a device. In Instagram, share a
