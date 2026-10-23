@@ -71,7 +71,7 @@ from the worktree where you invoked the script.
 
 The backend can extract a recipe from a public social post caption without
 downloading video or audio. When the post provides a thumbnail, Uni fetches it
-as a cover image, centers Instagram covers in a 4:3 crop, and uploads it only
+as a cover image, centers Instagram covers in a 3:4 portrait crop, and uploads it only
 if the cook saves the recipe. Social import is off by default. Website JSON-LD
 import remains available.
 

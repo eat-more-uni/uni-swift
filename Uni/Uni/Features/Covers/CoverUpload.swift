@@ -40,7 +40,7 @@ nonisolated enum CoverUpload {
     }
 
     static func prepare(data: Data, contentTypes: [UTType]) throws -> Data {
-        try prepare(data: data, contentTypes: contentTypes, cropFourByThree: false)
+        try prepare(data: data, contentTypes: contentTypes, cropThreeByFour: false)
     }
 
     static func prepareImportedCover(
@@ -52,14 +52,14 @@ nonisolated enum CoverUpload {
         return try prepare(
             data: data,
             contentTypes: contentTypes,
-            cropFourByThree: host == "instagram.com" || host == "www.instagram.com"
+            cropThreeByFour: host == "instagram.com" || host == "www.instagram.com"
         )
     }
 
     private static func prepare(
         data: Data,
         contentTypes: [UTType],
-        cropFourByThree: Bool
+        cropThreeByFour: Bool
     ) throws -> Data {
         try validate(byteCount: data.count, contentTypes: contentTypes)
 
@@ -79,11 +79,11 @@ nonisolated enum CoverUpload {
             throw CoverError.notImage
         }
         let prepared: CGImage
-        if cropFourByThree {
-            let scale = min(image.width / 4, image.height / 3)
+        if cropThreeByFour {
+            let scale = min(image.width / 3, image.height / 4)
             if scale > 0 {
-                let width = 4 * scale
-                let height = 3 * scale
+                let width = 3 * scale
+                let height = 4 * scale
                 let rect = CGRect(
                     x: CGFloat((image.width - width) / 2),
                     y: CGFloat((image.height - height) / 2),
