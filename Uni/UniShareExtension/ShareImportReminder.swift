@@ -24,7 +24,7 @@ enum ShareImportReminder {
         let request = UNNotificationRequest(
             identifier: "uni-saved-recipe-\(recipeID.uuidString)",
             content: content,
-            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
         )
         do {
             try await center.add(request)

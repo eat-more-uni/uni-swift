@@ -124,12 +124,15 @@ final class ShareViewController: UIViewController {
 
     private func showPreview(for url: URL, client: ShareImportClient) {
         stack?.removeFromSuperview()
-        preferredContentSize = CGSize(width: 360, height: 640)
+        preferredContentSize = CGSize(width: 360, height: 320)
         let preview = UIHostingController(rootView: ShareImportView(
             sourceURL: url,
             client: client,
             close: { [weak self] in self?.done() },
-            remind: { recipeID in await ShareImportReminder.schedule(recipeID: recipeID) }
+            remind: { recipeID in await ShareImportReminder.schedule(recipeID: recipeID) },
+            heightChanged: { [weak self] height in
+                self?.preferredContentSize = CGSize(width: 360, height: height)
+            }
         ))
         addChild(preview)
         preview.view.translatesAutoresizingMaskIntoConstraints = false

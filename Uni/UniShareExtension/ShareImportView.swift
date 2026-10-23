@@ -7,6 +7,7 @@ struct ShareImportView: View {
     let client: ShareImportClient
     let close: () -> Void
     let remind: (UUID) async -> Bool
+    let heightChanged: (CGFloat) -> Void
 
     @State private var recipe: SharedRecipe?
     @State private var cover: Data?
@@ -17,6 +18,14 @@ struct ShareImportView: View {
     @State private var notificationMessage: String?
     @State private var isSaving = false
     @State private var methodPage: MethodPage = .ingredients
+    @State private var contentHeight: CGFloat = 0
+    @State private var savePanelHeight: CGFloat = 0
+    @State private var showsFolderPicker = false
+    @State private var showsNewFolderAlert = false
+    @State private var newFolderName = ""
+    @State private var isCreatingFolder = false
+    @State private var folderError: String?
+    @State private var showsSavedBanner = false
 
     private enum MethodPage: Int, CaseIterable {
         case ingredients
@@ -31,22 +40,45 @@ struct ShareImportView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Group {
-                if let recipe {
-                    preview(recipe)
-                } else if let errorMessage {
-                    failure(errorMessage)
-                } else {
-                    importingView
+        ZStack {
+            VStack(spacing: 0) {
+                header
+                Group {
+                    if let recipe {
+                        preview(recipe)
+                    } else if let errorMessage {
+                        failure(errorMessage)
+                    } else {
+                        importingView
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if showsFolderPicker {
+                UniColor.ink1.opacity(0.2)
+                    .ignoresSafeArea()
+                    .onTapGesture { showsFolderPicker = false }
+                folderPicker
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+            }
+
+            if showsSavedBanner {
+                savedBanner
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 68 + UniSpace.s2)
+            }
         }
         .background(UniColor.canvas)
         .tint(UniColor.active)
         .task { await load() }
+        .onChange(of: showsFolderPicker) { _, _ in updateHeight() }
+        .alert("New folder", isPresented: $showsNewFolderAlert) {
+            TextField("Folder name", text: $newFolderName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create") { Task { await createFolder() } }
+                .disabled(newFolderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
     }
 
     private var header: some View {
@@ -73,8 +105,8 @@ struct ShareImportView: View {
             .accessibilityLabel(saved == nil ? "Cancel" : "Done")
             .disabled(isSaving)
         }
-        .padding(.horizontal, UniSpace.s4)
-        .frame(height: 52)
+        .padding(.horizontal, UniSpace.s6)
+        .frame(height: 68)
     }
 
     private var importingView: some View {
@@ -119,16 +151,7 @@ struct ShareImportView: View {
                         }
                     }
 
-                    if recipe.warnings.contains("demo_import") {
-                        Text("Demo recipe. This link was not analyzed.")
-                            .uniText(UniFont.bodySmall)
-                            .padding(UniSpace.s3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                UniColor.terracottaWash,
-                                in: RoundedRectangle(cornerRadius: UniRadius.sm)
-                            )
-                    } else if !recipe.warnings.isEmpty {
+                    if !recipe.warnings.isEmpty && !recipe.warnings.contains("demo_import") {
                         Text("Check the recipe before saving. Some details may be missing.")
                             .uniText(UniFont.bodySmall)
                     }
@@ -138,10 +161,17 @@ struct ShareImportView: View {
                 .padding(.horizontal, UniSpace.s4)
             }
             .padding(.top, UniSpace.s2)
-            .padding(.bottom, 132)
+            .padding(.bottom, max(96, savePanelHeight + UniSpace.s6))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                contentHeight = height
+                updateHeight()
+            }
         }
         .overlay(alignment: .bottom) {
             savePanel(recipe)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                    savePanelHeight = $0
+                }
                 .padding(.horizontal, UniSpace.s4)
                 .padding(.bottom, UniSpace.s3)
         }
@@ -237,15 +267,128 @@ struct ShareImportView: View {
             .foregroundStyle(UniColor.gray)
     }
 
+    private var folderPicker: some View {
+        VStack(alignment: .leading, spacing: UniSpace.s4) {
+            HStack {
+                Text("Save to folder").uniText(UniFont.title2)
+                Spacer()
+                Button { showsFolderPicker = false } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .medium))
+                        .frame(width: 32, height: 32)
+                }
+                .accessibilityLabel("Close folders")
+            }
+
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: UniSpace.s4) {
+                    folderTile("All recipes", icon: "folder", selected: selectedFolderID == nil) {
+                        selectedFolderID = nil
+                        showsFolderPicker = false
+                    }
+                    ForEach(folders) { folder in
+                        folderTile(
+                            folder.name,
+                            icon: "folder.fill",
+                            selected: selectedFolderID == folder.id
+                        ) {
+                            selectedFolderID = folder.id
+                            showsFolderPicker = false
+                        }
+                    }
+                    folderTile("New folder", icon: "plus", selected: false) {
+                        newFolderName = ""
+                        folderError = nil
+                        showsNewFolderAlert = true
+                    }
+                }
+                .padding(.vertical, UniSpace.s1)
+            }
+            .scrollIndicators(.hidden)
+            .frame(height: 164)
+
+            if let folderError {
+                Text(folderError)
+                    .uniText(UniFont.meta)
+                    .foregroundStyle(UniColor.destructive)
+            }
+        }
+        .padding(UniSpace.s4)
+        .background(UniColor.canvas, in: RoundedRectangle(cornerRadius: UniRadius.lg))
+        .uniShadow(.floatMedium)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(UniSpace.s3)
+    }
+
+    private func folderTile(
+        _ title: String,
+        icon: String,
+        selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: UniSpace.s2) {
+                RoundedRectangle(cornerRadius: UniRadius.md)
+                    .fill(UniColor.surfaceWarm)
+                    .frame(width: 86, height: 125)
+                    .overlay {
+                        Image(systemName: icon)
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(selected ? UniColor.selected : UniColor.active)
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: UniRadius.md)
+                            .strokeBorder(selected ? UniColor.selected : UniColor.hairline,
+                                          lineWidth: selected ? 2 : 1)
+                    }
+                Text(title)
+                    .uniText(UniFont.label)
+                    .lineLimit(1)
+            }
+            .frame(width: 86, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .disabled(isCreatingFolder)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var savedBanner: some View {
+        Label("See your new recipe!", systemImage: "checkmark.circle.fill")
+            .font(UniFont.button.font)
+            .foregroundStyle(UniColor.selectedInk)
+            .padding(.horizontal, UniSpace.s4)
+            .padding(.vertical, UniSpace.s3)
+            .background(UniColor.surfaceWarm, in: Capsule())
+            .uniShadow(.floatMedium)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    private func updateHeight() {
+        let minimum: CGFloat = showsFolderPicker ? 440 : 300
+        heightChanged(min(640, max(minimum, 68 + contentHeight)))
+    }
+
+    private func createFolder() async {
+        guard !isCreatingFolder else { return }
+        isCreatingFolder = true
+        folderError = nil
+        defer { isCreatingFolder = false }
+        do {
+            let folder = try await client.createFolder(named: newFolderName)
+            folders.append(folder)
+            folders.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            selectedFolderID = folder.id
+            showsFolderPicker = false
+        } catch {
+            folderError = error.localizedDescription
+        }
+    }
+
     private func savePanel(_ recipe: SharedRecipe) -> some View {
         VStack(alignment: .leading, spacing: UniSpace.s2) {
             HStack(spacing: UniSpace.s3) {
-                Menu {
-                    Button("All recipes") { selectedFolderID = nil }
-                    ForEach(folders) { folder in
-                        Button(folder.name) { selectedFolderID = folder.id }
-                    }
-                } label: {
+                Button { showsFolderPicker = true } label: {
                     HStack(spacing: UniSpace.s2) {
                         Image(systemName: "folder")
                         Text(folders.first { $0.id == selectedFolderID }?.name ?? "All recipes")
@@ -257,6 +400,7 @@ struct ShareImportView: View {
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .disabled(saved != nil || isSaving)
                 .accessibilityLabel("Save to folder")
 
@@ -267,7 +411,9 @@ struct ShareImportView: View {
                                 .font(.system(size: 21, weight: .bold))
                                 .transition(.scale(scale: 0.5).combined(with: .opacity))
                         } else if isSaving {
-                            ProgressView().tint(.white)
+                            ProgressView()
+                                .tint(.white)
+                                .transition(.scale(scale: 0.7).combined(with: .opacity))
                         } else {
                             Text("Save")
                                 .transition(.scale(scale: 0.7).combined(with: .opacity))
@@ -278,10 +424,17 @@ struct ShareImportView: View {
                     .frame(width: 104, height: 48)
                     .background(UniColor.active, in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ShareSaveButtonStyle())
                 .disabled(!recipe.canPublish || isSaving)
                 .allowsHitTesting(saved == nil)
                 .accessibilityLabel(saved == nil ? "Save recipe" : "Recipe saved")
+                .sensoryFeedback(.impact(weight: .medium), trigger: isSaving)
+                .sensoryFeedback(.success, trigger: saved != nil)
+            }
+            ForEach(saved?.warnings ?? [], id: \.self) { warning in
+                Text(warning)
+                    .uniText(UniFont.meta)
+                    .foregroundStyle(UniColor.destructive)
             }
             if let errorMessage {
                 Text(errorMessage)
@@ -325,6 +478,9 @@ struct ShareImportView: View {
     private func load() async {
         do {
             let imported = try await client.importRecipe(from: sourceURL)
+            if imported.warnings.contains("demo_import") {
+                try? await Task.sleep(for: .milliseconds(900))
+            }
             recipe = imported
             async let availableFolders = try? client.folders()
             async let preparedCover = try? client.cover(for: imported)
@@ -337,7 +493,7 @@ struct ShareImportView: View {
 
     private func save(_ recipe: SharedRecipe) async {
         guard !isSaving, saved == nil else { return }
-        isSaving = true
+        withAnimation(reduceMotion ? nil : UniMotion.standard) { isSaving = true }
         errorMessage = nil
         defer { isSaving = false }
         do {
@@ -347,17 +503,28 @@ struct ShareImportView: View {
                 folderID: selectedFolderID,
                 cover: cover
             )
-            withAnimation(reduceMotion ? nil : UniMotion.pop) { saved = result }
-            try? await Task.sleep(for: .milliseconds(400))
+            withAnimation(reduceMotion ? nil : UniMotion.pop) {
+                saved = result
+                isSaving = false
+                showsSavedBanner = true
+            }
             let scheduled = await remind(result.recipeID)
             if scheduled {
-                try? await Task.sleep(for: .milliseconds(900))
-                close()
+                try? await Task.sleep(for: .milliseconds(2500))
+                if result.warnings.isEmpty { close() }
             } else {
                 notificationMessage = "Saved. Open Uni to see your recipe."
             }
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+private struct ShareSaveButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(UniMotion.standard, value: configuration.isPressed)
     }
 }
