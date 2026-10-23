@@ -280,32 +280,44 @@ struct ShareImportView: View {
                 .accessibilityLabel("Close folders")
             }
 
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: UniSpace.s4) {
-                    folderTile("All recipes", icon: "folder", selected: selectedFolderID == nil) {
+            ScrollView(.vertical) {
+                VStack(spacing: 0) {
+                    folderOption("All recipes", selected: selectedFolderID == nil) {
                         selectedFolderID = nil
                         showsFolderPicker = false
                     }
                     ForEach(folders) { folder in
-                        folderTile(
-                            folder.name,
-                            icon: "folder.fill",
-                            selected: selectedFolderID == folder.id
-                        ) {
+                        folderOption(folder.name, selected: selectedFolderID == folder.id) {
                             selectedFolderID = folder.id
                             showsFolderPicker = false
                         }
                     }
-                    folderTile("New folder", icon: "plus", selected: false) {
-                        newFolderName = ""
-                        folderError = nil
-                        showsNewFolderAlert = true
-                    }
                 }
-                .padding(.vertical, UniSpace.s1)
             }
             .scrollIndicators(.hidden)
-            .frame(height: 164)
+            .frame(height: min(CGFloat(folders.count + 1) * 48, 240))
+
+            Button {
+                newFolderName = ""
+                folderError = nil
+                showsNewFolderAlert = true
+            } label: {
+                RoundedRectangle(cornerRadius: UniRadius.md)
+                    .fill(UniColor.surfaceWarm)
+                    .frame(height: 56)
+                    .overlay {
+                        Image(systemName: "plus")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(UniColor.active)
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: UniRadius.md)
+                            .strokeBorder(UniColor.hairline, lineWidth: 1)
+                    }
+            }
+            .buttonStyle(.plain)
+            .disabled(isCreatingFolder)
+            .accessibilityLabel("New folder")
 
             if let folderError {
                 Text(folderError)
@@ -320,32 +332,27 @@ struct ShareImportView: View {
         .padding(UniSpace.s3)
     }
 
-    private func folderTile(
+    private func folderOption(
         _ title: String,
-        icon: String,
         selected: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: UniSpace.s2) {
-                RoundedRectangle(cornerRadius: UniRadius.md)
-                    .fill(UniColor.surfaceWarm)
-                    .frame(width: 86, height: 125)
-                    .overlay {
-                        Image(systemName: icon)
-                            .font(.system(size: 22, weight: .medium))
-                            .foregroundStyle(selected ? UniColor.selected : UniColor.active)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: UniRadius.md)
-                            .strokeBorder(selected ? UniColor.selected : UniColor.hairline,
-                                          lineWidth: selected ? 2 : 1)
-                    }
+            HStack {
                 Text(title)
-                    .uniText(UniFont.label)
+                    .uniText(UniFont.body)
                     .lineLimit(1)
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(UniColor.selected)
+                }
             }
-            .frame(width: 86, alignment: .leading)
+            .padding(.horizontal, UniSpace.s2)
+            .frame(height: 48)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(isCreatingFolder)
