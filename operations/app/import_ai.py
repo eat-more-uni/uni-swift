@@ -10,6 +10,8 @@ from .text_evidence import NONRETRYABLE_API_LIMITS, CaptionRecipeExtraction, api
 logger = logging.getLogger(__name__)
 DECISION_MODEL = "gpt-6-luna"
 SAFETY_THRESHOLD = 0.9
+RECIPE_COUNT_THRESHOLD = 0.9
+MIN_RECIPE_EVIDENCE = 0.2
 RECIPE_COUNTS = {"none", "one", "multiple", "unclear"}
 QUESTIONS: list[dict[str, Any]] = [
     {
@@ -141,6 +143,15 @@ class OpenAIImportGateway:
         if injection >= SAFETY_THRESHOLD or unsafe >= SAFETY_THRESHOLD:
             logger.info("import_ai stage=decision result=blocked")
             raise ImportAIError("unsafe_source", "This source cannot be imported.", 422)
+        if route.recipe_confidence >= RECIPE_COUNT_THRESHOLD:
+            if route.recipe_count == "multiple":
+                logger.info("import_ai stage=decision result=multiple_recipes")
+                raise ImportAIError("multiple_recipes", "This source has several recipes. Import one at a time.", 422)
+            if route.recipe_count == "none" and max(
+                route.ingredients_probability, route.steps_probability
+            ) < MIN_RECIPE_EVIDENCE:
+                logger.info("import_ai stage=decision result=no_recipe_found")
+                raise ImportAIError("no_recipe_found", "No recipe was found in this source.", 422)
 
         started = time.monotonic()
         try:
