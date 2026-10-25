@@ -7,12 +7,16 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
-from pydantic import BaseModel
-
 from .ingredient_parser import parse_ingredient
+from .text_evidence import (
+    NONRETRYABLE_API_LIMITS,
+    CaptionRecipeExtraction,
+    api_error_code,
+    verified_snippets,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -30,12 +34,6 @@ SOCIAL_HOSTS = {
     "m.youtube.com": "youtube",
     "youtu.be": "youtube",
 }
-NONRETRYABLE_API_LIMITS = {
-    "credit_balance_exhausted",
-    "organization_spend_limit_exceeded",
-    "project_spend_limit_exceeded",
-    "organization_usage_limit_exceeded",
-}
 
 
 class SocialImportError(Exception):
@@ -44,13 +42,6 @@ class SocialImportError(Exception):
         self.message = message
         self.status_code = status_code
         super().__init__(message)
-
-
-class CaptionRecipeExtraction(BaseModel):
-    recipe_count: Literal["none", "one", "multiple", "unclear"]
-    title: str | None
-    ingredients: list[str]
-    instructions: list[str]
 
 
 def social_platform(url: str) -> str | None:
@@ -128,33 +119,6 @@ def acquire_metadata(url: str) -> dict[str, Any]:
     return metadata
 
 
-def _verified_snippets(snippets: list[str], caption: str) -> list[str]:
-    normalized_caption = " ".join(caption.split()).casefold()
-    found: list[tuple[int, str]] = []
-    for snippet in snippets[:100]:
-        if not isinstance(snippet, str):
-            continue
-        value = " ".join(snippet.split())
-        if not value or len(value) > 2_000:
-            continue
-        position = normalized_caption.find(value.casefold())
-        if position >= 0:
-            found.append((position, value))
-    return [value for _, value in sorted(found, key=lambda item: item[0])]
-
-
-def _api_error_code(error: Exception) -> str | None:
-    code = getattr(error, "code", None)
-    if isinstance(code, str):
-        return code
-    body = getattr(error, "body", None)
-    if isinstance(body, dict):
-        details = body.get("error", body)
-        if isinstance(details, dict) and isinstance(details.get("code"), str):
-            return details["code"]
-    return None
-
-
 def _usable_thumbnail(value: Any) -> str | None:
     if (
         not isinstance(value, str)
@@ -211,7 +175,7 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
             store=False,
         )
     except Exception as error:
-        code = _api_error_code(error)
+        code = api_error_code(error)
         if code in NONRETRYABLE_API_LIMITS:
             logger.warning("social_import stage=extraction error=%s", code)
             raise SocialImportError(
@@ -237,9 +201,9 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
     if extraction.recipe_count == "none":
         raise SocialImportError("no_recipe_found", "No recipe was found in the caption. Create it manually.")
 
-    ingredients = _verified_snippets(extraction.ingredients, caption)
-    instructions = _verified_snippets(extraction.instructions, caption)
-    title_snippets = _verified_snippets([extraction.title], caption) if extraction.title else []
+    ingredients = verified_snippets(extraction.ingredients, caption)
+    instructions = verified_snippets(extraction.instructions, caption)
+    title_snippets = verified_snippets([extraction.title], caption) if extraction.title else []
     title = title_snippets[0] if title_snippets else None
     if not ingredients and not instructions:
         raise SocialImportError("no_recipe_found", "No recipe was found in the caption. Create it manually.")

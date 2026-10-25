@@ -46,6 +46,7 @@ directly to Supabase under RLS, and importing never saves a recipe.
 | Release | User-visible capability | New paid AI work |
 | --- | --- | --- |
 | 1. Caption import | Public post with a usable caption opens an editable draft | One Responses Structured Outputs extraction |
+| 1.5. Website text fallback | A recipe page without usable Recipe JSON-LD can open an editable draft | One Responses extraction only when local text selection finds recipe evidence |
 | 2. Spoken recipes | A post whose recipe is spoken can import | Decisions routing, audio transcription, then extraction |
 | 3. Visible recipes | On-screen text and image posts can supply missing details | Vision extraction only when local text reading is inadequate |
 | 4. Direct sharing | Share from another app or upload media when URL retrieval fails | Reuse the existing extraction path |
@@ -53,7 +54,7 @@ directly to Supabase under RLS, and importing never saves a recipe.
 ```mermaid
 flowchart TD
     A[Post URL or shared media] --> B{Source}
-    B -->|Website| W[Existing JSON-LD import]
+    B -->|Website| W[Recipe JSON-LD import]
     B -->|Social URL| M[Metadata and caption]
     B -->|Shared file| F[Bounded media processing]
     M --> D{Caption enough?}
@@ -67,7 +68,9 @@ flowchart TD
     O --> R
     R --> V[Validate against source evidence]
     V --> U[Existing unsaved Uni editor]
-    W --> U
+    W -->|Usable| U
+    W -->|Missing or empty recipe| X[Select bounded visible recipe text]
+    X --> R
     U --> S[User edits and saves]
 ```
 
@@ -144,6 +147,43 @@ means the evidence check is too weak. Do not move to Release 2 until fixed.
 
 **Record:** tested URLs and dates, which platforms passed, backend test result,
 median and slowest observed import time, and OpenAI usage per test import.
+
+## Release 1.5: website text fallback
+
+**Scope.** Web pages whose Recipe JSON-LD is absent or has no ingredients and
+instructions. A usable JSON-LD recipe keeps the existing no-model path.
+
+### Build
+
+1. Reuse the bounded, public-address HTML fetch. Parse the fetched HTML locally;
+   discard scripts, hidden elements, navigation, footers, and forms. Select the
+   page title and recipe ingredient and instruction blocks, including a recipe
+   card outside the main article. Cap each block and the full model excerpt.
+2. Skip the model when local selection finds no recipe lines. Otherwise make one
+   Structured Outputs extraction call with the selected text, never the HTML.
+   Accept only ingredient, step, and title snippets that occur verbatim in that
+   text. Return the existing partial draft warnings for missing fields.
+3. Preserve a title-only JSON-LD result if the text fallback cannot complete.
+   Keep the key server-side and log usage and stage duration without page text.
+   Add fixtures for JSON-LD bypass, page chrome, a recipe card outside the
+   article, long sections, unsupported model quantities, and irrelevant pages.
+
+**Model call.** Zero for usable JSON-LD or a page without recipe evidence; one
+Responses call otherwise. The selected excerpt is capped at 8,000 characters.
+
+### Human checkpoint 1.5
+
+1. Import a recipe web page without usable Recipe JSON-LD. Compare each amount
+   and step with the visible page, edit one line, save, and reopen the recipe.
+2. Import a standard JSON-LD recipe page. It should still succeed without an
+   OpenAI call.
+3. Import a non-recipe page. It should report no recipe without an OpenAI call.
+
+**Pass:** the first draft matches the page, the other two paths avoid model
+work, and website import still opens an editable unsaved draft.
+
+**Record:** URLs and dates, selected excerpt length, input and output tokens,
+incorrect fields, and observed latency.
 
 ## Release 2: spoken recipes and durable work
 

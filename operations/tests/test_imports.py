@@ -9,9 +9,9 @@ from app.imports import imported_html, imported_image
 from app.main import app
 
 
-def post_import(body: dict[str, object]) -> Response:
+def post_import(body: dict[str, object], html: str | None = None) -> Response:
     app.dependency_overrides[current_user] = lambda: (object(), "user-id")
-    app.dependency_overrides[imported_html] = lambda: (
+    app.dependency_overrides[imported_html] = lambda: html if html is not None else (
         '<script type="application/ld+json">'
         '{"@type":"Recipe","name":"Toast"}'
         "</script>"
@@ -98,3 +98,79 @@ def test_social_import_uses_existing_response_shape(monkeypatch) -> None:
 
     assert response.status_code == 200
     assert response.json()["ingredients"] == [{"text": "flour"}]
+
+
+def test_web_import_uses_text_only_when_jsonld_is_missing(monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
+    called = []
+    monkeypatch.setattr(
+        "app.imports.import_web_text",
+        lambda html, url, _client: called.append((html, url))
+        or {"source_url": url, "ingredients": [{"text": "bread"}], "warnings": []},
+    )
+
+    html = "<main><h1>Toast</h1><h2>Ingredients</h2><p>1 slice bread</p></main>"
+    response = post_import({"url": "https://example.com/toast"}, html)
+
+    assert response.status_code == 200
+    assert response.json()["ingredients"] == [{"text": "bread"}]
+    assert called == [(html, "https://example.com/toast")]
+
+
+def test_usable_jsonld_avoids_model_even_when_key_is_configured(monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr(
+        "app.imports.import_web_text",
+        lambda *_args: (_ for _ in ()).throw(AssertionError("text fallback was called")),
+    )
+
+    response = post_import(
+        {"url": "https://example.com/toast"},
+        '<script type="application/ld+json">'
+        '{"@type":"Recipe","name":"Toast","recipeIngredient":["1 slice bread"]}'
+        "</script>",
+    )
+
+    assert response.status_code == 200
+    assert response.json()["title"] == "Toast"
+
+
+def test_title_only_jsonld_tries_text_fallback(monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
+    monkeypatch.setattr(
+        "app.imports.import_web_text",
+        lambda _html, url, _client: {
+            "source_url": url,
+            "ingredients": [{"text": "bread"}],
+            "instructions": ["Toast the bread."],
+            "warnings": ["missing_image"],
+        },
+    )
+    html = (
+        '<script type="application/ld+json">{"@type":"Recipe","name":"Toast"}</script>'
+        "<main><h2>Ingredients</h2><p>1 slice bread</p>"
+        "<h2>Instructions</h2><p>Toast the bread.</p></main>"
+    )
+
+    response = post_import({"url": "https://example.com/toast"}, html)
+
+    assert response.status_code == 200
+    assert response.json()["instructions"] == ["Toast the bread."]
+
+
+def test_web_text_requires_key_only_for_recipe_like_page(monkeypatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    recipe_html = "<main><h1>Toast</h1><h2>Ingredients</h2><p>1 slice bread</p></main>"
+
+    recipe = post_import({"url": "https://example.com/toast"}, recipe_html)
+    irrelevant = post_import(
+        {"url": "https://example.com/about"},
+        "<main><h1>About us</h1><p>Welcome to our site.</p></main>",
+    )
+
+    assert recipe.status_code == 503
+    assert recipe.json()["code"] == "web_unavailable"
+    assert irrelevant.status_code == 422
+    assert irrelevant.json()["code"] == "no_recipe_found"

@@ -11,6 +11,7 @@ from .extract import NoRecipeFound, extract_recipe
 from .fetch import FetchError, RateLimiter, fetch_html, fetch_image
 from .recipes import RecipeAPIError
 from .social_import import SocialImportError, import_social_caption, social_platform
+from .web_text_import import WebTextImportError, import_web_text
 
 
 router = APIRouter(prefix="/v1")
@@ -99,13 +100,24 @@ def import_recipe(
             raise RecipeAPIError(error.code, error.message, error.status_code) from error
     assert html is not None
     try:
-        return extract_recipe(html, request.url)
-    except NoRecipeFound as error:
-        raise RecipeAPIError(
-            "no_recipe_found",
-            "no recipe was found on that page",
-            422,
-        ) from error
+        structured = extract_recipe(html, request.url)
+    except NoRecipeFound:
+        structured = None
+    if structured and (structured.get("ingredients") or structured.get("instructions")):
+        return structured
+
+    client = None
+    if os.getenv("OPENAI_API_KEY"):
+        from openai import OpenAI
+
+        client = OpenAI(timeout=20.0, max_retries=0)
+    try:
+        return import_web_text(html, request.url, client)
+    except WebTextImportError as error:
+        logger.info("web_text_import error=%s", error.code)
+        if structured is not None:
+            return structured
+        raise RecipeAPIError(error.code, error.message, error.status_code) from error
 
 
 @router.post("/import/image")
