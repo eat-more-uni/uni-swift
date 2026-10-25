@@ -53,6 +53,48 @@ def test_import_rejects_missing_url() -> None:
     assert response.json()["code"] == "invalid"
 
 
+def test_text_import_uses_screened_extraction_without_fetch(monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
+    seen = []
+    monkeypatch.setattr(
+        "app.imports.import_recipe_text",
+        lambda text, url, _client: seen.append((text, url)) or {
+            "source_url": url or "", "title": "Toast", "ingredients": [{"text": "bread"}],
+            "instructions": ["Toast bread."], "warnings": [],
+        },
+    )
+    app.dependency_overrides[current_user] = lambda: (object(), "user-id")
+
+    async def request() -> Response:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.post("/v1/import/text", json={"text": "Toast\n1 slice bread\nToast bread."})
+
+    try:
+        response = asyncio.run(request())
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert seen == [("Toast\n1 slice bread\nToast bread.", None)]
+
+
+def test_text_import_rejects_excessive_input() -> None:
+    app.dependency_overrides[current_user] = lambda: (object(), "user-id")
+
+    async def request() -> Response:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.post("/v1/import/text", json={"text": "x" * 8001})
+
+    try:
+        response = asyncio.run(request())
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 413
+    assert response.json()["code"] == "too_large"
+
+
 def test_import_image_returns_bytes_without_writing() -> None:
     app.dependency_overrides[current_user] = lambda: (object(), "user-id")
     app.dependency_overrides[imported_image] = lambda: (b"jpeg", "image/jpeg")

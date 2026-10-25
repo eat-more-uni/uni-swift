@@ -79,7 +79,7 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
     var draft: RecipeWrite {
         RecipeWrite(
             title: title ?? "",
-            sourceURL: sourceURL,
+            sourceURL: sourceURL.isEmpty ? nil : sourceURL,
             sourceName: sourceName,
             notes: nil,
             status: .draft,
@@ -119,6 +119,8 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
 @Observable
 final class RecipeImportViewModel {
     var url = ""
+    var text = ""
+    var importingText = false
     private(set) var result: ImportedRecipe?
     private(set) var coverData: Data?
     private(set) var coverWarning: String?
@@ -129,7 +131,8 @@ final class RecipeImportViewModel {
 
     func start(using store: RecipeStore) async {
         let requestURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !requestURL.isEmpty else { return }
+        let requestText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard importingText ? !requestText.isEmpty : !requestURL.isEmpty else { return }
 
         let requestID = UUID()
         activeRequestID = requestID
@@ -140,7 +143,15 @@ final class RecipeImportViewModel {
         isImporting = true
 
         do {
-            let imported = try await store.importRecipe(from: requestURL)
+            let imported: ImportedRecipe
+            if importingText {
+                imported = try await store.importRecipe(
+                    text: requestText,
+                    sourceURL: requestURL.isEmpty ? nil : requestURL
+                )
+            } else {
+                imported = try await store.importRecipe(from: requestURL)
+            }
             guard activeRequestID == requestID, !Task.isCancelled else { return }
             if let imageURL = imported.imageURL {
                 do {
@@ -188,9 +199,16 @@ final class RecipeImportViewModel {
     func reset() {
         cancel()
         url = ""
+        text = ""
+        importingText = false
         result = nil
         coverData = nil
         coverWarning = nil
+        failure = nil
+    }
+
+    func switchToText() {
+        importingText = true
         failure = nil
     }
 }
@@ -259,7 +277,7 @@ struct RecipeImportView: View {
                     }
                     if importer.failure != nil {
                         UniToolbarItem(placement: .primaryAction) {
-                            UniTextButton("New URL") { importer.reset() }
+                            UniTextButton("Start over") { importer.reset() }
                         }
                     }
                 }
@@ -312,29 +330,53 @@ struct RecipeImportView: View {
 
     private var entryView: some View {
         Form {
-            Section {
-                HStack {
-                    TextField("https://example.com/recipe", text: $importer.url)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                        .submitLabel(.go)
-                        .onSubmit(startImport)
-                        .accessibilityIdentifier("import-url")
+            Picker("Import from", selection: $importer.importingText) {
+                Text("Link").tag(false)
+                Text("Text").tag(true)
+            }
+            .pickerStyle(.segmented)
 
-                    UniTextButton("Paste") {
-                        importer.url = UIPasteboard.general.string ?? ""
+            if importer.importingText {
+                Section {
+                    TextEditor(text: $importer.text)
+                        .frame(minHeight: 190)
+                        .accessibilityIdentifier("import-text")
+                    UniTextButton("Paste text") {
+                        importer.text = UIPasteboard.general.string ?? ""
                     }
-                    .accessibilityIdentifier("import-paste")
+                    Button("Import recipe", action: startImport)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(importer.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } header: {
+                    Text("Recipe text")
+                } footer: {
+                    Text("Paste the recipe title, ingredients, and instructions. Nothing is saved until you tap Save or Publish.")
                 }
+            } else {
+                Section {
+                    HStack {
+                        TextField("https://example.com/recipe", text: $importer.url)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            .submitLabel(.go)
+                            .onSubmit(startImport)
+                            .accessibilityIdentifier("import-url")
 
-                Button("Import recipe", action: startImport)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(importer.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("import-start")
-            } header: {
-                Text("Recipe URL")
-            } footer: {
-                Text("Paste a public recipe URL. Nothing is saved until you tap Save or Publish.")
+                        UniTextButton("Paste") {
+                            importer.url = UIPasteboard.general.string ?? ""
+                        }
+                        .accessibilityIdentifier("import-paste")
+                    }
+
+                    Button("Import recipe", action: startImport)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(importer.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("import-start")
+                } header: {
+                    Text("Recipe URL")
+                } footer: {
+                    Text("Paste a public recipe URL. Nothing is saved until you tap Save or Publish.")
+                }
             }
         }
     }
@@ -345,7 +387,7 @@ struct RecipeImportView: View {
                 .padding(.vertical, UniSpace.s6)
             Text("Importing recipe")
                 .uniText(UniFont.title2)
-            Text(importer.url)
+            Text(importer.importingText ? "Reading recipe text" : importer.url)
                 .uniText(UniFont.meta)
                 .multilineTextAlignment(.center)
             Button("Cancel", role: .cancel, action: cancelImport)
@@ -368,6 +410,7 @@ struct RecipeImportView: View {
         case "unsafe_source": title = "Source can't be imported"
         case "screening_unavailable": title = "Recipe import unavailable"
         case "quota_exhausted": title = "Recipe import unavailable"
+        case "site_blocked": title = "Site blocked Uni"
         default: title = "Couldn't import recipe"
         }
         return Color.clear.uniEmptyState(
@@ -375,8 +418,10 @@ struct RecipeImportView: View {
                 title: title,
                 message: failure.message,
                 systemImage: "exclamationmark.triangle",
-                action: failure.isRetryable ? .init(title: "Retry", perform: startImport) : manual,
-                secondaryAction: failure.isRetryable ? manual : nil,
+                action: failure.code == "site_blocked"
+                    ? .init(title: "Import text", perform: importer.switchToText)
+                    : (failure.isRetryable ? .init(title: "Retry", perform: startImport) : manual),
+                secondaryAction: failure.isRetryable || failure.code == "site_blocked" ? manual : nil,
                 mascot: .init(entrance: .retry)
             ),
             when: true

@@ -7,6 +7,7 @@ from app.fetch import (
     MAX_IMAGE_BYTES,
     MAX_BODY_BYTES,
     BlockedAddress,
+    SiteBlocked,
     FetchFailed,
     FetchResponse,
     FetchTimeout,
@@ -69,6 +70,15 @@ def test_blocks_redirect_to_private_address() -> None:
             "https://example.com/recipe",
             resolver=resolve,
             requester=lambda *_: next(responses),
+        )
+
+
+def test_distinguishes_site_403_from_other_upstream_errors() -> None:
+    with pytest.raises(SiteBlocked):
+        fetch_html(
+            "https://example.com/recipe",
+            resolver=resolver_for("93.184.216.34"),
+            requester=lambda *_: FetchResponse(403, {}, []),
         )
 
 

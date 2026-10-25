@@ -340,6 +340,10 @@ final class RecipeStore {
         try await apiClient.importRecipe(from: url)
     }
 
+    func importRecipe(text: String, sourceURL: String?) async throws -> ImportedRecipe {
+        try await apiClient.importRecipe(text: text, sourceURL: sourceURL)
+    }
+
     func importCover(from url: String) async throws -> ImportedCover {
         try await apiClient.importCover(from: url)
     }
