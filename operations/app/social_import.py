@@ -11,10 +11,9 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 from .ingredient_parser import parse_ingredient
+from .import_ai import ImportAIError, OpenAIImportGateway
 from .text_evidence import (
-    NONRETRYABLE_API_LIMITS,
     CaptionRecipeExtraction,
-    api_error_code,
     verified_snippets,
 )
 
@@ -157,42 +156,20 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
     if len(caption) > MAX_CAPTION_CHARS:
         raise SocialImportError("too_large", "That caption is too long to import.", 413)
 
-    started = time.monotonic()
     try:
-        response = openai_client.responses.parse(
+        outcome = OpenAIImportGateway(openai_client).extract_recipe(
+            caption,
+            (
+                "Extract only one recipe explicitly present in the caption. Return verbatim "
+                "contiguous ingredient and instruction snippets, preserving their wording. "
+                "Do not infer ingredients, quantities, steps, or a title. If there are "
+                "several distinct recipes, set recipe_count to multiple."
+            ),
             model=os.environ.get("SOCIAL_EXTRACTION_MODEL", "gpt-6-luna"),
-            input=[
-                {"role": "system", "content": (
-                    "Extract only one recipe explicitly present in the caption. Return verbatim "
-                    "contiguous ingredient and instruction snippets, preserving their wording. "
-                    "Do not infer ingredients, quantities, steps, or a title. If there are "
-                    "several distinct recipes, set recipe_count to multiple."
-                )},
-                {"role": "user", "content": caption},
-            ],
-            text_format=CaptionRecipeExtraction,
-            max_output_tokens=1200,
-            store=False,
         )
-    except Exception as error:
-        code = api_error_code(error)
-        if code in NONRETRYABLE_API_LIMITS:
-            logger.warning("social_import stage=extraction error=%s", code)
-            raise SocialImportError(
-                "quota_exhausted", "Recipe import is unavailable right now. Create manually.", 503
-            ) from error
-        logger.warning("social_import stage=extraction error=upstream_error")
-        raise SocialImportError("upstream_error", "Recipe extraction failed. Try again later.", 502) from error
-    finally:
-        logger.info("social_import stage=extraction duration_ms=%d", (time.monotonic() - started) * 1000)
-
-    usage = getattr(response, "usage", None)
-    if usage is not None:
-        logger.info(
-            "social_import stage=extraction input_tokens=%s output_tokens=%s",
-            getattr(usage, "input_tokens", None),
-            getattr(usage, "output_tokens", None),
-        )
+    except ImportAIError as error:
+        raise SocialImportError(error.code, error.message, error.status_code) from error
+    response = outcome.response
     extraction = getattr(response, "output_parsed", None)
     if getattr(response, "status", None) != "completed" or extraction is None:
         raise SocialImportError("extraction_failed", "We couldn't read that caption. Create it manually.")

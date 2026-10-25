@@ -27,9 +27,24 @@ class FakeResponses:
         return SimpleNamespace(output_parsed=self.extraction, status="completed", usage=None)
 
 
+class FakeDecisions:
+    def __init__(self):
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(answers=[
+            SimpleNamespace(name="prompt_injection", type="predicate", probability=0.01),
+            SimpleNamespace(name="unsafe_request", type="predicate", probability=0.01),
+            SimpleNamespace(name="recipe_count", type="choice", choice="one", confidence=0.95),
+            SimpleNamespace(name="explicit_ingredients", type="predicate", probability=0.95),
+            SimpleNamespace(name="usable_steps", type="predicate", probability=0.95),
+        ], usage=None)
+
+
 def client_for(extraction):
     responses = FakeResponses(extraction)
-    return SimpleNamespace(responses=responses), responses
+    return SimpleNamespace(decisions=FakeDecisions(), responses=responses), responses
 
 
 @pytest.mark.parametrize(
@@ -92,6 +107,7 @@ def test_complete_caption_keeps_verbatim_order(monkeypatch):
     assert result["instructions"] == ["Mix flour and salt.", "Bake for 10 minutes."]
     assert result["warnings"] == ["missing_image", "missing_yield"]
     assert len(responses.calls) == 1
+    assert len(client.decisions.calls) == 1
 
 
 def test_partial_caption_has_missing_instructions(monkeypatch):
@@ -200,6 +216,27 @@ def test_metadata_failure_does_not_call_model(monkeypatch):
     assert responses.calls == []
 
 
+def test_social_caption_safety_gate_blocks_extraction(monkeypatch):
+    monkeypatch.setattr(
+        "app.social_import.acquire_metadata",
+        lambda _url: {"description": CAPTION, "uploader": "Cook"},
+    )
+    client, responses = client_for(None)
+    client.decisions.create = lambda **_kwargs: SimpleNamespace(answers=[
+        SimpleNamespace(name="prompt_injection", type="predicate", probability=0.99),
+        SimpleNamespace(name="unsafe_request", type="predicate", probability=0.01),
+        SimpleNamespace(name="recipe_count", type="choice", choice="one", confidence=0.95),
+        SimpleNamespace(name="explicit_ingredients", type="predicate", probability=0.95),
+        SimpleNamespace(name="usable_steps", type="predicate", probability=0.95),
+    ], usage=None)
+
+    with pytest.raises(SocialImportError) as error:
+        import_social_caption(URL, client)
+
+    assert error.value.code == "unsafe_source"
+    assert responses.calls == []
+
+
 def test_exhausted_api_credits_are_not_retryable(monkeypatch):
     monkeypatch.setattr(
         "app.social_import.acquire_metadata",
@@ -217,7 +254,7 @@ def test_exhausted_api_credits_are_not_retryable(monkeypatch):
         def parse(self, **_kwargs):
             raise failure
 
-    client = SimpleNamespace(responses=FailingResponses())
+    client = SimpleNamespace(decisions=FakeDecisions(), responses=FailingResponses())
     with pytest.raises(SocialImportError) as error:
         import_social_caption(URL, client)
 

@@ -7,6 +7,7 @@ from httpx import ASGITransport, AsyncClient, Response
 from app.deps import current_user
 from app.imports import imported_html, imported_image
 from app.main import app
+from app.web_text_import import WebTextImportError
 
 
 def post_import(body: dict[str, object], html: str | None = None) -> Response:
@@ -158,6 +159,36 @@ def test_title_only_jsonld_tries_text_fallback(monkeypatch) -> None:
 
     assert response.status_code == 200
     assert response.json()["instructions"] == ["Toast the bread."]
+
+
+def test_unsafe_web_text_is_not_hidden_by_partial_jsonld(monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
+
+    def blocked(*_args):
+        raise WebTextImportError("unsafe_source", "This source cannot be imported.", 422)
+
+    monkeypatch.setattr("app.imports.import_web_text", blocked)
+
+    response = post_import({"url": "https://example.com/toast"})
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "unsafe_source"
+
+
+def test_unavailable_screening_is_not_hidden_by_partial_jsonld(monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
+
+    def unavailable(*_args):
+        raise WebTextImportError("screening_unavailable", "Safety check unavailable.", 503)
+
+    monkeypatch.setattr("app.imports.import_web_text", unavailable)
+
+    response = post_import({"url": "https://example.com/toast"})
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "screening_unavailable"
 
 
 def test_web_text_requires_key_only_for_recipe_like_page(monkeypatch) -> None:
