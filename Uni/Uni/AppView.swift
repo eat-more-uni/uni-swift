@@ -6,7 +6,11 @@ nonisolated func isUsableSession(present: Bool, expired: Bool) -> Bool {
 }
 
 struct AppView: View {
+    @AppStorage("hasSeenLaunch") private var hasSeenLaunch = false
     @State private var isAuthenticated = false
+    /// Reduce Motion skips the launch animation entirely.
+    @State private var isLaunching = !UIAccessibility.isReduceMotionEnabled
+    @State private var launchTarget: CGRect?
 
     var body: some View {
         Group {
@@ -14,6 +18,16 @@ struct AppView: View {
                 MainTabView()
             } else {
                 AuthView()
+            }
+        }
+        .environment(\.isLaunching, isLaunching)
+        .onPreferenceChange(LaunchMascotFrameKey.self) { launchTarget = $0 }
+        .overlay {
+            if isLaunching {
+                LaunchCover(startsAtDot: hasSeenLaunch, target: launchTarget) {
+                    hasSeenLaunch = true
+                    isLaunching = false
+                }
             }
         }
         .task {

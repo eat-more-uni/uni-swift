@@ -7,6 +7,7 @@ import UIKit
 
 struct AuthView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isLaunching) private var isLaunching
     @State private var isLoading = false
     @State private var authError: Error?
     @State private var appleNonce: String?
@@ -21,7 +22,9 @@ struct AuthView: View {
                 Spacer()
 
                 VStack(spacing: UniSpace.s8) {
-                    UniMascot(size: 96, activity: isLoading ? .thinking : .idle, entrance: .wave, cue: mascotCue)
+                    UniMascot(size: 96, activity: isLoading ? .thinking : .idle, entrance: isLaunching ? nil : .wave, cue: mascotCue)
+                        .opacity(isLaunching ? 0 : 1)
+                        .launchMascotTarget()
 
                     Image("UniLogo")
                         .resizable()

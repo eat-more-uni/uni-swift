@@ -137,19 +137,21 @@ extension UniMascot {
     }
 }
 
-/// One mascot's state machine and the view-model instance that drives it.
-/// Every mascot shares one parsed file. Missing or unreadable, the mascot
-/// just doesn't draw.
-@MainActor
-private final class UniMascotRig {
-    private static let file = try? RiveFile(
+/// `uni-mascot.riv`, parsed once: the mascot rig and the launch animation
+/// that nests it. Missing or unreadable, nothing from it draws.
+enum UniRiveFile {
+    static let mascot = try? RiveFile(
         name: "uni-mascot",
         extension: ".riv",
         in: .main,
         loadCdn: false,
         customLoader: nil
     )
+}
 
+/// One mascot's state machine and the view-model instance that drives it.
+@MainActor
+private final class UniMascotRig {
     private let rive: RiveViewModel?
     private let isAnimated: Bool
     private let framesPerSecond: Int?
@@ -158,7 +160,7 @@ private final class UniMascotRig {
     init(isAnimated: Bool, framesPerSecond: Int?) {
         self.isAnimated = isAnimated
         self.framesPerSecond = framesPerSecond
-        guard let file = Self.file else {
+        guard let file = UniRiveFile.mascot else {
             rive = nil
             return
         }
