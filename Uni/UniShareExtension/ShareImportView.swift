@@ -360,7 +360,7 @@ struct ShareImportView: View {
     }
 
     private var savedBanner: some View {
-        Label("See your new recipe!", systemImage: "checkmark.circle.fill")
+        Label("Saved to Uni!", systemImage: "checkmark.circle.fill")
             .font(UniFont.button.font)
             .foregroundStyle(UniColor.selectedInk)
             .padding(.horizontal, UniSpace.s4)
