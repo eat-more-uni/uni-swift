@@ -25,6 +25,11 @@ final class RecipeStore {
     private let fetchRecipe: (UUID) async throws -> Recipe
     private let sleep: (Duration) async throws -> Void
     private let ensuresPermanentFolders: Bool
+    private var offlineCache: OfflineRecipeCache?
+    private var detailPrefetch: Task<Void, Never>?
+    private var coverPrefetch: Task<Void, Never>?
+    private(set) var offlineDisabledFolderIDs: Set<UUID> = []
+    private(set) var offlineDataOffloaded = false
 
     init() {
         apiClient = APIClient(baseURL: Secrets.apiBaseURL)
@@ -59,19 +64,41 @@ final class RecipeStore {
             loadState = .loading
         }
 
+        if ensuresPermanentFolders, offlineCache == nil,
+           let id = try? await userID() {
+            let cache = OfflineRecipeCache(userID: id)
+            offlineCache = cache
+            CoverImageCache.shared.configure(cache: cache)
+            offlineDisabledFolderIDs = await cache.disabledFolders()
+            let snapshot = await cache.load()
+            if let library = snapshot.0 {
+                recipes = library.recipes
+                folders = FolderOrdering.visible(library.folders)
+                detailedRecipes = Dictionary(uniqueKeysWithValues: snapshot.1.map { ($0.id, $0) })
+                loadState = .loaded
+            }
+        }
+
         do {
             let loaded = try await loadLibraryWithRetry()
+            let previousVersions = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0.version) })
+            for recipe in loaded.0 where previousVersions[recipe.id] != recipe.version {
+                coverRefreshIDs[recipe.id] = UUID()
+            }
             recipes = loaded.0
             folders = FolderOrdering.visible(loaded.1)
-            if ensuresPermanentFolders {
-                try await createMissingPermanentFolders()
-            }
             loadState = .loaded
+            if let offlineCache { await offlineCache.save(offlineLibrary) }
+            if ensuresPermanentFolders {
+                Task { try? await createMissingPermanentFolders() }
+                startPrefetch()
+            }
         } catch is CancellationError {
-            loadState = previousLoadState
+            if case .loaded = loadState {} else { loadState = previousLoadState }
         } catch let error as URLError where error.code == .cancelled {
-            loadState = previousLoadState
+            if case .loaded = loadState {} else { loadState = previousLoadState }
         } catch {
+            if case .loaded = loadState { return }
             let recipeError = RecipeError.wrapping(error)
             if case .offline = recipeError {
                 loadState = .offline
@@ -127,9 +154,83 @@ final class RecipeStore {
         do {
             let recipe = try await fetchRecipe(id)
             detailedRecipes[id] = recipe
+            if let offlineCache { await offlineCache.saveDetail(recipe) }
             return recipe
         } catch {
+            if let cached = cachedRecipe(id: id) { return cached }
             throw RecipeError.wrapping(error)
+        }
+    }
+
+    func setOfflineCaching(_ enabled: Bool, for folder: Folder) async {
+        guard let offlineCache else { return }
+        if enabled {
+            offlineDisabledFolderIDs.remove(folder.id)
+        } else {
+            offlineDisabledFolderIDs.insert(folder.id)
+        }
+        await offlineCache.setCaching(enabled, for: folder.id, library: offlineLibrary)
+        if enabled {
+            offlineDataOffloaded = false
+            CoverImageCache.shared.clear()
+            startPrefetch()
+        }
+    }
+
+    func offloadOfflineData() async {
+        detailPrefetch?.cancel()
+        coverPrefetch?.cancel()
+        await offlineCache?.offload()
+        CoverImageCache.shared.clear()
+        offlineDataOffloaded = true
+    }
+
+    func eraseOfflineData() async {
+        detailPrefetch?.cancel()
+        coverPrefetch?.cancel()
+        await offlineCache?.erase()
+        CoverImageCache.shared.clear()
+    }
+
+    private var offlineLibrary: OfflineRecipeCache.Library {
+        .init(recipes: recipes, folders: folders)
+    }
+
+    private func persistLibrary() {
+        guard let offlineCache else { return }
+        let library = offlineLibrary
+        Task { await offlineCache.save(library) }
+    }
+
+    private func startPrefetch() {
+        detailPrefetch?.cancel()
+        coverPrefetch?.cancel()
+        let eligible = recipes.filter {
+            $0.folderIDs.isEmpty || $0.folderIDs.contains { !offlineDisabledFolderIDs.contains($0) }
+        }
+        detailPrefetch = Task {
+            for summary in eligible {
+                guard !Task.isCancelled else { return }
+                if let detail = cachedRecipe(id: summary.id) {
+                    if let offlineCache { await offlineCache.saveDetail(detail) }
+                } else {
+                    do {
+                        _ = try await recipe(id: summary.id)
+                    } catch {
+                        return
+                    }
+                }
+            }
+        }
+        coverPrefetch = Task {
+            for summary in eligible {
+                guard !Task.isCancelled else { return }
+                if let path = summary.coverPath {
+                    _ = await CoverImageCache.shared.load(
+                        CoverImageRequest(path: path, refreshID: coverRefreshID(for: summary.id))
+                    )
+                }
+            }
         }
     }
 
@@ -247,6 +348,7 @@ final class RecipeStore {
         try await apiClient.delete(id: recipe.id, expectedVersion: recipe.version)
         recipes.removeAll { $0.id == recipe.id }
         detailedRecipes[recipe.id] = nil
+        persistLibrary()
     }
 
     func coverRefreshID(for recipeID: UUID) -> UUID {
@@ -295,6 +397,7 @@ final class RecipeStore {
                 .value
             folders = FolderOrdering.visible(loaded)
             try await createMissingPermanentFolders()
+            persistLibrary()
         } catch {
             throw FolderError.wrapping(error)
         }
@@ -318,6 +421,7 @@ final class RecipeStore {
                 .value
             folders.append(folder)
             sortFolders()
+            persistLibrary()
             return folder
         } catch {
             throw FolderError.wrapping(error)
@@ -344,6 +448,7 @@ final class RecipeStore {
             folders.removeAll { $0.id == folder.id }
             folders.append(renamed)
             sortFolders()
+            persistLibrary()
         } catch {
             throw FolderError.wrapping(error)
         }
@@ -361,6 +466,7 @@ final class RecipeStore {
             for index in recipes.indices {
                 recipes[index].folderIDs.removeAll { $0 == folder.id }
             }
+            persistLibrary()
         } catch {
             throw FolderError.wrapping(error)
         }
@@ -415,6 +521,7 @@ final class RecipeStore {
             } else {
                 recipes[index].folderIDs.removeAll { $0 == folderID }
             }
+            persistLibrary()
         } catch {
             throw FolderError.wrapping(error)
         }
@@ -426,6 +533,7 @@ final class RecipeStore {
         recipes.removeAll { $0.id == saved.id }
         recipes.append(saved)
         recipes.sort { $0.updatedAt > $1.updatedAt }
+        persistLibrary()
     }
 
     private func sortFolders() {
@@ -452,6 +560,7 @@ final class RecipeStore {
             folders.append(folder)
         }
         sortFolders()
+        persistLibrary()
     }
 
     private func updateCoverPath(_ path: String?, recipeID: UUID) async throws {
@@ -463,10 +572,19 @@ final class RecipeStore {
     }
 
     private func setCoverPath(_ path: String?, recipeID: UUID) {
+        let oldPath = recipes.first(where: { $0.id == recipeID })?.coverPath
         if let index = recipes.firstIndex(where: { $0.id == recipeID }) {
             recipes[index].coverPath = path
         }
         coverRefreshIDs[recipeID] = UUID()
+        if let offlineCache {
+            Task {
+                if let oldPath { await offlineCache.removeCover(path: oldPath) }
+                if let path { await offlineCache.removeCover(path: path) }
+            }
+        }
+        CoverImageCache.shared.clear()
+        persistLibrary()
     }
 
     private func userID() async throws -> UUID {

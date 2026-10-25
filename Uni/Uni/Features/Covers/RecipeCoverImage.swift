@@ -48,24 +48,8 @@ struct RecipeCoverImage: View {
                 loadedImage = nil
                 return
             }
-            if let cached = CoverImageCache.shared.image(for: request) {
-                loadedImage = cached
-                return
-            }
-
-            loadedImage = nil
-            guard let signedURL = try? await supabase.storage
-                .from("recipe-covers")
-                .createSignedURL(
-                    path: request.path,
-                    expiresIn: 3_600,
-                    cacheNonce: request.refreshID.uuidString
-                ),
-                let (data, _) = try? await URLSession.shared.data(from: signedURL),
-                let image = UIImage(data: data) else { return }
-
-            CoverImageCache.shared.insert(image, for: request)
-            loadedImage = image
+            let image = await CoverImageCache.shared.load(request)
+            if !Task.isCancelled { loadedImage = image }
         }
         .accessibilityLabel(path == nil ? "Cover image placeholder" : "Recipe cover image")
     }
@@ -265,6 +249,19 @@ final class CoverImageCache {
     static let shared = CoverImageCache()
 
     private let images = NSCache<NSString, UIImage>()
+    private var pending: [CoverImageRequest: Task<UIImage?, Never>] = [:]
+    private var offlineCache: OfflineRecipeCache?
+
+    func configure(cache: OfflineRecipeCache) {
+        clear()
+        offlineCache = cache
+    }
+
+    func clear() {
+        pending.values.forEach { $0.cancel() }
+        pending.removeAll()
+        images.removeAllObjects()
+    }
 
     func image(for request: CoverImageRequest) -> UIImage? {
         images.object(forKey: key(for: request))
@@ -272,6 +269,36 @@ final class CoverImageCache {
 
     func insert(_ image: UIImage, for request: CoverImageRequest) {
         images.setObject(image, forKey: key(for: request))
+    }
+
+    func load(_ request: CoverImageRequest) async -> UIImage? {
+        if let image = image(for: request) { return image }
+        if let pending = pending[request] { return await pending.value }
+
+        let cache = offlineCache
+        let task = Task<UIImage?, Never> {
+            if let data = await cache?.coverData(path: request.path),
+               let image = UIImage(data: data) {
+                return image
+            }
+            guard !Task.isCancelled,
+                  let signedURL = try? await supabase.storage
+                    .from("recipe-covers")
+                    .createSignedURL(
+                        path: request.path,
+                        expiresIn: 3_600,
+                        cacheNonce: request.refreshID.uuidString
+                    ),
+                  let (data, _) = try? await URLSession.shared.data(from: signedURL),
+                  let image = UIImage(data: data) else { return nil }
+            await cache?.saveCover(data, path: request.path)
+            return image
+        }
+        pending[request] = task
+        let image = await task.value
+        pending[request] = nil
+        if let image { insert(image, for: request) }
+        return image
     }
 
     private func key(for request: CoverImageRequest) -> NSString {

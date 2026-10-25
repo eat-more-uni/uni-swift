@@ -72,9 +72,9 @@ final class CoverZoomCoordinator {
     }
 
     enum Timing {
-        static let open = CoverZoomSpring(response: 0.42, dampingRatio: 1)
+        static let open = CoverZoomSpring(response: 0.34, dampingRatio: 1)
         /// The card's bottom trails the cover on the way down.
-        static let openBottom = CoverZoomSpring(response: 0.48, dampingRatio: 1)
+        static let openBottom = CoverZoomSpring(response: 0.38, dampingRatio: 1)
         static let close = CoverZoomSpring(response: 0.42, dampingRatio: 1)
     }
 

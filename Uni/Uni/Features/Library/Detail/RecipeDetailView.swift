@@ -22,7 +22,7 @@ enum RecipeDetailMetrics {
 
     /// The title locks immediately beneath the floating controls.
     static var pinnedHeaderTop: CGFloat {
-        heroTop + UniFloatingButtonMetrics.size + chromeInset
+        heroTop + UniFloatingButtonMetrics.size - 1
     }
 }
 
