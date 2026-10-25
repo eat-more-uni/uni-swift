@@ -5,6 +5,15 @@ import UniformTypeIdentifiers
 private struct SharedInput {
     let url: URL?
     let text: String?
+    let imageURL: String?
+    let tags: [String]
+
+    init(url: URL?, text: String?, imageURL: String? = nil, tags: [String] = []) {
+        self.url = url
+        self.text = text
+        self.imageURL = imageURL
+        self.tags = tags
+    }
 }
 
 final class ShareViewController: UIViewController {
@@ -73,8 +82,10 @@ final class ShareViewController: UIViewController {
                 .flatMap(SharedImportInbox.acceptedURL)
             let rawText = (values?["text"] as? String) ?? ""
             let text = rawText.count <= 8000 && !rawText.isEmpty ? rawText : nil
+            let imageURL = values?["imageURL"] as? String
+            let tags = values?["tags"] as? [String] ?? []
             DispatchQueue.main.async {
-                completion(url.map { SharedInput(url: $0, text: text) })
+                completion(url.map { SharedInput(url: $0, text: text, imageURL: imageURL, tags: tags) })
             }
         }
     }
@@ -173,6 +184,8 @@ final class ShareViewController: UIViewController {
         let preview = UIHostingController(rootView: ShareImportView(
             sourceURL: input.url,
             sharedText: input.text,
+            sharedImageURL: input.imageURL,
+            sharedTags: input.tags,
             client: client,
             close: { [weak self] in self?.done() },
             remind: { recipeID in await ShareImportReminder.schedule(recipeID: recipeID) },

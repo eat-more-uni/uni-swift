@@ -42,6 +42,8 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
     let ingredients: [ImportedIngredient]
     let instructions: [String]
     let imageURL: String?
+    let notes: String?
+    let tags: [String]
     let warnings: [String]
 
     init(
@@ -51,7 +53,9 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         ingredients: [ImportedIngredient],
         instructions: [String],
         imageURL: String?,
-        warnings: [String]
+        warnings: [String],
+        notes: String? = nil,
+        tags: [String] = []
     ) {
         self.sourceURL = sourceURL
         self.sourceName = sourceName
@@ -59,6 +63,8 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         self.ingredients = ingredients
         self.instructions = instructions
         self.imageURL = imageURL
+        self.notes = notes
+        self.tags = tags
         self.warnings = warnings
     }
 
@@ -73,6 +79,8 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         ) ?? []
         instructions = try values.decodeIfPresent([String].self, forKey: .instructions) ?? []
         imageURL = try values.decodeIfPresent(String.self, forKey: .imageURL)
+        notes = try values.decodeIfPresent(String.self, forKey: .notes)
+        tags = try values.decodeIfPresent([String].self, forKey: .tags) ?? []
         warnings = try values.decodeIfPresent([String].self, forKey: .warnings) ?? []
     }
 
@@ -81,8 +89,9 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
             title: title ?? "",
             sourceURL: sourceURL.isEmpty ? nil : sourceURL,
             sourceName: sourceName,
-            notes: nil,
+            notes: notes,
             status: .draft,
+            tags: tags,
             ingredients: ingredients.map {
                 IngredientWrite(id: UUID(), text: $0.text, quantity: $0.quantity, unit: $0.unit)
             },
@@ -111,6 +120,7 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         case ingredients
         case instructions
         case imageURL = "image_url"
+        case notes, tags
         case warnings
     }
 }

@@ -18,6 +18,8 @@ struct SharedRecipe: Decodable {
     let ingredients: [Ingredient]
     let instructions: [String]
     let imageURL: String?
+    let notes: String?
+    let tags: [String]?
     let warnings: [String]
 
     private enum CodingKeys: String, CodingKey {
@@ -25,6 +27,7 @@ struct SharedRecipe: Decodable {
         case sourceName = "source_name"
         case title, ingredients, instructions
         case imageURL = "image_url"
+        case notes, tags
         case warnings
     }
 
@@ -56,6 +59,8 @@ struct SharedRecipe: Decodable {
                 "Add more dressing to taste and serve with roasted peanuts.",
             ],
             imageURL: nil,
+            notes: nil,
+            tags: nil,
             warnings: ["demo_import"]
         )
     }
@@ -76,10 +81,14 @@ struct SharedSaveResult {
 private struct SharedTextRequest: Encodable {
     let text: String
     let sourceURL: String?
+    let imageURL: String?
+    let tags: [String]
 
     private enum CodingKeys: String, CodingKey {
         case text
         case sourceURL = "source_url"
+        case imageURL = "image_url"
+        case tags
     }
 }
 
@@ -119,7 +128,9 @@ struct ShareImportClient {
         publishableKey = key
     }
 
-    func importRecipe(from url: URL?, text: String?) async throws -> SharedRecipe {
+    func importRecipe(
+        from url: URL?, text: String?, imageURL: String?, tags: [String]
+    ) async throws -> SharedRecipe {
         #if DEBUG
         if Bundle.main.object(forInfoDictionaryKey: "SHARE_IMPORT_DEMO") as? String == "YES" {
             return .demo(from: url)
@@ -129,7 +140,10 @@ struct ShareImportClient {
         if let text {
             request = try apiRequest(
                 path: "v1/import/text",
-                body: SharedTextRequest(text: text, sourceURL: url?.absoluteString)
+                body: SharedTextRequest(
+                    text: text, sourceURL: url?.absoluteString, imageURL: imageURL,
+                    tags: tags
+                )
             )
         } else if let url {
             request = try apiRequest(path: "v1/import", body: ["url": url.absoluteString])
@@ -347,7 +361,9 @@ struct ShareImportClient {
         let title: String
         let sourceURL: String?
         let sourceName: String?
+        let notes: String?
         let status: String
+        let tags: [String]
         let ingredients: [Ingredient]
         let instructions: [Instruction]
 
@@ -355,7 +371,9 @@ struct ShareImportClient {
             title = recipe.title ?? ""
             sourceURL = recipe.sourceURL.isEmpty ? nil : recipe.sourceURL
             sourceName = recipe.sourceName
+            notes = recipe.notes
             self.status = status
+            tags = recipe.tags ?? []
             ingredients = recipe.ingredients.map {
                 Ingredient(text: $0.text, quantity: $0.quantity, unit: $0.unit)
             }

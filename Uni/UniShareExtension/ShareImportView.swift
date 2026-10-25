@@ -5,6 +5,8 @@ struct ShareImportView: View {
 
     let sourceURL: URL?
     let sharedText: String?
+    let sharedImageURL: String?
+    let sharedTags: [String]
     let client: ShareImportClient
     let close: () -> Void
     let remind: (UUID) async -> Bool
@@ -158,6 +160,18 @@ struct ShareImportView: View {
                     }
 
                     method(recipe)
+
+                    if let notes = recipe.notes, !notes.isEmpty {
+                        VStack(alignment: .leading, spacing: UniSpace.s3) {
+                            Text("Notes").uniText(UniFont.title2)
+                            Text(notes).uniText(UniFont.bodySmall)
+                        }
+                    }
+                    if let tags = recipe.tags, !tags.isEmpty {
+                        Text(tags.joined(separator: " · "))
+                            .uniText(UniFont.meta)
+                            .foregroundStyle(UniColor.ink3)
+                    }
                 }
                 .padding(.horizontal, UniSpace.s4)
             }
@@ -487,7 +501,10 @@ struct ShareImportView: View {
 
     private func load() async {
         do {
-            let imported = try await client.importRecipe(from: sourceURL, text: sharedText)
+            let imported = try await client.importRecipe(
+                from: sourceURL, text: sharedText, imageURL: sharedImageURL,
+                tags: sharedTags
+            )
             if imported.warnings.contains("demo_import") {
                 try? await Task.sleep(for: .milliseconds(900))
             }
