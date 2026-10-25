@@ -40,9 +40,9 @@ struct SharedRecipe: Decodable {
     }
 
     #if DEBUG
-    static func demo(from url: URL) -> SharedRecipe {
+    static func demo(from url: URL?) -> SharedRecipe {
         SharedRecipe(
-            sourceURL: url.absoluteString,
+            sourceURL: url?.absoluteString ?? "",
             sourceName: nil,
             title: "Demo: Vietnamese Chicken Salad",
             ingredients: [
@@ -71,6 +71,16 @@ struct SharedSaveResult {
     let recipeID: UUID
     let userID: UUID
     let warnings: [String]
+}
+
+private struct SharedTextRequest: Encodable {
+    let text: String
+    let sourceURL: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case sourceURL = "source_url"
+    }
 }
 
 enum ShareImportError: LocalizedError {
@@ -109,13 +119,23 @@ struct ShareImportClient {
         publishableKey = key
     }
 
-    func importRecipe(from url: URL) async throws -> SharedRecipe {
+    func importRecipe(from url: URL?, text: String?) async throws -> SharedRecipe {
         #if DEBUG
         if Bundle.main.object(forInfoDictionaryKey: "SHARE_IMPORT_DEMO") as? String == "YES" {
             return .demo(from: url)
         }
         #endif
-        let request = try apiRequest(path: "v1/import", body: ["url": url.absoluteString])
+        let request: URLRequest
+        if let text {
+            request = try apiRequest(
+                path: "v1/import/text",
+                body: SharedTextRequest(text: text, sourceURL: url?.absoluteString)
+            )
+        } else if let url {
+            request = try apiRequest(path: "v1/import", body: ["url": url.absoluteString])
+        } else {
+            throw ShareImportError.server("No recipe link or text was shared.")
+        }
         return try JSONDecoder().decode(SharedRecipe.self, from: await send(request))
     }
 
@@ -325,7 +345,7 @@ struct ShareImportClient {
         }
 
         let title: String
-        let sourceURL: String
+        let sourceURL: String?
         let sourceName: String?
         let status: String
         let ingredients: [Ingredient]
@@ -333,7 +353,7 @@ struct ShareImportClient {
 
         init(recipe: SharedRecipe, status: String) {
             title = recipe.title ?? ""
-            sourceURL = recipe.sourceURL
+            sourceURL = recipe.sourceURL.isEmpty ? nil : recipe.sourceURL
             sourceName = recipe.sourceName
             self.status = status
             ingredients = recipe.ingredients.map {

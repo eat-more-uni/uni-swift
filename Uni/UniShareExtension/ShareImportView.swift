@@ -3,7 +3,8 @@ import SwiftUI
 struct ShareImportView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    let sourceURL: URL
+    let sourceURL: URL?
+    let sharedText: String?
     let client: ShareImportClient
     let close: () -> Void
     let remind: (UUID) async -> Bool
@@ -115,7 +116,7 @@ struct ShareImportView: View {
                 .padding(.vertical, UniSpace.s6)
             Text("Importing recipe")
                 .uniText(UniFont.title2)
-            Text(sourceURL.host() ?? sourceURL.absoluteString)
+            Text(sourceURL?.host() ?? "Shared recipe text")
                 .uniText(UniFont.meta)
                 .lineLimit(1)
             ProgressView()
@@ -468,15 +469,17 @@ struct ShareImportView: View {
             Text("Couldn’t import recipe").uniText(UniFont.title2)
             Text(message).uniText(UniFont.bodySmall)
                 .multilineTextAlignment(.center)
-            Button("Save link for later") {
-                do {
-                    try SharedImportInbox.enqueue(sourceURL)
-                    close()
-                } catch {
-                    errorMessage = "Couldn’t save this link. Try again in Uni."
+            if let sourceURL {
+                Button("Save link for later") {
+                    do {
+                        try SharedImportInbox.enqueue(sourceURL)
+                        close()
+                    } catch {
+                        errorMessage = "Couldn’t save this link. Try again in Uni."
+                    }
                 }
+                .buttonStyle(.borderedProminent)
             }
-            .buttonStyle(.borderedProminent)
         }
         .padding(UniSpace.s6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -484,7 +487,7 @@ struct ShareImportView: View {
 
     private func load() async {
         do {
-            let imported = try await client.importRecipe(from: sourceURL)
+            let imported = try await client.importRecipe(from: sourceURL, text: sharedText)
             if imported.warnings.contains("demo_import") {
                 try? await Task.sleep(for: .milliseconds(900))
             }

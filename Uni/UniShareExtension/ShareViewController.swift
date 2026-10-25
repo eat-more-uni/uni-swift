@@ -2,6 +2,11 @@ import UIKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+private struct SharedInput {
+    let url: URL?
+    let text: String?
+}
+
 final class ShareViewController: UIViewController {
     private let message = UILabel()
     private let doneButton = UIButton(type: .system)
@@ -17,7 +22,7 @@ final class ShareViewController: UIViewController {
         title.font = .preferredFont(forTextStyle: .title2)
         title.textAlignment = .center
 
-        message.text = "Reading the shared link…"
+        message.text = "Reading the shared recipe…"
         message.numberOfLines = 0
         message.textAlignment = .center
         message.font = .preferredFont(forTextStyle: .body)
@@ -42,7 +47,36 @@ final class ShareViewController: UIViewController {
         let items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
         let providers = items.flatMap { $0.attachments ?? [] }
         let fallbackText = items.compactMap { $0.attributedContentText?.string }.first
-        read(providers, at: 0, fallbackText: fallbackText)
+        readPreprocessed(providers) { [weak self] input in
+            guard let self else { return }
+            if let input {
+                self.finish(with: input)
+            } else {
+                self.read(providers, at: 0, fallbackText: fallbackText)
+            }
+        }
+    }
+
+    private func readPreprocessed(
+        _ providers: [NSItemProvider],
+        completion: @escaping (SharedInput?) -> Void
+    ) {
+        guard let provider = providers.first(where: {
+            $0.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier)
+        }) else {
+            completion(nil)
+            return
+        }
+        provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier, options: nil) { item, _ in
+            let values = (item as? [String: Any])?[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any]
+            let url = (values?["url"] as? String).flatMap(URL.init(string:))
+                .flatMap(SharedImportInbox.acceptedURL)
+            let rawText = (values?["text"] as? String) ?? ""
+            let text = rawText.count <= 8000 && !rawText.isEmpty ? rawText : nil
+            DispatchQueue.main.async {
+                completion(url.map { SharedInput(url: $0, text: text) })
+            }
+        }
     }
 
     private func read(
@@ -51,16 +85,16 @@ final class ShareViewController: UIViewController {
         fallbackText: String?
     ) {
         guard providers.indices.contains(index) else {
-            finish(with: fallbackText.flatMap(SharedImportInbox.link(in:)))
+            finish(with: fallbackText.flatMap(Self.input(from:)))
             return
         }
         let provider = providers[index]
-        let types = [UTType.url.identifier, UTType.plainText.identifier]
+        let types = [UTType.plainText.identifier, UTType.url.identifier]
             .filter { provider.hasItemConformingToTypeIdentifier($0) }
-        read(provider, types: types, at: 0) { [weak self] url in
+        read(provider, types: types, at: 0) { [weak self] input in
             guard let self else { return }
-            if let url {
-                self.finish(with: url)
+            if let input {
+                self.finish(with: input)
             } else {
                 self.read(providers, at: index + 1, fallbackText: fallbackText)
             }
@@ -71,29 +105,28 @@ final class ShareViewController: UIViewController {
         _ provider: NSItemProvider,
         types: [String],
         at index: Int,
-        completion: @escaping (URL?) -> Void
+        completion: @escaping (SharedInput?) -> Void
     ) {
         guard types.indices.contains(index) else {
             completion(nil)
             return
         }
         provider.loadItem(forTypeIdentifier: types[index], options: nil) { [weak self] item, _ in
-            let url: URL?
+            let input: SharedInput?
             switch item {
             case let value as URL:
-                url = SharedImportInbox.acceptedURL(value)
+                input = SharedImportInbox.acceptedURL(value).map { SharedInput(url: $0, text: nil) }
             case let value as String:
-                url = SharedImportInbox.link(in: value)
+                input = Self.input(from: value)
             case let value as Data:
-                url = String(data: value, encoding: .utf8)
-                    .flatMap(SharedImportInbox.link(in:))
+                input = String(data: value, encoding: .utf8).flatMap(Self.input(from:))
             default:
-                url = nil
+                input = nil
             }
             DispatchQueue.main.async {
                 guard let self else { return }
-                if let url {
-                    completion(url)
+                if let input {
+                    completion(input)
                 } else {
                     self.read(provider, types: types, at: index + 1, completion: completion)
                 }
@@ -101,32 +134,45 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    private func finish(with url: URL?) {
-        if let url {
+    private static func input(from raw: String) -> SharedInput? {
+        if let url = SharedImportInbox.link(in: raw) {
+            return SharedInput(url: url, text: nil)
+        }
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.count >= 20 && text.count <= 8000 ? SharedInput(url: nil, text: text) : nil
+    }
+
+    private func finish(with input: SharedInput?) {
+        if let input {
             if SharedImportAuth.accessToken() != nil,
                let client = try? ShareImportClient() {
-                showPreview(for: url, client: client)
+                showPreview(for: input, client: client)
                 return
             }
-            do {
-                try SharedImportInbox.enqueue(url)
-                message.text = "Link saved. Open Uni to import the recipe."
-            } catch SharedImportInbox.InboxError.full {
-                message.text = "Open Uni to import your saved links before sharing more."
-            } catch {
-                message.text = "Couldn’t save this link. Try again in Uni."
+            if let url = input.url {
+                do {
+                    try SharedImportInbox.enqueue(url)
+                    message.text = "Link saved. Open Uni to import the recipe."
+                } catch SharedImportInbox.InboxError.full {
+                    message.text = "Open Uni to import your saved links before sharing more."
+                } catch {
+                    message.text = "Couldn’t save this link. Try again in Uni."
+                }
+            } else {
+                message.text = "Open Uni and sign in to import shared text."
             }
         } else {
-            message.text = "No recipe link was shared."
+            message.text = "No recipe link or text was shared."
         }
         doneButton.isEnabled = true
     }
 
-    private func showPreview(for url: URL, client: ShareImportClient) {
+    private func showPreview(for input: SharedInput, client: ShareImportClient) {
         stack?.removeFromSuperview()
         preferredContentSize = CGSize(width: 360, height: 320)
         let preview = UIHostingController(rootView: ShareImportView(
-            sourceURL: url,
+            sourceURL: input.url,
+            sharedText: input.text,
             client: client,
             close: { [weak self] in self?.done() },
             remind: { recipeID in await ShareImportReminder.schedule(recipeID: recipeID) },
