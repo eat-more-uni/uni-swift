@@ -145,6 +145,8 @@ def import_text_recipe(request: TextImportRequest, authenticated: Authenticated)
         raise RecipeAPIError("too_large", "Recipe text is too long. Select a shorter excerpt.", 413)
     if request.source_url and (len(request.source_url) > 2048 or not request.source_url.startswith(("https://", "http://"))):
         raise RecipeAPIError("invalid_url", "Enter a valid source URL.", 422)
+    if os.getenv("IMPORT_DEBUG_LOG_TEXT") == "1":
+        logger.warning("text_import shared_text=%r", request.text)
     client = None
     if os.getenv("OPENAI_API_KEY"):
         from openai import OpenAI
