@@ -124,7 +124,7 @@ def test_shared_text_can_include_a_safe_cover_url(monkeypatch) -> None:
 
     assert safe.json()["image_url"] == "https://cdn.example.com/toast.jpg"
     assert "missing_image" not in safe.json()["warnings"]
-    assert safe.json()["tags"] == ["Dinner"]
+    assert "tags" not in safe.json()
     assert "image_url" not in unsafe.json()
 
 
@@ -216,7 +216,7 @@ def test_text_fallback_keeps_image_from_page_markup(monkeypatch) -> None:
     assert response.status_code == 200
     assert response.json()["image_url"] == "https://example.com/photos/chicken.jpg"
     assert response.json()["source_name"] == "Menu Musings"
-    assert response.json()["tags"] == ["CHICKEN"]
+    assert "tags" not in response.json()
     assert "missing_image" not in response.json()["warnings"]
 
 

@@ -43,7 +43,6 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
     let instructions: [String]
     let imageURL: String?
     let notes: String?
-    let tags: [String]
     let warnings: [String]
 
     init(
@@ -54,8 +53,7 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         instructions: [String],
         imageURL: String?,
         warnings: [String],
-        notes: String? = nil,
-        tags: [String] = []
+        notes: String? = nil
     ) {
         self.sourceURL = sourceURL
         self.sourceName = sourceName
@@ -64,7 +62,6 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         self.instructions = instructions
         self.imageURL = imageURL
         self.notes = notes
-        self.tags = tags
         self.warnings = warnings
     }
 
@@ -80,7 +77,6 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         instructions = try values.decodeIfPresent([String].self, forKey: .instructions) ?? []
         imageURL = try values.decodeIfPresent(String.self, forKey: .imageURL)
         notes = try values.decodeIfPresent(String.self, forKey: .notes)
-        tags = try values.decodeIfPresent([String].self, forKey: .tags) ?? []
         warnings = try values.decodeIfPresent([String].self, forKey: .warnings) ?? []
     }
 
@@ -91,7 +87,6 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
             sourceName: sourceName,
             notes: notes,
             status: .draft,
-            tags: tags,
             ingredients: ingredients.map {
                 IngredientWrite(id: UUID(), text: $0.text, quantity: $0.quantity, unit: $0.unit)
             },
@@ -120,7 +115,7 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         case ingredients
         case instructions
         case imageURL = "image_url"
-        case notes, tags
+        case notes
         case warnings
     }
 }

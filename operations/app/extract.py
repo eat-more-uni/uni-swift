@@ -139,24 +139,6 @@ def _yield_text(value: Any) -> str | None:
     return ", ".join(part[:80] for part in parts[:3]) or None
 
 
-def _tags(recipe: dict[str, Any]) -> list[str]:
-    tags: list[str] = []
-    seen: set[str] = set()
-    for name in ("recipeCategory", "recipeCuisine", "keywords"):
-        values = recipe.get(name)
-        for value in values if isinstance(values, list) else [values]:
-            if not isinstance(value, str):
-                continue
-            for part in value.split(","):
-                tag = _text(part)
-                if tag and 1 <= len(tag) <= 40 and tag.casefold() not in seen:
-                    tags.append(tag)
-                    seen.add(tag.casefold())
-                    if len(tags) == 10:
-                        return tags
-    return tags
-
-
 def _notes(recipe: dict[str, Any]) -> str | None:
     parts: list[str] = []
     for name in ("description", "notes"):
@@ -209,7 +191,6 @@ def extract_recipe(html: str, source_url: str) -> dict[str, Any]:
         ("instructions", instructions),
         ("image_url", image_url),
         ("notes", _notes(recipe)),
-        ("tags", _tags(recipe)),
     ]
     warning_names = {
         "source_name": "missing_source_name",

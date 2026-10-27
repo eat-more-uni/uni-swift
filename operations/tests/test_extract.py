@@ -95,5 +95,5 @@ def test_imports_supported_recipe_details_from_jsonld() -> None:
     assert result["notes"] == (
         "A gentle weeknight soup.\nYield: 4 servings\nPrep time: 10 min\nCook time: 1 hr"
     )
-    assert result["tags"] == ["Dinner", "Vietnamese", "comfort food", "easy"]
+    assert "tags" not in result
     assert "missing_yield" not in result["warnings"]

@@ -3,7 +3,7 @@ import os
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from supabase import Client
 
 from .deps import current_user
@@ -30,7 +30,6 @@ class TextImportRequest(BaseModel):
     text: str
     source_url: str | None = None
     image_url: str | None = None
-    tags: list[str] = Field(default_factory=list, max_length=20)
 
 
 def imported_html(request: ImportRequest, authenticated: Authenticated) -> str | None:
@@ -157,15 +156,6 @@ def import_text_recipe(request: TextImportRequest, authenticated: Authenticated)
         if image_url:
             result["image_url"] = image_url
             result["warnings"] = [warning for warning in result.get("warnings", []) if warning != "missing_image"]
-        tags: list[str] = []
-        for raw in request.tags[:20]:
-            tag = " ".join(raw.split())
-            if 1 <= len(tag) <= 40 and tag.casefold() not in {value.casefold() for value in tags}:
-                tags.append(tag)
-                if len(tags) == 10:
-                    break
-        if tags:
-            result["tags"] = tags
         return result
     except WebTextImportError as error:
         logger.info("text_import error=%s", error.code)

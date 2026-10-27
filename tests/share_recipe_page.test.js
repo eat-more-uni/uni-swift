@@ -44,7 +44,7 @@ test("keeps recipe evidence from JSON-LD and bounds page text", () => {
     assert.match(result.text, /Simple Toast\nIngredients\n1 slice bread\n1 tbsp butter\nInstructions\nToast the bread/);
     assert.ok(result.text.length <= 8000);
     assert.equal(result.imageURL, "https://example.com/photos/toast.jpg");
-    assert.deepEqual(Array.from(result.tags), ["Breakfast", "quick"]);
+    assert.equal(result.tags, undefined);
     assert.match(result.text, /Notes\nServe while warm/);
 });
 

@@ -19,7 +19,6 @@ struct SharedRecipe: Decodable {
     let instructions: [String]
     let imageURL: String?
     let notes: String?
-    let tags: [String]?
     let warnings: [String]
 
     private enum CodingKeys: String, CodingKey {
@@ -27,7 +26,7 @@ struct SharedRecipe: Decodable {
         case sourceName = "source_name"
         case title, ingredients, instructions
         case imageURL = "image_url"
-        case notes, tags
+        case notes
         case warnings
     }
 
@@ -60,7 +59,6 @@ struct SharedRecipe: Decodable {
             ],
             imageURL: nil,
             notes: nil,
-            tags: nil,
             warnings: ["demo_import"]
         )
     }
@@ -82,13 +80,11 @@ private struct SharedTextRequest: Encodable {
     let text: String
     let sourceURL: String?
     let imageURL: String?
-    let tags: [String]
 
     private enum CodingKeys: String, CodingKey {
         case text
         case sourceURL = "source_url"
         case imageURL = "image_url"
-        case tags
     }
 }
 
@@ -129,7 +125,7 @@ struct ShareImportClient {
     }
 
     func importRecipe(
-        from url: URL?, text: String?, imageURL: String?, tags: [String]
+        from url: URL?, text: String?, imageURL: String?
     ) async throws -> SharedRecipe {
         #if DEBUG
         if Bundle.main.object(forInfoDictionaryKey: "SHARE_IMPORT_DEMO") as? String == "YES" {
@@ -141,8 +137,7 @@ struct ShareImportClient {
             request = try apiRequest(
                 path: "v1/import/text",
                 body: SharedTextRequest(
-                    text: text, sourceURL: url?.absoluteString, imageURL: imageURL,
-                    tags: tags
+                    text: text, sourceURL: url?.absoluteString, imageURL: imageURL
                 )
             )
         } else if let url {
@@ -363,7 +358,6 @@ struct ShareImportClient {
         let sourceName: String?
         let notes: String?
         let status: String
-        let tags: [String]
         let ingredients: [Ingredient]
         let instructions: [Instruction]
 
@@ -373,7 +367,6 @@ struct ShareImportClient {
             sourceName = recipe.sourceName
             notes = recipe.notes
             self.status = status
-            tags = recipe.tags ?? []
             ingredients = recipe.ingredients.map {
                 Ingredient(text: $0.text, quantity: $0.quantity, unit: $0.unit)
             }

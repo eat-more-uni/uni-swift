@@ -53,22 +53,6 @@ var ExtensionPreprocessingJS = {
             } catch (_) { return ""; }
         }
 
-        var tags = [];
-        function addTags(value) {
-            if (Array.isArray(value)) {
-                value.forEach(addTags);
-                return;
-            }
-            if (typeof value !== "string") return;
-            value.split(",").forEach(function (part) {
-                var tag = clean(part);
-                if (tag && tag.length <= 40 && tags.length < 10 &&
-                    !tags.some(function (existing) { return existing.toLowerCase() === tag.toLowerCase(); })) {
-                    tags.push(tag);
-                }
-            });
-        }
-
         var title = clean(document.querySelector("h1")?.innerText || document.title).slice(0, 180);
         var ingredients = [];
         var instructions = [];
@@ -85,9 +69,6 @@ var ExtensionPreprocessingJS = {
                     instructions = steps(recipe.recipeInstructions);
                     if (recipe.description) notes = [recipe.description];
                     imageURL = absoluteImage(recipe.image);
-                    addTags(recipe.recipeCategory);
-                    addTags(recipe.recipeCuisine);
-                    addTags(recipe.keywords);
                     break;
                 }
             } catch (_) {}
@@ -101,12 +82,6 @@ var ExtensionPreprocessingJS = {
         if (!notes.length) {
             notes = visible('.wprm-recipe-notes, .tasty-recipes-notes, .recipe-notes');
         }
-        if (!tags.length) {
-            Array.prototype.forEach.call(document.querySelectorAll('a[rel~="tag"]'), function (node) {
-                addTags(node.innerText);
-            });
-        }
-
         ingredients = bounded(ingredients, 3200);
         instructions = bounded(instructions, 3700);
         notes = bounded(notes, 450);
@@ -119,6 +94,6 @@ var ExtensionPreprocessingJS = {
             ? [title, "Ingredients", ingredients.join("\n"), "Instructions", instructions.join("\n")]
                 .concat(notes.length ? ["Notes", notes.join("\n")] : []).join("\n")
             : "";
-        complete({url: location.href.split("#")[0], text: text.slice(0, 8000), imageURL: imageURL, tags: tags});
+        complete({url: location.href.split("#")[0], text: text.slice(0, 8000), imageURL: imageURL});
     }
 };
