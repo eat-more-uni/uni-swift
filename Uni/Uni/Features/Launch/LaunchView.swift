@@ -31,20 +31,26 @@ extension View {
 
 /// Covers the app on a cold start with the `launch` artboard: the wordmark
 /// writes itself, the view dives into the i's dot, and the dot pops into the
-/// mascot, which waves. Then the mascot moves onto `target` while the canvas
-/// fades to reveal the screen beneath, or, with no target, shrinks away.
+/// mascot. As the mascot starts to wave, the canvas fades to reveal the screen
+/// beneath and the mascot glides onto `target`, or, with no target, shrinks
+/// away. Once the wave ends, the screen's own mascot takes over. A tap while
+/// the wordmark writes jumps ahead to the dot. If the app isn't ready when
+/// the wave is due, the mascot holds in the center, loading, until it is.
 struct LaunchCover: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var rig: LaunchRig?
-    @State private var isLeaving = false
+    @State private var isRevealing = false
+    @State private var startedAt = Date.now
+    @State private var hasSkipped = false
+    @State private var isDue = false
+    @State private var hasHeldTooLong = false
 
-    /// Skips the writing and starts at the dot, for launches after the first.
-    let startsAtDot: Bool
+    /// Whether the screen beneath is settled, so the reveal can show it.
+    let isReady: Bool
     let target: CGRect?
     let finish: () -> Void
 
-    private static let leave = Animation.spring(response: 0.5, dampingFraction: 0.85)
-    private static let leaveDuration: Duration = .milliseconds(500)
+    private static let reveal = Animation.spring(response: 0.6, dampingFraction: 0.85)
 
     var body: some View {
         GeometryReader { proxy in
@@ -52,27 +58,58 @@ struct LaunchCover: View {
             let mascot = LaunchLayout.mascotFrame(in: bounds)
             ZStack {
                 UniColor.canvas
-                    .opacity(isLeaving ? 0 : 1)
+                    .opacity(isRevealing ? 0 : 1)
                 rig?.view
-                    .scaleEffect(leavingScale(from: mascot), anchor: anchor(of: mascot, in: bounds))
-                    .offset(leavingOffset(from: mascot))
-                    .opacity(isLeaving && target == nil ? 0 : 1)
+                    .scaleEffect(revealScale(from: mascot), anchor: anchor(of: mascot, in: bounds))
+                    .offset(revealOffset(from: mascot))
+                    .opacity(isRevealing && target == nil ? 0 : 1)
             }
         }
         .ignoresSafeArea()
         .contentShape(Rectangle())
-        .onTapGesture { leave() }
+        .onTapGesture { skip() }
+        // Once revealed, taps reach the screen beneath while the wave ends.
+        .allowsHitTesting(!isRevealing)
         .accessibilityHidden(true)
         .onAppear {
-            let rig = rig ?? LaunchRig(startsAtDot: startsAtDot)
+            let rig = rig ?? LaunchRig()
             self.rig = rig
             rig.setInk(ink)
-            rig.play()
+            startedAt = .now
         }
         .onChange(of: colorScheme) { rig?.setInk(ink) }
-        .task {
-            try? await Task.sleep(for: LaunchLayout.handOffDelay(startsAtDot: startsAtDot))
-            leave()
+        // A skip restarts the countdown from the dot.
+        .task(id: hasSkipped) {
+            try? await Task.sleep(for: hasSkipped ? LaunchLayout.revealDelayFromDot : LaunchLayout.revealDelay)
+            guard !Task.isCancelled else { return }
+            isDue = true
+            try? await Task.sleep(for: LaunchLayout.maxHold)
+            guard !Task.isCancelled else { return }
+            hasHeldTooLong = true
+        }
+        .onChange(of: isDue) {
+            if isDue, !isReady { rig?.setLoading(true) }
+        }
+        .onChange(of: canReveal) {
+            if canReveal { reveal() }
+        }
+    }
+
+    private var canReveal: Bool {
+        isDue && (isReady || hasHeldTooLong)
+    }
+
+    /// Fades the canvas and moves the mascot onto its target. On time, the
+    /// mascot is mid-wave and the cover stays until the wave ends; after a
+    /// hold, it only waits for the move.
+    private func reveal() {
+        guard !isRevealing else { return }
+        let wasHeld = rig?.isLoading ?? false
+        rig?.setLoading(false)
+        withAnimation(Self.reveal) { isRevealing = true }
+        Task {
+            try? await Task.sleep(for: wasHeld ? LaunchLayout.moveDuration : LaunchLayout.waveDuration)
+            finish()
         }
     }
 
@@ -82,23 +119,20 @@ struct LaunchCover: View {
         )
     }
 
-    private func leave() {
-        guard !isLeaving else { return }
-        withAnimation(Self.leave) { isLeaving = true }
-        Task {
-            try? await Task.sleep(for: Self.leaveDuration)
-            finish()
-        }
+    private func skip() {
+        guard !hasSkipped, Date.now.timeIntervalSince(startedAt) < LaunchLayout.writeSeconds else { return }
+        rig?.skipToDot()
+        hasSkipped = true
     }
 
-    private func leavingScale(from mascot: CGRect) -> CGFloat {
-        guard isLeaving else { return 1 }
+    private func revealScale(from mascot: CGRect) -> CGFloat {
+        guard isRevealing else { return 1 }
         guard let target else { return 0.6 }
         return target.width / mascot.width
     }
 
-    private func leavingOffset(from mascot: CGRect) -> CGSize {
-        guard isLeaving, let target else { return .zero }
+    private func revealOffset(from mascot: CGRect) -> CGSize {
+        guard isRevealing, let target else { return .zero }
         return CGSize(width: target.midX - mascot.midX, height: target.midY - mascot.midY)
     }
 
@@ -110,7 +144,7 @@ struct LaunchCover: View {
     }
 }
 
-/// Where the `launch` artboard puts the mascot, and when it's done waving.
+/// Where the `launch` artboard puts the mascot, and when it waves.
 nonisolated enum LaunchLayout {
     static let artboard = CGSize(width: 390, height: 844)
     /// The mascot's center and body width, in artboard points, once it has
@@ -123,9 +157,18 @@ nonisolated enum LaunchLayout {
     private static let writeFrames = 66.0
     /// The frame of `pop` that fires the rig's wave.
     private static let waveFrame = 64.0
-    /// How long after the wave starts the hand-off begins, a little before
-    /// the wave settles so the mascot is still moving as it lands.
-    private static let waveLead = 0.9
+
+    static let writeSeconds = writeFrames / framesPerSecond
+    /// From the first frame until the wave starts.
+    static let revealDelay = Duration.seconds((writeFrames + waveFrame) / framesPerSecond)
+    /// From a skip to the dot until the wave starts.
+    static let revealDelayFromDot = Duration.seconds(waveFrame / framesPerSecond)
+    /// The rig's `wave` timeline.
+    static let waveDuration = Duration.seconds(1.2)
+    /// How long the mascot takes to settle onto its target.
+    static let moveDuration = Duration.milliseconds(600)
+    /// The longest the mascot holds for an app that isn't ready.
+    static let maxHold = Duration.seconds(3)
 
     /// The mascot's frame once the artboard is fitted, centered, into
     /// `bounds`.
@@ -143,11 +186,6 @@ nonisolated enum LaunchLayout {
             height: side
         )
     }
-
-    static func handOffDelay(startsAtDot: Bool) -> Duration {
-        let frames = (startsAtDot ? 0 : writeFrames) + waveFrame
-        return .seconds(frames / framesPerSecond + waveLead)
-    }
 }
 
 /// The launch artboard's state machine and the `LaunchVM` instance that
@@ -157,7 +195,7 @@ private final class LaunchRig {
     private let rive: RiveViewModel?
     private var instance: RiveDataBindingViewModel.Instance?
 
-    init(startsAtDot: Bool) {
+    init() {
         guard let file = UniRiveFile.mascot else {
             rive = nil
             return
@@ -168,12 +206,10 @@ private final class LaunchRig {
             stateMachineName: "State Machine 1",
             fit: .contain,
             alignment: .center,
-            autoPlay: false,
             artboardName: "launch"
         )
         model.enableAutoBind { [weak self] instance in
             self?.instance = instance
-            instance.booleanProperty(fromPath: "startAtDot")?.value = startsAtDot
         }
     }
 
@@ -185,7 +221,16 @@ private final class LaunchRig {
         instance?.colorProperty(fromPath: "ink")?.value = color
     }
 
-    func play() {
-        rive?.play()
+    private(set) var isLoading = false
+
+    /// Shows the mascot's loading ring while the app finishes starting.
+    func setLoading(_ isLoading: Bool) {
+        self.isLoading = isLoading
+        instance?.numberProperty(fromPath: "mascot/activity")?.value = isLoading ? 1 : 0
+    }
+
+    /// Ends the writing and starts at the dot.
+    func skipToDot() {
+        instance?.booleanProperty(fromPath: "startAtDot")?.value = true
     }
 }
