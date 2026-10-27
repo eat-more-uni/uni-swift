@@ -92,12 +92,14 @@ enum ShareImportError: LocalizedError {
     case configuration
     case signInRequired
     case server(String)
+    case api(code: String, status: Int, message: String)
 
     var errorDescription: String? {
         switch self {
         case .configuration: "Uni is not configured for sharing."
         case .signInRequired: "Open Uni and sign in, then share this link again."
         case .server(let message): message
+        case .api(_, _, let message): message
         }
     }
 }
@@ -132,20 +134,63 @@ struct ShareImportClient {
             return .demo(from: url)
         }
         #endif
-        let request: URLRequest
-        if let text {
-            request = try apiRequest(
-                path: "v1/import/text",
-                body: SharedTextRequest(
-                    text: text, sourceURL: url?.absoluteString, imageURL: imageURL
-                )
-            )
-        } else if let url {
-            request = try apiRequest(path: "v1/import", body: ["url": url.absoluteString])
-        } else {
+        let sharedText = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let url {
+            let request = try apiRequest(path: "v1/import", body: ["url": url.absoluteString])
+            do {
+                let linked = try await decodeRecipe(from: request)
+                guard !linked.canPublish, let sharedText, !sharedText.isEmpty else { return linked }
+                do {
+                    return try await importSharedText(sharedText, url: url, imageURL: imageURL)
+                } catch {
+                    if let importError = error as? ShareImportError {
+                        switch importError {
+                        case .signInRequired, .api("unsafe_source", _, _),
+                             .api("screening_unavailable", _, _), .api("quota_exhausted", _, _):
+                            throw error
+                        default:
+                            break
+                        }
+                    }
+                    return linked
+                }
+            } catch {
+                guard let sharedText, !sharedText.isEmpty, canUseSharedText(after: error) else {
+                    throw error
+                }
+                return try await importSharedText(sharedText, url: url, imageURL: imageURL)
+            }
+        }
+        guard let sharedText, !sharedText.isEmpty else {
             throw ShareImportError.server("No recipe link or text was shared.")
         }
-        return try JSONDecoder().decode(SharedRecipe.self, from: await send(request))
+        return try await importSharedText(sharedText, url: nil, imageURL: imageURL)
+    }
+
+    private func importSharedText(_ text: String, url: URL?, imageURL: String?) async throws -> SharedRecipe {
+        let request = try apiRequest(
+            path: "v1/import/text",
+            body: SharedTextRequest(text: text, sourceURL: url?.absoluteString, imageURL: imageURL)
+        )
+        return try await decodeRecipe(from: request)
+    }
+
+    private func decodeRecipe(from request: URLRequest) async throws -> SharedRecipe {
+        try JSONDecoder().decode(SharedRecipe.self, from: await send(request))
+    }
+
+    private func canUseSharedText(after error: Error) -> Bool {
+        guard let importError = error as? ShareImportError else { return true }
+        switch importError {
+        case .configuration, .signInRequired:
+            return false
+        case .server:
+            return true
+        case .api(let code, let status, _):
+            return status != 429 && ![
+                "invalid_url", "blocked_address", "unsafe_source", "screening_unavailable", "quota_exhausted"
+            ].contains(code)
+        }
     }
 
     func folders() async throws -> [SharedFolder] {
@@ -304,6 +349,9 @@ struct ShareImportClient {
         guard 200..<300 ~= response.statusCode else {
             if response.statusCode == 401 { throw ShareImportError.signInRequired }
             let envelope = try? JSONDecoder().decode(ErrorEnvelope.self, from: data)
+            if let code = envelope?.code, let message = envelope?.message {
+                throw ShareImportError.api(code: code, status: response.statusCode, message: message)
+            }
             throw ShareImportError.server(
                 envelope?.message ?? "The request failed. Try again in Uni."
             )
@@ -337,6 +385,7 @@ struct ShareImportClient {
     }
 
     private struct ErrorEnvelope: Decodable {
+        let code: String?
         let message: String
     }
 
