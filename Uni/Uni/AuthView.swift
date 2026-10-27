@@ -21,17 +21,9 @@ struct AuthView: View {
             VStack(spacing: 24) {
                 Spacer()
 
-                VStack(spacing: UniSpace.s8) {
-                    UniMascot(size: 96, activity: isLoading ? .thinking : .idle, entrance: isLaunching ? nil : .wave, cue: mascotCue)
-                        .opacity(isLaunching ? 0 : 1)
-                        .launchMascotTarget()
-
-                    Image("UniLogo")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: 240)
-                        .accessibilityLabel("Uni")
-                }
+                UniMascot(size: 96, activity: isLoading ? .thinking : .idle, entrance: isLaunching ? nil : .wave, cue: mascotCue)
+                    .opacity(isLaunching ? 0 : 1)
+                    .launchMascotTarget()
 
                 Spacer()
 
