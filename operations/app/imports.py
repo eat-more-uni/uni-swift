@@ -146,7 +146,7 @@ def import_text_recipe(request: TextImportRequest, authenticated: Authenticated)
     if request.source_url and (len(request.source_url) > 2048 or not request.source_url.startswith(("https://", "http://"))):
         raise RecipeAPIError("invalid_url", "Enter a valid source URL.", 422)
     if os.getenv("IMPORT_DEBUG_LOG_TEXT") == "1":
-        logger.warning("text_import shared_text=%r", request.text)
+        logger.warning("text_import source_url_present=%s shared_text=%r", bool(request.source_url), request.text)
     client = None
     if os.getenv("OPENAI_API_KEY"):
         from openai import OpenAI

@@ -58,7 +58,7 @@ final class ShareViewController: UIViewController {
             if let input {
                 self.finish(with: input)
             } else {
-                self.read(providers, at: 0, fallbackText: fallbackText)
+                self.read(providers, at: 0, fallbackText: fallbackText, textCandidate: nil)
             }
         }
     }
@@ -89,21 +89,25 @@ final class ShareViewController: UIViewController {
     private func read(
         _ providers: [NSItemProvider],
         at index: Int,
-        fallbackText: String?
+        fallbackText: String?,
+        textCandidate: SharedInput?
     ) {
         guard providers.indices.contains(index) else {
-            finish(with: fallbackText.flatMap(Self.input(from:)))
+            finish(with: textCandidate ?? fallbackText.flatMap(Self.input(from:)))
             return
         }
         let provider = providers[index]
-        let types = [UTType.plainText.identifier, UTType.url.identifier]
+        let types = [UTType.url.identifier, UTType.plainText.identifier]
             .filter { provider.hasItemConformingToTypeIdentifier($0) }
         read(provider, types: types, at: 0) { [weak self] input in
             guard let self else { return }
-            if let input {
+            if input?.url != nil {
                 self.finish(with: input)
             } else {
-                self.read(providers, at: index + 1, fallbackText: fallbackText)
+                self.read(
+                    providers, at: index + 1, fallbackText: fallbackText,
+                    textCandidate: textCandidate ?? input
+                )
             }
         }
     }
@@ -146,7 +150,8 @@ final class ShareViewController: UIViewController {
             return SharedInput(url: url, text: nil)
         }
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.count >= 20 && text.count <= 8000 ? SharedInput(url: nil, text: text) : nil
+        let hasRecipeBody = text.contains("\n") || text.count >= 120
+        return hasRecipeBody && text.count <= 8000 ? SharedInput(url: nil, text: text) : nil
     }
 
     private func finish(with input: SharedInput?) {
