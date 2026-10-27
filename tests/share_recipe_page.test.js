@@ -12,7 +12,9 @@ function preprocess(jsonLD, nodes = {}) {
     const document = {
         title: "Recipe page",
         querySelector: (selector) => selector === "h1"
-            ? { innerText: "Toast" } : (nodes[selector] || [])[0] || null,
+            ? { innerText: "Toast" }
+            : (nodes[selector] || [])[0]
+                || selector.split(",").map((part) => (nodes[part.trim()] || [])[0]).find(Boolean) || null,
         querySelectorAll: (selector) => {
             if (selector.includes("ld+json")) {
                 return jsonLD ? [{ textContent: JSON.stringify(jsonLD) }] : [];
@@ -23,7 +25,7 @@ function preprocess(jsonLD, nodes = {}) {
     const context = { document, location: { href: "https://example.com/toast" }, URL };
     vm.runInNewContext(script, context);
     let result;
-    context.ExtensionPreprocessingJS.run((value) => { result = value; });
+    context.ExtensionPreprocessingJS.run({ completionFunction: (value) => { result = value; } });
     return result;
 }
 
@@ -62,6 +64,23 @@ test("uses visible recipe fields when structured data is absent", () => {
     });
     assert.match(result.text, /2 eggs\nInstructions\nWhisk eggs/);
     assert.equal(result.imageURL, "https://example.com/eggs.jpg");
+});
+
+test("uses the visible recipe section when a site has custom markup", () => {
+    const result = preprocess(null, {
+        article: [{ innerText: [
+            "A long story about dinner.",
+            "Ingredients",
+            "2 cups red beans",
+            "8 cups water",
+            "Instructions",
+            "Soak the beans overnight, then simmer.",
+            "Nutrition Facts",
+            "Calories: 100",
+        ].join("\n") }],
+    });
+    assert.match(result.text, /Ingredients\n2 cups red beans\n8 cups water\nInstructions\nSoak the beans/);
+    assert.doesNotMatch(result.text, /A long story|Nutrition Facts/);
 });
 
 test("returns only the URL when no recipe evidence is present", () => {

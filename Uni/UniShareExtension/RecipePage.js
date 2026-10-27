@@ -1,5 +1,6 @@
-var ExtensionPreprocessingJS = {
-    run: function (complete) {
+var RecipePagePreprocessor = function () {};
+RecipePagePreprocessor.prototype = {
+    run: function (extensionContext) {
         function clean(value) {
             return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
         }
@@ -94,6 +95,28 @@ var ExtensionPreprocessingJS = {
             ? [title, "Ingredients", ingredients.join("\n"), "Instructions", instructions.join("\n")]
                 .concat(notes.length ? ["Notes", notes.join("\n")] : []).join("\n")
             : "";
-        complete({url: location.href.split("#")[0], text: text.slice(0, 8000), imageURL: imageURL});
+        if (!text) {
+            var recipeRoot = document.querySelector(
+                '.wprm-recipe-container, .tasty-recipes, [itemtype*="schema.org/Recipe"], .recipe-card'
+            ) || document.querySelector('article, main, .post-body, .entry-content');
+            var lines = recipeRoot && recipeRoot.innerText
+                ? recipeRoot.innerText.split(/\r?\n/).map(clean).filter(Boolean) : [];
+            var ingredientIndex = lines.findIndex(function (line) { return /^ingredients:?$/i.test(line); });
+            var instructionIndex = lines.findIndex(function (line, index) {
+                return index > ingredientIndex && /^(?:instructions?|directions?|method):?$/i.test(line);
+            });
+            if (ingredientIndex >= 0 && instructionIndex > ingredientIndex) {
+                var endIndex = lines.findIndex(function (line, index) {
+                    return index > instructionIndex && /^(?:nutrition facts?|comments?|reviews?):?$/i.test(line);
+                });
+                text = [title].concat(lines.slice(ingredientIndex, endIndex < 0 ? undefined : endIndex)).join("\n");
+            }
+        }
+        extensionContext.completionFunction({
+            url: location.href.split("#")[0],
+            text: text.slice(0, 8000),
+            imageURL: imageURL
+        });
     }
 };
+var ExtensionPreprocessingJS = new RecipePagePreprocessor();
