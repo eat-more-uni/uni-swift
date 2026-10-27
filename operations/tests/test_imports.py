@@ -7,6 +7,7 @@ from httpx import ASGITransport, AsyncClient, Response
 from app.deps import current_user
 from app.imports import imported_html, imported_image
 from app.main import app
+from app.fetch import SiteBlocked
 from app.web_text_import import WebTextImportError
 
 
@@ -194,6 +195,76 @@ def test_web_import_uses_text_only_when_jsonld_is_missing(monkeypatch) -> None:
     assert called == [(html, "https://example.com/toast")]
 
 
+def test_shared_page_text_follows_jsonld_and_precedes_server_text(monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
+    called = []
+    monkeypatch.setattr(
+        "app.imports.import_recipe_text",
+        lambda text, url, _client: called.append((text, url)) or {
+            "source_url": url, "title": "Toast", "ingredients": [{"text": "bread"}],
+            "instructions": ["Toast bread."], "warnings": ["missing_image"],
+        },
+    )
+    monkeypatch.setattr("app.imports.import_web_text", lambda *_: (_ for _ in ()).throw(AssertionError("server text ran")))
+    body = {
+        "url": "https://example.com/toast",
+        "shared_text": "Toast\nIngredients\n1 slice bread\nInstructions\nToast bread.",
+        "shared_image_url": "https://example.com/toast.jpg",
+    }
+    response = post_import(body, "<main><h1>Toast</h1></main>")
+
+    assert response.status_code == 200
+    assert called == [(body["shared_text"], body["url"])]
+    assert response.json()["image_url"] == "https://example.com/toast.jpg"
+
+
+def test_shared_page_text_failure_uses_server_text(monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
+    monkeypatch.setattr(
+        "app.imports.import_recipe_text",
+        lambda *_: (_ for _ in ()).throw(WebTextImportError("no_recipe_found", "No recipe.")),
+    )
+    monkeypatch.setattr(
+        "app.imports.import_web_text",
+        lambda _html, url, _client: {"source_url": url, "title": "Toast", "warnings": []},
+    )
+
+    response = post_import({"url": "https://example.com/toast", "shared_text": "bad shared text"}, "<main>Toast</main>")
+
+    assert response.status_code == 200
+    assert response.json()["title"] == "Toast"
+
+
+def test_blocked_fetch_uses_shared_page_text(monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
+    monkeypatch.setattr("app.imports.fetch_html", lambda _: (_ for _ in ()).throw(SiteBlocked))
+    monkeypatch.setattr(
+        "app.imports.import_recipe_text",
+        lambda text, url, _client: {
+            "source_url": url, "title": "Toast", "ingredients": [{"text": text}],
+            "instructions": ["Toast bread."], "warnings": [],
+        },
+    )
+    app.dependency_overrides[current_user] = lambda: (object(), "user-id")
+
+    async def request() -> Response:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.post("/v1/import", json={
+                "url": "https://example.com/toast", "shared_text": "1 slice bread",
+            })
+
+    try:
+        response = asyncio.run(request())
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["ingredients"] == [{"text": "1 slice bread"}]
+
+
 def test_text_fallback_keeps_image_from_page_markup(monkeypatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
@@ -226,16 +297,44 @@ def test_usable_jsonld_avoids_model_even_when_key_is_configured(monkeypatch) -> 
         "app.imports.import_web_text",
         lambda *_args: (_ for _ in ()).throw(AssertionError("text fallback was called")),
     )
+    monkeypatch.setattr(
+        "app.imports.import_recipe_text",
+        lambda *_args: (_ for _ in ()).throw(AssertionError("shared text fallback was called")),
+    )
 
     response = post_import(
-        {"url": "https://example.com/toast"},
+        {"url": "https://example.com/toast", "shared_text": "Toast\nIngredients\n1 slice bread"},
+        '<script type="application/ld+json">'
+        '{"@type":"Recipe","name":"Toast","recipeIngredient":["1 slice bread"],'
+        '"recipeInstructions":["Toast bread."]}'
+        "</script>",
+    )
+
+    assert response.status_code == 200
+    assert response.json()["title"] == "Toast"
+
+
+def test_incomplete_jsonld_uses_shared_text(monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
+    monkeypatch.setattr(
+        "app.imports.import_recipe_text",
+        lambda text, url, _client: {
+            "source_url": url, "title": "Toast", "ingredients": [{"text": text}],
+            "instructions": ["Toast bread."], "warnings": [],
+        },
+    )
+    monkeypatch.setattr("app.imports.import_web_text", lambda *_: (_ for _ in ()).throw(AssertionError("server text ran")))
+
+    response = post_import(
+        {"url": "https://example.com/toast", "shared_text": "1 slice bread"},
         '<script type="application/ld+json">'
         '{"@type":"Recipe","name":"Toast","recipeIngredient":["1 slice bread"]}'
         "</script>",
     )
 
     assert response.status_code == 200
-    assert response.json()["title"] == "Toast"
+    assert response.json()["instructions"] == ["Toast bread."]
 
 
 def test_title_only_jsonld_tries_text_fallback(monkeypatch) -> None:
