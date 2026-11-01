@@ -115,7 +115,7 @@ def import_recipe(
         return import_web_text(html, request.url, client)
     except WebTextImportError as error:
         logger.info("web_text_import error=%s", error.code)
-        if structured is not None:
+        if structured is not None and error.code not in {"unsafe_source", "screening_unavailable", "quota_exhausted"}:
             return structured
         raise RecipeAPIError(error.code, error.message, error.status_code) from error
 

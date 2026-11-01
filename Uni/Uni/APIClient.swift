@@ -233,6 +233,8 @@ nonisolated struct ImportFailure: Error, Equatable {
         "post_unavailable",
         "social_unavailable",
         "web_unavailable",
+        "unsafe_source",
+        "screening_unavailable",
         "quota_exhausted",
         "extraction_failed",
         "upstream_error",
@@ -242,7 +244,7 @@ nonisolated struct ImportFailure: Error, Equatable {
     let message: String
 
     var isRetryable: Bool {
-        ["fetch_failed", "timeout", "upstream_error"].contains(code)
+        ["fetch_failed", "timeout", "upstream_error", "screening_unavailable"].contains(code)
     }
 }
 

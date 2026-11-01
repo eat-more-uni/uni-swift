@@ -35,6 +35,21 @@ class FakeResponses:
         return SimpleNamespace(output_parsed=self.extraction, status="completed", usage=None)
 
 
+class FakeDecisions:
+    def __init__(self):
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(answers=[
+            SimpleNamespace(name="prompt_injection", type="predicate", probability=0.01),
+            SimpleNamespace(name="unsafe_request", type="predicate", probability=0.01),
+            SimpleNamespace(name="recipe_count", type="choice", choice="one", confidence=0.95),
+            SimpleNamespace(name="explicit_ingredients", type="predicate", probability=0.95),
+            SimpleNamespace(name="usable_steps", type="predicate", probability=0.95),
+        ], usage=None)
+
+
 def test_preprocessor_keeps_recipe_sections_without_page_chrome():
     text = candidate_text(HTML)
 
@@ -55,7 +70,8 @@ def test_web_import_verifies_verbatim_lines_and_source_order():
         ingredients=["1 tbsp butter", "3 cups sugar", "2 slices bread"],
         instructions=["Spread with butter.", "Toast the bread."],
     ))
-    client = SimpleNamespace(responses=responses)
+    decisions = FakeDecisions()
+    client = SimpleNamespace(decisions=decisions, responses=responses)
 
     result = import_web_text(HTML, URL, client)
 
@@ -69,16 +85,19 @@ def test_web_import_verifies_verbatim_lines_and_source_order():
     assert result["instructions"] == ["Toast the bread.", "Spread with butter."]
     assert result["warnings"] == ["missing_image", "missing_yield"]
     assert len(responses.calls) == 1
+    assert len(decisions.calls) == 1
     assert responses.calls[0]["input"][1]["content"] == candidate_text(HTML)
     assert responses.calls[0]["store"] is False
 
 
 def test_irrelevant_page_does_not_call_model():
     responses = FakeResponses(None)
-    client = SimpleNamespace(responses=responses)
+    decisions = FakeDecisions()
+    client = SimpleNamespace(decisions=decisions, responses=responses)
     with pytest.raises(WebTextImportError) as error:
         import_web_text("<main><h1>About us</h1><p>Welcome to our shop.</p></main>", URL, client)
     assert error.value.code == "no_recipe_found"
+    assert decisions.calls == []
     assert responses.calls == []
 
 

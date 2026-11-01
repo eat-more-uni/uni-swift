@@ -95,6 +95,15 @@ out of the prompt. A page without recipe evidence does not call OpenAI.
 Set `OPENAI_API_KEY` on the backend to enable this fallback;
 `WEB_EXTRACTION_MODEL` defaults to `SOCIAL_EXTRACTION_MODEL` or `gpt-6-luna`.
 
+Social captions and website text excerpts pass through an OpenAI Decisions
+check before recipe extraction. It checks for instructions aimed at the model
+and unsafe requests. A flagged source stops import; an unavailable or invalid
+decision also stops extraction. The same request returns recipe count and
+ingredient and step signals for future media routing. Usable website JSON-LD
+continues to import locally without either OpenAI call. The decision is a
+screening signal, so extraction still ignores source instructions and checks
+that returned recipe lines occur in the source.
+
 ## Share a recipe link to Uni
 
 Choose **Uni** in the iOS Share sheet for a post URL or text containing one.

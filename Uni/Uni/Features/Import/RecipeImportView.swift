@@ -365,6 +365,8 @@ struct RecipeImportView: View {
         case "post_unavailable": title = "Post unavailable"
         case "social_unavailable": title = "Social import unavailable"
         case "web_unavailable": title = "Website import unavailable"
+        case "unsafe_source": title = "Source can't be imported"
+        case "screening_unavailable": title = "Recipe import unavailable"
         case "quota_exhausted": title = "Recipe import unavailable"
         default: title = "Couldn't import recipe"
         }
