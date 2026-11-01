@@ -1,5 +1,6 @@
-var ExtensionPreprocessingJS = {
-    run: function (complete) {
+var RecipePagePreprocessor = function () {};
+RecipePagePreprocessor.prototype = {
+    run: function (extensionContext) {
         function clean(value) {
             return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
         }
@@ -43,9 +44,21 @@ var ExtensionPreprocessingJS = {
             });
         }
 
+        function absoluteImage(value) {
+            if (Array.isArray(value)) return absoluteImage(value[0]);
+            if (value && typeof value === "object") return absoluteImage(value.url || value.contentUrl);
+            if (!value || typeof value !== "string") return "";
+            try {
+                var url = new URL(value, location.href);
+                return /^https?:$/.test(url.protocol) ? url.href : "";
+            } catch (_) { return ""; }
+        }
+
         var title = clean(document.querySelector("h1")?.innerText || document.title).slice(0, 180);
         var ingredients = [];
         var instructions = [];
+        var notes = [];
+        var imageURL = "";
         var scripts = document.querySelectorAll('script[type="application/ld+json"]');
         for (var i = 0; i < scripts.length; i++) {
             try {
@@ -55,6 +68,8 @@ var ExtensionPreprocessingJS = {
                     ingredients = Array.isArray(recipe.recipeIngredient)
                         ? recipe.recipeIngredient : [recipe.recipeIngredient];
                     instructions = steps(recipe.recipeInstructions);
+                    if (recipe.description) notes = [recipe.description];
+                    imageURL = absoluteImage(recipe.image);
                     break;
                 }
             } catch (_) {}
@@ -65,11 +80,43 @@ var ExtensionPreprocessingJS = {
             instructions = visible('[itemprop="recipeInstructions"], .wprm-recipe-instruction-text, .tasty-recipes-instructions li');
         }
 
-        ingredients = bounded(ingredients, 3500);
-        instructions = bounded(instructions, 4000);
+        if (!notes.length) {
+            notes = visible('.wprm-recipe-notes, .tasty-recipes-notes, .recipe-notes');
+        }
+        ingredients = bounded(ingredients, 3200);
+        instructions = bounded(instructions, 3700);
+        notes = bounded(notes, 450);
+        var postImage = document.querySelector('.post-body img, .entry-content img, article img');
+        var ogImage = document.querySelector('meta[property="og:image"]');
+        imageURL = imageURL || absoluteImage(postImage && (
+            postImage.getAttribute("data-original") || postImage.currentSrc || postImage.src
+        )) || absoluteImage(ogImage && ogImage.content);
         var text = ingredients.length && instructions.length
-            ? [title, "Ingredients", ingredients.join("\n"), "Instructions", instructions.join("\n")].join("\n")
+            ? [title, "Ingredients", ingredients.join("\n"), "Instructions", instructions.join("\n")]
+                .concat(notes.length ? ["Notes", notes.join("\n")] : []).join("\n")
             : "";
-        complete({url: location.href.split("#")[0], text: text.slice(0, 8000)});
+        if (!text) {
+            var recipeRoot = document.querySelector(
+                '.wprm-recipe-container, .tasty-recipes, [itemtype*="schema.org/Recipe"], .recipe-card'
+            ) || document.querySelector('article, main, .post-body, .entry-content');
+            var lines = recipeRoot && recipeRoot.innerText
+                ? recipeRoot.innerText.split(/\r?\n/).map(clean).filter(Boolean) : [];
+            var ingredientIndex = lines.findIndex(function (line) { return /^ingredients:?$/i.test(line); });
+            var instructionIndex = lines.findIndex(function (line, index) {
+                return index > ingredientIndex && /^(?:instructions?|directions?|method):?$/i.test(line);
+            });
+            if (ingredientIndex >= 0 && instructionIndex > ingredientIndex) {
+                var endIndex = lines.findIndex(function (line, index) {
+                    return index > instructionIndex && /^(?:nutrition facts?|comments?|reviews?):?$/i.test(line);
+                });
+                text = [title].concat(lines.slice(ingredientIndex, endIndex < 0 ? undefined : endIndex)).join("\n");
+            }
+        }
+        extensionContext.completionFunction({
+            url: location.href.split("#")[0],
+            text: text.slice(0, 8000),
+            imageURL: imageURL
+        });
     }
 };
+var ExtensionPreprocessingJS = new RecipePagePreprocessor();

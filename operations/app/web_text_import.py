@@ -254,6 +254,7 @@ def import_recipe_text(text: str, url: str | None, openai_client: Any) -> dict[s
     extraction = getattr(response, "output_parsed", None)
     if getattr(response, "status", None) != "completed" or extraction is None:
         raise WebTextImportError("extraction_failed", "We couldn't read that recipe text.")
+    logger.info("web_text_import stage=extraction recipe_count=%s", extraction.recipe_count)
     if extraction.recipe_count == "multiple":
         raise WebTextImportError("multiple_recipes", "This text has several recipes. Import one at a time.")
     if extraction.recipe_count == "none":
@@ -263,6 +264,10 @@ def import_recipe_text(text: str, url: str | None, openai_client: Any) -> dict[s
     instructions = verified_snippets(extraction.instructions, excerpt)
     title = verified_snippets([extraction.title], excerpt) if extraction.title else []
     notes = verified_snippets(extraction.notes, excerpt)
+    logger.info(
+        "web_text_import stage=verification ingredients=%d instructions=%d",
+        len(ingredients), len(instructions),
+    )
     if not ingredients and not instructions:
         raise WebTextImportError("no_recipe_found", "No recipe was found in that text.")
 

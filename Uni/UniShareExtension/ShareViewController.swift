@@ -5,6 +5,12 @@ import UniformTypeIdentifiers
 private struct SharedInput {
     let url: URL?
     let text: String?
+    let imageURL: String?
+    init(url: URL?, text: String?, imageURL: String? = nil) {
+        self.url = url
+        self.text = text
+        self.imageURL = imageURL
+    }
 }
 
 final class ShareViewController: UIViewController {
@@ -52,7 +58,7 @@ final class ShareViewController: UIViewController {
             if let input {
                 self.finish(with: input)
             } else {
-                self.read(providers, at: 0, fallbackText: fallbackText)
+                self.read(providers, at: 0, fallbackText: fallbackText, textCandidate: nil)
             }
         }
     }
@@ -73,8 +79,9 @@ final class ShareViewController: UIViewController {
                 .flatMap(SharedImportInbox.acceptedURL)
             let rawText = (values?["text"] as? String) ?? ""
             let text = rawText.count <= 8000 && !rawText.isEmpty ? rawText : nil
+            let imageURL = values?["imageURL"] as? String
             DispatchQueue.main.async {
-                completion(url.map { SharedInput(url: $0, text: text) })
+                completion(url.map { SharedInput(url: $0, text: text, imageURL: imageURL) })
             }
         }
     }
@@ -82,21 +89,25 @@ final class ShareViewController: UIViewController {
     private func read(
         _ providers: [NSItemProvider],
         at index: Int,
-        fallbackText: String?
+        fallbackText: String?,
+        textCandidate: SharedInput?
     ) {
         guard providers.indices.contains(index) else {
-            finish(with: fallbackText.flatMap(Self.input(from:)))
+            finish(with: textCandidate ?? fallbackText.flatMap(Self.input(from:)))
             return
         }
         let provider = providers[index]
-        let types = [UTType.plainText.identifier, UTType.url.identifier]
+        let types = [UTType.url.identifier, UTType.plainText.identifier]
             .filter { provider.hasItemConformingToTypeIdentifier($0) }
         read(provider, types: types, at: 0) { [weak self] input in
             guard let self else { return }
-            if let input {
+            if input?.url != nil {
                 self.finish(with: input)
             } else {
-                self.read(providers, at: index + 1, fallbackText: fallbackText)
+                self.read(
+                    providers, at: index + 1, fallbackText: fallbackText,
+                    textCandidate: textCandidate ?? input
+                )
             }
         }
     }
@@ -139,7 +150,8 @@ final class ShareViewController: UIViewController {
             return SharedInput(url: url, text: nil)
         }
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.count >= 20 && text.count <= 8000 ? SharedInput(url: nil, text: text) : nil
+        let hasRecipeBody = text.contains("\n") || text.count >= 120
+        return hasRecipeBody && text.count <= 8000 ? SharedInput(url: nil, text: text) : nil
     }
 
     private func finish(with input: SharedInput?) {
@@ -173,6 +185,7 @@ final class ShareViewController: UIViewController {
         let preview = UIHostingController(rootView: ShareImportView(
             sourceURL: input.url,
             sharedText: input.text,
+            sharedImageURL: input.imageURL,
             client: client,
             close: { [weak self] in self?.done() },
             remind: { recipeID in await ShareImportReminder.schedule(recipeID: recipeID) },

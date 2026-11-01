@@ -9,7 +9,7 @@ from supabase import Client
 from .deps import current_user
 from .extract import NoRecipeFound, extract_recipe
 from .fetch import FetchError, RateLimiter, fetch_html, fetch_image
-from .page_metadata import enrich_recipe, extract_page_metadata, safe_image_url
+from .page_metadata import PageMetadata, enrich_recipe, extract_page_metadata, safe_image_url
 from .recipes import RecipeAPIError
 from .social_import import SocialImportError, import_social_caption, social_platform
 from .web_text_import import MAX_PROMPT_CHARS, WebTextImportError, import_recipe_text, import_web_text
@@ -24,16 +24,17 @@ image_limiter = RateLimiter()
 
 class ImportRequest(BaseModel):
     url: str
+    shared_text: str | None = Field(default=None, max_length=MAX_PROMPT_CHARS)
+    shared_image_url: str | None = None
 
 
 class TextImportRequest(BaseModel):
     text: str
     source_url: str | None = None
     image_url: str | None = None
-    tags: list[str] = Field(default_factory=list, max_length=20)
 
 
-def imported_html(request: ImportRequest, authenticated: Authenticated) -> str | None:
+def imported_html(request: ImportRequest, authenticated: Authenticated) -> str | FetchError | None:
     _, user_id = authenticated
     if not limiter.allow(user_id):
         raise RecipeAPIError(
@@ -50,6 +51,8 @@ def imported_html(request: ImportRequest, authenticated: Authenticated) -> str |
     try:
         return fetch_html(request.url)
     except FetchError as error:
+        if request.shared_text and error.code not in {"invalid_url", "blocked_address"}:
+            return error
         raise RecipeAPIError(
             error.code,
             error.message,
@@ -81,7 +84,7 @@ def imported_image(
 @router.post("/import")
 def import_recipe(
     request: ImportRequest,
-    html: Annotated[str | None, Depends(imported_html)],
+    html: Annotated[str | FetchError | None, Depends(imported_html)],
 ) -> dict[str, Any]:
     platform = social_platform(request.url)
     if platform:
@@ -106,13 +109,20 @@ def import_recipe(
         except SocialImportError as error:
             logger.info("social_import platform=%s error=%s", platform, error.code)
             raise RecipeAPIError(error.code, error.message, error.status_code) from error
-    assert html is not None
-    metadata = extract_page_metadata(html, request.url)
-    try:
-        structured = extract_recipe(html, request.url)
-    except NoRecipeFound:
-        structured = None
-    if structured and (structured.get("ingredients") or structured.get("instructions")):
+    metadata = extract_page_metadata(html, request.url) if isinstance(html, str) else PageMetadata(None, None)
+    if not metadata.image_url:
+        metadata = PageMetadata(
+            image_url=safe_image_url(request.shared_image_url, request.url),
+            source_name=metadata.source_name,
+        )
+    structured = None
+    if isinstance(html, str):
+        try:
+            structured = extract_recipe(html, request.url)
+        except NoRecipeFound:
+            pass
+    if structured and all(structured.get(field) for field in ("title", "ingredients", "instructions")):
+        logger.info("import source=jsonld")
         return enrich_recipe(structured, metadata)
 
     client = None
@@ -120,8 +130,24 @@ def import_recipe(
         from openai import OpenAI
 
         client = OpenAI(timeout=20.0, max_retries=0)
+    if request.shared_text:
+        if os.getenv("IMPORT_DEBUG_LOG_TEXT") == "1":
+            logger.warning("import shared_text=%r", request.shared_text)
+        try:
+            result = import_recipe_text(request.shared_text, request.url, client)
+            logger.info("import source=shared_text")
+            return enrich_recipe(result, metadata)
+        except WebTextImportError as error:
+            logger.info("shared_text_import error=%s", error.code)
+            if isinstance(html, FetchError) or error.code in {"unsafe_source", "screening_unavailable", "quota_exhausted"}:
+                raise RecipeAPIError(error.code, error.message, error.status_code) from error
+    if isinstance(html, FetchError):
+        raise RecipeAPIError(html.code, html.message, html.status_code) from html
+    assert html is not None
     try:
-        return enrich_recipe(import_web_text(html, request.url, client), metadata)
+        result = import_web_text(html, request.url, client)
+        logger.info("import source=html_text")
+        return enrich_recipe(result, metadata)
     except WebTextImportError as error:
         logger.info("web_text_import error=%s", error.code)
         if structured is not None and error.code not in {"unsafe_source", "screening_unavailable", "quota_exhausted"}:
@@ -146,6 +172,8 @@ def import_text_recipe(request: TextImportRequest, authenticated: Authenticated)
         raise RecipeAPIError("too_large", "Recipe text is too long. Select a shorter excerpt.", 413)
     if request.source_url and (len(request.source_url) > 2048 or not request.source_url.startswith(("https://", "http://"))):
         raise RecipeAPIError("invalid_url", "Enter a valid source URL.", 422)
+    if os.getenv("IMPORT_DEBUG_LOG_TEXT") == "1":
+        logger.warning("text_import source_url_present=%s shared_text=%r", bool(request.source_url), request.text)
     client = None
     if os.getenv("OPENAI_API_KEY"):
         from openai import OpenAI
@@ -157,15 +185,6 @@ def import_text_recipe(request: TextImportRequest, authenticated: Authenticated)
         if image_url:
             result["image_url"] = image_url
             result["warnings"] = [warning for warning in result.get("warnings", []) if warning != "missing_image"]
-        tags: list[str] = []
-        for raw in request.tags[:20]:
-            tag = " ".join(raw.split())
-            if 1 <= len(tag) <= 40 and tag.casefold() not in {value.casefold() for value in tags}:
-                tags.append(tag)
-                if len(tags) == 10:
-                    break
-        if tags:
-            result["tags"] = tags
         return result
     except WebTextImportError as error:
         logger.info("text_import error=%s", error.code)

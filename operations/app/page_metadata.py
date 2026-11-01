@@ -45,7 +45,6 @@ def safe_image_url(value: str | None, source_url: str) -> str | None:
 class PageMetadata:
     image_url: str | None
     source_name: str | None
-    tags: tuple[str, ...]
 
 
 def enrich_recipe(result: dict[str, Any], metadata: PageMetadata) -> dict[str, Any]:
@@ -56,8 +55,6 @@ def enrich_recipe(result: dict[str, Any], metadata: PageMetadata) -> dict[str, A
         if value and not result.get(name):
             result[name] = value
             result["warnings"] = [item for item in result.get("warnings", []) if item != warning]
-    if metadata.tags and not result.get("tags"):
-        result["tags"] = list(metadata.tags)
     return result
 
 
@@ -69,15 +66,6 @@ class _PageMetadataParser(HTMLParser):
         self.post_image: str | None = None
         self.meta_images: dict[str, str] = {}
         self.source_name: str | None = None
-        self.tags: list[str] = []
-        self.tag_parts: list[str] | None = None
-
-    def _add_tag(self, value: str) -> None:
-        tag = " ".join(value.split())
-        if 1 <= len(tag) <= 40 and len(self.tags) < 10 and tag.casefold() not in {
-            item.casefold() for item in self.tags
-        }:
-            self.tags.append(tag)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         tag = tag.lower()
@@ -96,8 +84,6 @@ class _PageMetadataParser(HTMLParser):
                     self.meta_images.setdefault(key, candidate)
             elif key == "og:site_name" and content.strip():
                 self.source_name = content.strip()[:200]
-            elif key == "article:tag":
-                self._add_tag(content)
         elif tag == "img" and in_post and self.post_image is None:
             try:
                 width = int(values.get("width", "0"))
@@ -112,25 +98,14 @@ class _PageMetadataParser(HTMLParser):
                 linked = href if href and IMAGE_PATH.search(href) else None
                 self.post_image = safe_image_url(linked, self.source_url) or safe_image_url(image, self.source_url)
 
-        if tag == "a" and "tag" in values.get("rel", "").lower().split():
-            self.tag_parts = []
-
         if tag not in VOID_TAGS:
             self.stack.append((tag, in_post, href))
 
     def handle_endtag(self, tag: str) -> None:
-        if tag.lower() == "a" and self.tag_parts is not None:
-            self._add_tag("".join(self.tag_parts))
-            self.tag_parts = None
         for index in range(len(self.stack) - 1, -1, -1):
             if self.stack[index][0] == tag.lower():
                 del self.stack[index:]
                 break
-
-    def handle_data(self, data: str) -> None:
-        if self.tag_parts is not None:
-            self.tag_parts.append(data)
-
 
 def extract_page_metadata(html: str, source_url: str) -> PageMetadata:
     parser = _PageMetadataParser(source_url)
@@ -139,4 +114,4 @@ def extract_page_metadata(html: str, source_url: str) -> PageMetadata:
         (parser.meta_images[key] for key in ("og:image", "og:image:url", "twitter:image") if key in parser.meta_images),
         None,
     )
-    return PageMetadata(image_url=image_url, source_name=parser.source_name, tags=tuple(parser.tags))
+    return PageMetadata(image_url=image_url, source_name=parser.source_name)

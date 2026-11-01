@@ -18,6 +18,7 @@ struct SharedRecipe: Decodable {
     let ingredients: [Ingredient]
     let instructions: [String]
     let imageURL: String?
+    let notes: String?
     let warnings: [String]
 
     private enum CodingKeys: String, CodingKey {
@@ -25,6 +26,7 @@ struct SharedRecipe: Decodable {
         case sourceName = "source_name"
         case title, ingredients, instructions
         case imageURL = "image_url"
+        case notes
         case warnings
     }
 
@@ -56,6 +58,7 @@ struct SharedRecipe: Decodable {
                 "Add more dressing to taste and serve with roasted peanuts.",
             ],
             imageURL: nil,
+            notes: nil,
             warnings: ["demo_import"]
         )
     }
@@ -76,10 +79,24 @@ struct SharedSaveResult {
 private struct SharedTextRequest: Encodable {
     let text: String
     let sourceURL: String?
+    let imageURL: String?
 
     private enum CodingKeys: String, CodingKey {
         case text
         case sourceURL = "source_url"
+        case imageURL = "image_url"
+    }
+}
+
+private struct SharedLinkRequest: Encodable {
+    let url: String
+    let sharedText: String?
+    let sharedImageURL: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case url
+        case sharedText = "shared_text"
+        case sharedImageURL = "shared_image_url"
     }
 }
 
@@ -119,24 +136,42 @@ struct ShareImportClient {
         publishableKey = key
     }
 
-    func importRecipe(from url: URL?, text: String?) async throws -> SharedRecipe {
+    func importRecipe(
+        from url: URL?, text: String?, imageURL: String?
+    ) async throws -> SharedRecipe {
         #if DEBUG
         if Bundle.main.object(forInfoDictionaryKey: "SHARE_IMPORT_DEMO") as? String == "YES" {
             return .demo(from: url)
         }
         #endif
-        let request: URLRequest
-        if let text {
-            request = try apiRequest(
-                path: "v1/import/text",
-                body: SharedTextRequest(text: text, sourceURL: url?.absoluteString)
+        let sharedText = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let url {
+            let request = try apiRequest(
+                path: "v1/import",
+                body: SharedLinkRequest(
+                    url: url.absoluteString,
+                    sharedText: sharedText?.isEmpty == false ? sharedText : nil,
+                    sharedImageURL: imageURL
+                )
             )
-        } else if let url {
-            request = try apiRequest(path: "v1/import", body: ["url": url.absoluteString])
-        } else {
+            return try await decodeRecipe(from: request)
+        }
+        guard let sharedText, !sharedText.isEmpty else {
             throw ShareImportError.server("No recipe link or text was shared.")
         }
-        return try JSONDecoder().decode(SharedRecipe.self, from: await send(request))
+        return try await importSharedText(sharedText, url: nil, imageURL: imageURL)
+    }
+
+    private func importSharedText(_ text: String, url: URL?, imageURL: String?) async throws -> SharedRecipe {
+        let request = try apiRequest(
+            path: "v1/import/text",
+            body: SharedTextRequest(text: text, sourceURL: url?.absoluteString, imageURL: imageURL)
+        )
+        return try await decodeRecipe(from: request)
+    }
+
+    private func decodeRecipe(from request: URLRequest) async throws -> SharedRecipe {
+        try JSONDecoder().decode(SharedRecipe.self, from: await send(request))
     }
 
     func folders() async throws -> [SharedFolder] {
@@ -347,6 +382,7 @@ struct ShareImportClient {
         let title: String
         let sourceURL: String?
         let sourceName: String?
+        let notes: String?
         let status: String
         let ingredients: [Ingredient]
         let instructions: [Instruction]
@@ -355,6 +391,7 @@ struct ShareImportClient {
             title = recipe.title ?? ""
             sourceURL = recipe.sourceURL.isEmpty ? nil : recipe.sourceURL
             sourceName = recipe.sourceName
+            notes = recipe.notes
             self.status = status
             ingredients = recipe.ingredients.map {
                 Ingredient(text: $0.text, quantity: $0.quantity, unit: $0.unit)

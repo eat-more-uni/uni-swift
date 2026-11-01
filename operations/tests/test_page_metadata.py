@@ -34,13 +34,3 @@ def test_rejects_unsafe_image_urls() -> None:
     )
 
     assert metadata.image_url is None
-
-
-def test_reads_article_labels_as_tags() -> None:
-    metadata = extract_page_metadata(
-        '<span class="post-labels"><a rel="tag">CHICKEN</a>'
-        '<a rel="tag">ITALIAN</a><a rel="tag">chicken</a></span>',
-        "https://example.com/chicken",
-    )
-
-    assert metadata.tags == ("CHICKEN", "ITALIAN")
