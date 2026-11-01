@@ -1,0 +1,59 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const script = fs.readFileSync(
+    path.join(__dirname, "../Uni/UniShareExtension/RecipePage.js"), "utf8"
+);
+
+function preprocess(jsonLD, nodes = {}) {
+    const document = {
+        title: "Recipe page",
+        querySelector: () => ({ innerText: "Toast" }),
+        querySelectorAll: (selector) => {
+            if (selector.includes("ld+json")) {
+                return jsonLD ? [{ textContent: JSON.stringify(jsonLD) }] : [];
+            }
+            return nodes[selector] || [];
+        },
+    };
+    const context = { document, location: { href: "https://example.com/toast" } };
+    vm.runInNewContext(script, context);
+    let result;
+    context.ExtensionPreprocessingJS.run((value) => { result = value; });
+    return result;
+}
+
+test("keeps recipe evidence from JSON-LD and bounds page text", () => {
+    const result = preprocess({
+        "@graph": [{
+            "@type": "Recipe",
+            name: "Simple Toast",
+            recipeIngredient: ["1 slice bread", "1 tbsp butter"],
+            recipeInstructions: [{ "@type": "HowToStep", text: "Toast the bread." }],
+        }],
+    });
+    assert.equal(result.url, "https://example.com/toast");
+    assert.match(result.text, /Simple Toast\nIngredients\n1 slice bread\n1 tbsp butter\nInstructions\nToast the bread/);
+    assert.ok(result.text.length <= 8000);
+});
+
+test("uses visible recipe fields when structured data is absent", () => {
+    const result = preprocess(null, {
+        '[itemprop="recipeIngredient"], .wprm-recipe-ingredient, .tasty-recipes-ingredients li': [
+            { innerText: "2 eggs" },
+        ],
+        '[itemprop="recipeInstructions"], .wprm-recipe-instruction-text, .tasty-recipes-instructions li': [
+            { innerText: "Whisk eggs." },
+        ],
+    });
+    assert.match(result.text, /2 eggs\nInstructions\nWhisk eggs/);
+});
+
+test("returns only the URL when no recipe evidence is present", () => {
+    const result = preprocess(null);
+    assert.equal(result.text, "");
+    assert.equal(result.url, "https://example.com/toast");
+});
