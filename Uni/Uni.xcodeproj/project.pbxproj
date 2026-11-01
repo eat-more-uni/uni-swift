@@ -16,6 +16,11 @@
 		AB0000000000000000000033 /* ShareImportClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000034 /* ShareImportClient.swift */; };
 		AB0000000000000000000035 /* CoverUpload.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000036 /* CoverUpload.swift */; };
 		AB0000000000000000000037 /* ShareImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000038 /* ShareImportView.swift */; };
+		AB0000000000000000000039 /* ShareImportReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000040 /* ShareImportReminder.swift */; };
+		AB0000000000000000000041 /* UniTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000042 /* UniTheme.swift */; };
+		AB0000000000000000000043 /* UniMascot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000044 /* UniMascot.swift */; };
+		AB0000000000000000000045 /* uni-mascot.riv in Resources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000046 /* uni-mascot.riv */; };
+		AB0000000000000000000047 /* RiveRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 0A7E1C0230A1000000000001 /* RiveRuntime */; };
 		095F34DF30562DB000360A11 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 095F34DE30562DB000360A11 /* GoogleSignIn */; };
 		09E69A2330552E2F00BE6700 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 09E69A2430552E2F00BE6700 /* Supabase */; };
 		0A7E1C0130A1000000000001 /* RiveRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 0A7E1C0230A1000000000001 /* RiveRuntime */; };
@@ -69,6 +74,10 @@
 		AB0000000000000000000034 /* ShareImportClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareImportClient.swift; sourceTree = "<group>"; };
 		AB0000000000000000000036 /* CoverUpload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Uni/Features/Covers/CoverUpload.swift; sourceTree = "<group>"; };
 		AB0000000000000000000038 /* ShareImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareImportView.swift; sourceTree = "<group>"; };
+		AB0000000000000000000040 /* ShareImportReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareImportReminder.swift; sourceTree = "<group>"; };
+		AB0000000000000000000042 /* UniTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Uni/Features/Shared/UniTheme.swift; sourceTree = "<group>"; };
+		AB0000000000000000000044 /* UniMascot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Uni/Features/Shared/UniMascot.swift; sourceTree = "<group>"; };
+		AB0000000000000000000046 /* uni-mascot.riv */ = {isa = PBXFileReference; lastKnownFileType = file; path = Uni/Resources/Animations/uni-mascot.riv; sourceTree = "<group>"; };
 		09E699F830552DEF00BE6700 /* Uni.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Uni.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		09E69A0530552DF200BE6700 /* UniTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UniTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		09E69A0F30552DF200BE6700 /* UniUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UniUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -112,6 +121,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AB0000000000000000000047 /* RiveRuntime in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -157,6 +167,7 @@
 				AB0000000000000000000007 /* ShareViewController.swift */,
 				AB0000000000000000000034 /* ShareImportClient.swift */,
 				AB0000000000000000000038 /* ShareImportView.swift */,
+				AB0000000000000000000040 /* ShareImportReminder.swift */,
 				AB0000000000000000000008 /* Info.plist */,
 				AB0000000000000000000009 /* UniShareExtension.entitlements */,
 			);
@@ -179,6 +190,9 @@
 				AB0000000000000000000010 /* SharedImport */,
 				AB0000000000000000000011 /* UniShareExtension */,
 				AB0000000000000000000036 /* CoverUpload.swift */,
+				AB0000000000000000000042 /* UniTheme.swift */,
+				AB0000000000000000000044 /* UniMascot.swift */,
+				AB0000000000000000000046 /* uni-mascot.riv */,
 				09E69A0830552DF200BE6700 /* UniTests */,
 				09E69A1230552DF200BE6700 /* UniUITests */,
 				095F34DD30562DAA00360A11 /* Frameworks */,
@@ -213,6 +227,9 @@
 			dependencies = (
 			);
 			name = UniShareExtension;
+			packageProductDependencies = (
+				0A7E1C0230A1000000000001 /* RiveRuntime */,
+			);
 			productName = UniShareExtension;
 			productReference = AB0000000000000000000005 /* UniShareExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -348,6 +365,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AB0000000000000000000045 /* uni-mascot.riv in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -385,6 +403,9 @@
 				AB0000000000000000000033 /* ShareImportClient.swift in Sources */,
 				AB0000000000000000000035 /* CoverUpload.swift in Sources */,
 				AB0000000000000000000037 /* ShareImportView.swift in Sources */,
+				AB0000000000000000000039 /* ShareImportReminder.swift in Sources */,
+				AB0000000000000000000041 /* UniTheme.swift in Sources */,
+				AB0000000000000000000043 /* UniMascot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

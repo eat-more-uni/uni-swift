@@ -71,8 +71,8 @@ from the worktree where you invoked the script.
 
 The backend can extract a recipe from a public social post caption without
 downloading video or audio. When the post provides a thumbnail, Uni fetches it
-as a cover image, centers Instagram covers in a 3:4 portrait crop, and uploads it only
-if the cook saves the recipe. Social import is off by default. Website JSON-LD
+as a cover image, centers Instagram covers in a 3:4 portrait crop, and uploads
+it only if the cook saves the recipe. Social import is off by default. Website JSON-LD
 import remains available.
 
 Set `OPENAI_API_KEY` only on the backend. `SOCIAL_EXTRACTION_MODEL` defaults to
@@ -90,8 +90,9 @@ current public post on Render for each enabled site, then complete the
 Choose **Uni** in the iOS Share sheet for a post URL or text containing one.
 When signed in, the Share Extension imports the link and shows a recipe preview.
 Choose **All recipes** or a folder, then tap **Save draft** or **Publish**.
-After saving, **Open recipe** tries to open Uni at that recipe. If iOS keeps the
-share sheet open, open Uni yourself; the saved recipe opens there. If the
+After saving, **Open recipe** schedules a local notification. Tap it to open
+Uni at that recipe. Notification permission is required; otherwise, open Uni
+yourself and the saved recipe opens there. If the
 session has expired, the extension queues the link and asks you to open Uni.
 It accepts links, not image or video files.
 

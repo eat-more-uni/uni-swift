@@ -129,18 +129,7 @@ final class ShareViewController: UIViewController {
             sourceURL: url,
             client: client,
             close: { [weak self] in self?.done() },
-            openRecipe: { [weak self] recipeID, completion in
-                guard let self,
-                      let url = URL(string: "uni://recipe/\(recipeID.uuidString)")
-                else { completion(false); return }
-                guard let context = self.extensionContext else {
-                    completion(false)
-                    return
-                }
-                context.open(url) { opened in
-                    DispatchQueue.main.async { completion(opened) }
-                }
-            }
+            remind: { recipeID in await ShareImportReminder.schedule(recipeID: recipeID) }
         ))
         addChild(preview)
         preview.view.translatesAutoresizingMaskIntoConstraints = false
