@@ -38,6 +38,28 @@ struct SharedRecipe: Decodable {
               !title.isEmpty else { return "Untitled recipe" }
         return title
     }
+
+    #if DEBUG
+    static func demo(from url: URL) -> SharedRecipe {
+        SharedRecipe(
+            sourceURL: url.absoluteString,
+            sourceName: "Uni share preview",
+            title: "Demo: Vietnamese Chicken Salad",
+            ingredients: [
+                Ingredient(text: "cooked chicken, shredded", quantity: "350", unit: "g"),
+                Ingredient(text: "Napa cabbage, finely shredded", quantity: "6", unit: "cups"),
+                Ingredient(text: "red onion, sliced", quantity: "1/2", unit: nil),
+                Ingredient(text: "fish sauce", quantity: "1/4", unit: "cup"),
+            ],
+            instructions: [
+                "Toss the chicken and vegetables with half the dressing.",
+                "Add more dressing to taste and serve with roasted peanuts.",
+            ],
+            imageURL: nil,
+            warnings: ["demo_import"]
+        )
+    }
+    #endif
 }
 
 struct SharedFolder: Decodable, Identifiable {
@@ -88,6 +110,11 @@ struct ShareImportClient {
     }
 
     func importRecipe(from url: URL) async throws -> SharedRecipe {
+        #if DEBUG
+        if Bundle.main.object(forInfoDictionaryKey: "SHARE_IMPORT_DEMO") as? String == "YES" {
+            return .demo(from: url)
+        }
+        #endif
         let request = try apiRequest(path: "v1/import", body: ["url": url.absoluteString])
         return try JSONDecoder().decode(SharedRecipe.self, from: await send(request))
     }
@@ -109,6 +136,9 @@ struct ShareImportClient {
     }
 
     func cover(for recipe: SharedRecipe) async throws -> Data? {
+        #if DEBUG
+        if recipe.warnings.contains("demo_import") { return nil }
+        #endif
         guard let url = recipe.imageURL else { return nil }
         let request = try apiRequest(path: "v1/import/image", body: ["url": url])
         let (data, response) = try await sendWithResponse(request)
