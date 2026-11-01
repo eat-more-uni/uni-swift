@@ -150,9 +150,10 @@ final class RecipeImportViewModel {
                     guard let contentType = UTType(mimeType: mimeType) else {
                         throw CoverError.notImage
                     }
-                    coverData = try CoverUpload.prepare(
+                    coverData = try CoverUpload.prepareImportedCover(
                         data: cover.data,
-                        contentTypes: [contentType]
+                        contentTypes: [contentType],
+                        sourceURL: imported.sourceURL
                     )
                 } catch is CancellationError {
                     return
