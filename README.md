@@ -98,3 +98,7 @@ Apple Developer account before testing on a device. In Instagram, share a
 public post to Uni, open Uni, then check that the import editor opens without
 pasting. Cancel once and confirm no recipe was saved. Repeat while signed out;
 the queued link should open after sign-in.
+
+In Uni, choose **New > Find a recipe on Instagram** to browse posts. Use
+Instagram's Share sheet to send the post back to Uni, then reopen Uni to
+review the import. Instagram saved collections are not connected to Uni.
