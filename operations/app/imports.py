@@ -1,3 +1,5 @@
+import logging
+import os
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Response
@@ -8,9 +10,11 @@ from .deps import current_user
 from .extract import NoRecipeFound, extract_recipe
 from .fetch import FetchError, RateLimiter, fetch_html, fetch_image
 from .recipes import RecipeAPIError
+from .social_import import SocialImportError, import_social_caption, social_platform
 
 
 router = APIRouter(prefix="/v1")
+logger = logging.getLogger(__name__)
 Authenticated = Annotated[tuple[Client, str], Depends(current_user)]
 limiter = RateLimiter()
 image_limiter = RateLimiter()
@@ -20,7 +24,7 @@ class ImportRequest(BaseModel):
     url: str
 
 
-def imported_html(request: ImportRequest, authenticated: Authenticated) -> str:
+def imported_html(request: ImportRequest, authenticated: Authenticated) -> str | None:
     _, user_id = authenticated
     if not limiter.allow(user_id):
         raise RecipeAPIError(
@@ -28,6 +32,12 @@ def imported_html(request: ImportRequest, authenticated: Authenticated) -> str:
             "import rate limit exceeded; try again in a minute",
             429,
         )
+    try:
+        if social_platform(request.url):
+            return None
+    except SocialImportError as error:
+        logger.info("social_import error=%s", error.code)
+        raise RecipeAPIError(error.code, error.message, error.status_code) from error
     try:
         return fetch_html(request.url)
     except FetchError as error:
@@ -62,8 +72,32 @@ def imported_image(
 @router.post("/import")
 def import_recipe(
     request: ImportRequest,
-    html: Annotated[str, Depends(imported_html)],
+    html: Annotated[str | None, Depends(imported_html)],
 ) -> dict[str, Any]:
+    platform = social_platform(request.url)
+    if platform:
+        enabled = {value.strip() for value in os.getenv("SOCIAL_ENABLED_PLATFORMS", "").split(",")}
+        if os.getenv("SOCIAL_EGRESS_VERIFIED") != "1" or platform not in enabled:
+            raise RecipeAPIError(
+                "social_unavailable",
+                "Import from this social site is not available yet. Create manually.",
+                422,
+            )
+        if not os.getenv("OPENAI_API_KEY"):
+            raise RecipeAPIError(
+                "social_unavailable",
+                "Social import is not configured yet. Create manually.",
+                503,
+            )
+        try:
+            from openai import OpenAI
+
+            client = OpenAI(timeout=20.0, max_retries=0)
+            return import_social_caption(request.url, client)
+        except SocialImportError as error:
+            logger.info("social_import platform=%s error=%s", platform, error.code)
+            raise RecipeAPIError(error.code, error.message, error.status_code) from error
+    assert html is not None
     try:
         return extract_recipe(html, request.url)
     except NoRecipeFound as error:

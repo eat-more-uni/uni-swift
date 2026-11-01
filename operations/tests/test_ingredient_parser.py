@@ -60,3 +60,11 @@ def test_parses_decimal_below_one() -> None:
         "quantity": "0.5",
         "unit": "cup",
     }
+
+
+def test_keeps_unit_modifier_with_amount() -> None:
+    assert parse_ingredient("6 heaped cups wombok cabbage, finely shredded") == {
+        "text": "wombok cabbage, finely shredded",
+        "quantity": "6",
+        "unit": "heaped cups",
+    }
