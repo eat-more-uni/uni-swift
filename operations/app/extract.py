@@ -1,9 +1,10 @@
 import json
+import re
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import urljoin
 
 from .ingredient_parser import parse_ingredient
+from .page_metadata import safe_image_url
 
 
 class NoRecipeFound(Exception):
@@ -113,6 +114,62 @@ def _image_url(value: Any) -> str | None:
     return None
 
 
+def _duration(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?", value)
+    if not match:
+        return None
+    days, hours, minutes, seconds = (int(part or 0) for part in match.groups())
+    if not any((days, hours, minutes, seconds)) or days > 30 or hours > 23 or minutes > 59 or seconds > 59:
+        return None
+    return " ".join(
+        f"{amount} {unit}" for amount, unit in (
+            (days, "day" if days == 1 else "days"),
+            (hours, "hr"),
+            (minutes, "min"),
+            (seconds, "sec"),
+        ) if amount
+    )
+
+
+def _yield_text(value: Any) -> str | None:
+    values = value if isinstance(value, list) else [value]
+    parts = [str(item) for item in values if isinstance(item, (str, int)) and not isinstance(item, bool)]
+    return ", ".join(part[:80] for part in parts[:3]) or None
+
+
+def _tags(recipe: dict[str, Any]) -> list[str]:
+    tags: list[str] = []
+    seen: set[str] = set()
+    for name in ("recipeCategory", "recipeCuisine", "keywords"):
+        values = recipe.get(name)
+        for value in values if isinstance(values, list) else [values]:
+            if not isinstance(value, str):
+                continue
+            for part in value.split(","):
+                tag = _text(part)
+                if tag and 1 <= len(tag) <= 40 and tag.casefold() not in seen:
+                    tags.append(tag)
+                    seen.add(tag.casefold())
+                    if len(tags) == 10:
+                        return tags
+    return tags
+
+
+def _notes(recipe: dict[str, Any]) -> str | None:
+    parts: list[str] = []
+    for name in ("description", "notes"):
+        if value := _text(recipe.get(name)):
+            parts.append(value[:1_200])
+    if value := _yield_text(recipe.get("recipeYield")):
+        parts.append(f"Yield: {value}")
+    for name, label in (("prepTime", "Prep time"), ("cookTime", "Cook time"), ("totalTime", "Total time")):
+        if value := _duration(recipe.get(name)):
+            parts.append(f"{label}: {value}")
+    return "\n".join(parts)[:2_000] or None
+
+
 def extract_recipe(html: str, source_url: str) -> dict[str, Any]:
     parser = _StructuredDataParser()
     parser.feed(html)
@@ -141,9 +198,7 @@ def extract_recipe(html: str, source_url: str) -> dict[str, Any]:
         for value in _string_list(recipe.get("recipeIngredient", []))
     ]
     instructions = _instructions(recipe.get("recipeInstructions", []))
-    image_url = _image_url(recipe.get("image"))
-    if image_url:
-        image_url = urljoin(source_url, image_url)
+    image_url = safe_image_url(_image_url(recipe.get("image")), source_url)
 
     result: dict[str, Any] = {"source_url": source_url}
     warnings: list[str] = []
@@ -153,6 +208,8 @@ def extract_recipe(html: str, source_url: str) -> dict[str, Any]:
         ("ingredients", ingredients),
         ("instructions", instructions),
         ("image_url", image_url),
+        ("notes", _notes(recipe)),
+        ("tags", _tags(recipe)),
     ]
     warning_names = {
         "source_name": "missing_source_name",
@@ -164,7 +221,7 @@ def extract_recipe(html: str, source_url: str) -> dict[str, Any]:
     for field, value in fields:
         if value:
             result[field] = value
-        else:
+        elif field in warning_names:
             warnings.append(warning_names[field])
     if not recipe.get("recipeYield"):
         warnings.append("missing_yield")

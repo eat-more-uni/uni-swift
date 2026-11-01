@@ -95,6 +95,39 @@ def test_text_import_rejects_excessive_input() -> None:
     assert response.json()["code"] == "too_large"
 
 
+def test_shared_text_can_include_a_safe_cover_url(monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
+    monkeypatch.setattr(
+        "app.imports.import_recipe_text",
+        lambda _text, url, _client: {
+            "source_url": url, "title": "Toast", "ingredients": [{"text": "bread"}],
+            "instructions": ["Toast bread."], "warnings": ["missing_image"],
+        },
+    )
+    app.dependency_overrides[current_user] = lambda: (object(), "user-id")
+
+    async def request(image_url: str) -> Response:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.post("/v1/import/text", json={
+                "text": "Toast\n1 slice bread\nToast bread.",
+                "source_url": "https://example.com/toast",
+                "image_url": image_url,
+                "tags": ["Dinner", "dinner", "x" * 41],
+            })
+
+    try:
+        safe = asyncio.run(request("https://cdn.example.com/toast.jpg"))
+        unsafe = asyncio.run(request("http://127.0.0.1/private.png"))
+    finally:
+        app.dependency_overrides.clear()
+
+    assert safe.json()["image_url"] == "https://cdn.example.com/toast.jpg"
+    assert "missing_image" not in safe.json()["warnings"]
+    assert safe.json()["tags"] == ["Dinner"]
+    assert "image_url" not in unsafe.json()
+
+
 def test_import_image_returns_bytes_without_writing() -> None:
     app.dependency_overrides[current_user] = lambda: (object(), "user-id")
     app.dependency_overrides[imported_image] = lambda: (b"jpeg", "image/jpeg")
@@ -159,6 +192,32 @@ def test_web_import_uses_text_only_when_jsonld_is_missing(monkeypatch) -> None:
     assert response.status_code == 200
     assert response.json()["ingredients"] == [{"text": "bread"}]
     assert called == [(html, "https://example.com/toast")]
+
+
+def test_text_fallback_keeps_image_from_page_markup(monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
+    monkeypatch.setattr(
+        "app.imports.import_web_text",
+        lambda _html, url, _client: {
+            "source_url": url, "title": "Chicken Parmesan", "ingredients": [{"text": "chicken"}],
+            "instructions": ["Bake chicken."], "warnings": ["missing_image", "missing_source_name"],
+        },
+    )
+    html = (
+        '<meta property="og:site_name" content="Menu Musings">'
+        '<div class="post-body"><h3>Chicken Parmesan</h3>'
+        '<img src="/photos/chicken.jpg" width="640"></div>'
+        '<span class="post-labels"><a rel="tag">CHICKEN</a></span>'
+    )
+
+    response = post_import({"url": "https://example.com/chicken"}, html)
+
+    assert response.status_code == 200
+    assert response.json()["image_url"] == "https://example.com/photos/chicken.jpg"
+    assert response.json()["source_name"] == "Menu Musings"
+    assert response.json()["tags"] == ["CHICKEN"]
+    assert "missing_image" not in response.json()["warnings"]
 
 
 def test_usable_jsonld_avoids_model_even_when_key_is_configured(monkeypatch) -> None:
