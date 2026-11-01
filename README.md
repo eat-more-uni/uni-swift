@@ -87,17 +87,20 @@ current public post on Render for each enabled site, then complete the
 ## Share a recipe link to Uni
 
 Choose **Uni** in the iOS Share sheet for a post URL or text containing one.
-The Share Extension queues the link on the device. Open Uni to start the
-existing import flow; if signed out, sign in first. The extension does not
-read the Uni session or call the backend. It accepts links, not image or video
-files.
+When signed in, the Share Extension imports the link and shows a recipe preview.
+Choose **All recipes** or a folder, then tap **Save draft** or **Publish**.
+After saving, **Open recipe** tries to open Uni at that recipe. If iOS keeps the
+share sheet open, open Uni yourself; the saved recipe opens there. If the
+session has expired, the extension queues the link and asks you to open Uni.
+It accepts links, not image or video files.
 
 The app and Share Extension require the App Group
 `group.com.eatmoreuni.uni` on both signing profiles. Register that group in the
 Apple Developer account before testing on a device. In Instagram, share a
-public post to Uni, open Uni, then check that the import editor opens without
-pasting. Cancel once and confirm no recipe was saved. Repeat while signed out;
-the queued link should open after sign-in.
+public post to Uni and check the preview against its caption. Cancel once and
+confirm no recipe was saved. Save another post and reopen Uni to check its
+ingredients, steps, cover, and chosen folder. Repeat while signed out; the
+queued link should open after sign-in.
 
 In Uni, choose **New > Find a recipe on Instagram** to browse posts. Use
 Instagram's Share sheet to send the post back to Uni, then reopen Uni to

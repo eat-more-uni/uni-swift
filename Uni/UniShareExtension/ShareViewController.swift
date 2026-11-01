@@ -1,9 +1,11 @@
 import UIKit
+import SwiftUI
 import UniformTypeIdentifiers
 
 final class ShareViewController: UIViewController {
     private let message = UILabel()
     private let doneButton = UIButton(type: .system)
+    private var stack: UIStackView?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -25,6 +27,7 @@ final class ShareViewController: UIViewController {
         doneButton.addTarget(self, action: #selector(done), for: .touchUpInside)
 
         let stack = UIStackView(arrangedSubviews: [title, message, doneButton])
+        self.stack = stack
         stack.axis = .vertical
         stack.alignment = .fill
         stack.spacing = 18
@@ -100,6 +103,11 @@ final class ShareViewController: UIViewController {
 
     private func finish(with url: URL?) {
         if let url {
+            if SharedImportAuth.accessToken() != nil,
+               let client = try? ShareImportClient() {
+                showPreview(for: url, client: client)
+                return
+            }
             do {
                 try SharedImportInbox.enqueue(url)
                 message.text = "Link saved. Open Uni to import the recipe."
@@ -112,6 +120,38 @@ final class ShareViewController: UIViewController {
             message.text = "No recipe link was shared."
         }
         doneButton.isEnabled = true
+    }
+
+    private func showPreview(for url: URL, client: ShareImportClient) {
+        stack?.removeFromSuperview()
+        preferredContentSize = CGSize(width: 360, height: 640)
+        let preview = UIHostingController(rootView: ShareImportView(
+            sourceURL: url,
+            client: client,
+            close: { [weak self] in self?.done() },
+            openRecipe: { [weak self] recipeID, completion in
+                guard let self,
+                      let url = URL(string: "uni://recipe/\(recipeID.uuidString)")
+                else { completion(false); return }
+                guard let context = self.extensionContext else {
+                    completion(false)
+                    return
+                }
+                context.open(url) { opened in
+                    DispatchQueue.main.async { completion(opened) }
+                }
+            }
+        ))
+        addChild(preview)
+        preview.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(preview.view)
+        NSLayoutConstraint.activate([
+            preview.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            preview.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            preview.view.topAnchor.constraint(equalTo: view.topAnchor),
+            preview.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        preview.didMove(toParent: self)
     }
 
     @objc private func done() {

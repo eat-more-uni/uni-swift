@@ -1,0 +1,278 @@
+import Foundation
+import UniformTypeIdentifiers
+
+struct SharedRecipe: Decodable {
+    struct Ingredient: Decodable {
+        let text: String
+        let quantity: String?
+        let unit: String?
+
+        var displayText: String {
+            [quantity, unit, text].compactMap { $0 }.joined(separator: " ")
+        }
+    }
+
+    let sourceURL: String
+    let sourceName: String?
+    let title: String?
+    let ingredients: [Ingredient]
+    let instructions: [String]
+    let imageURL: String?
+    let warnings: [String]
+
+    private enum CodingKeys: String, CodingKey {
+        case sourceURL = "source_url"
+        case sourceName = "source_name"
+        case title, ingredients, instructions
+        case imageURL = "image_url"
+        case warnings
+    }
+
+    var canPublish: Bool {
+        title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            && !ingredients.isEmpty && !instructions.isEmpty
+    }
+
+    var displayTitle: String {
+        guard let title = title?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !title.isEmpty else { return "Untitled recipe" }
+        return title
+    }
+}
+
+struct SharedFolder: Decodable, Identifiable {
+    let id: UUID
+    let name: String
+}
+
+struct SharedSaveResult {
+    let recipeID: UUID
+    let userID: UUID
+    let warnings: [String]
+}
+
+enum ShareImportError: LocalizedError {
+    case configuration
+    case signInRequired
+    case server(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .configuration: "Uni is not configured for sharing."
+        case .signInRequired: "Open Uni and sign in, then share this link again."
+        case .server(let message): message
+        }
+    }
+}
+
+struct ShareImportClient {
+    private let session: URLSession
+    private let apiURL: URL
+    private let supabaseURL: URL
+    private let publishableKey: String
+
+    init(session: URLSession = .shared) throws {
+        func setting(_ key: String) -> String? {
+            guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String,
+                  !value.isEmpty, !value.hasPrefix("$(") else { return nil }
+            return value
+        }
+        guard let api = setting("API_BASE_URL").flatMap(URL.init(string:)),
+              let supabase = setting("SUPABASE_URL").flatMap(URL.init(string:)),
+              let key = setting("SUPABASE_PUBLISHABLE_KEY")
+        else { throw ShareImportError.configuration }
+        self.session = session
+        apiURL = api
+        supabaseURL = supabase
+        publishableKey = key
+    }
+
+    func importRecipe(from url: URL) async throws -> SharedRecipe {
+        let request = try apiRequest(path: "v1/import", body: ["url": url.absoluteString])
+        return try JSONDecoder().decode(SharedRecipe.self, from: await send(request))
+    }
+
+    func folders() async throws -> [SharedFolder] {
+        var components = URLComponents(
+            url: supabaseURL.appending(path: "rest/v1/folders"),
+            resolvingAgainstBaseURL: false
+        )!
+        components.queryItems = [
+            URLQueryItem(name: "select", value: "id,name"),
+            URLQueryItem(name: "order", value: "name.asc"),
+        ]
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "GET"
+        try authorize(&request, supabase: true)
+        let folders = try JSONDecoder().decode([SharedFolder].self, from: await send(request))
+        return folders.filter { $0.name.caseInsensitiveCompare("Draft") != .orderedSame }
+    }
+
+    func cover(for recipe: SharedRecipe) async throws -> Data? {
+        guard let url = recipe.imageURL else { return nil }
+        let request = try apiRequest(path: "v1/import/image", body: ["url": url])
+        let (data, response) = try await sendWithResponse(request)
+        let mime = response.value(forHTTPHeaderField: "Content-Type")?
+            .split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        guard let type = UTType(mimeType: mime) else {
+            throw ShareImportError.server("The cover image could not be read.")
+        }
+        return try CoverUpload.prepare(data: data, contentTypes: [type])
+    }
+
+    func save(
+        _ recipe: SharedRecipe,
+        status: String,
+        folderID: UUID?,
+        cover: Data?
+    ) async throws -> SharedSaveResult {
+        let body = RecipeBody(recipe: recipe, status: status)
+        let request = try apiRequest(path: "v1/recipes", body: body)
+        let saved = try JSONDecoder().decode(SavedRecipe.self, from: await send(request))
+        var warnings: [String] = []
+
+        if let folderID {
+            do { try await assign(folderID: folderID, to: saved) }
+            catch { warnings.append("Saved, but could not add the recipe to the folder.") }
+        }
+        if let cover {
+            do { try await upload(cover: cover, for: saved) }
+            catch { warnings.append("Saved, but could not add the cover image.") }
+        }
+        SharedImportInbox.markSaved(recipeID: saved.id, userID: saved.userID)
+        return SharedSaveResult(recipeID: saved.id, userID: saved.userID, warnings: warnings)
+    }
+
+    private func assign(folderID: UUID, to recipe: SavedRecipe) async throws {
+        var request = URLRequest(url: supabaseURL.appending(path: "rest/v1/recipe_folders"))
+        request.httpMethod = "POST"
+        request.httpBody = try encode(FolderAssignment(
+            recipeID: recipe.id,
+            folderID: folderID,
+            userID: recipe.userID
+        ))
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        try authorize(&request, supabase: true)
+        _ = try await send(request)
+    }
+
+    private func upload(cover: Data, for recipe: SavedRecipe) async throws {
+        let path = CoverUpload.path(userID: recipe.userID, recipeID: recipe.id)
+        var request = URLRequest(
+            url: supabaseURL.appending(path: "storage/v1/object/recipe-covers/\(path)")
+        )
+        request.httpMethod = "POST"
+        request.httpBody = cover
+        request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        request.setValue("true", forHTTPHeaderField: "x-upsert")
+        try authorize(&request, supabase: true)
+        _ = try await send(request)
+
+        var components = URLComponents(
+            url: supabaseURL.appending(path: "rest/v1/recipes"),
+            resolvingAgainstBaseURL: false
+        )!
+        components.queryItems = [URLQueryItem(name: "id", value: "eq.\(recipe.id.uuidString)")]
+        var patch = URLRequest(url: components.url!)
+        patch.httpMethod = "PATCH"
+        patch.httpBody = try JSONEncoder().encode(["cover_path": path])
+        patch.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        try authorize(&patch, supabase: true)
+        _ = try await send(patch)
+    }
+
+    private func apiRequest<Body: Encodable>(path: String, body: Body) throws -> URLRequest {
+        var request = URLRequest(url: apiURL.appending(path: path))
+        request.httpMethod = "POST"
+        request.httpBody = try encode(body)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        try authorize(&request, supabase: false)
+        return request
+    }
+
+    private func authorize(_ request: inout URLRequest, supabase: Bool) throws {
+        guard let token = SharedImportAuth.accessToken() else {
+            throw ShareImportError.signInRequired
+        }
+        request.timeoutInterval = 45
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if supabase { request.setValue(publishableKey, forHTTPHeaderField: "apikey") }
+    }
+
+    private func encode<Body: Encodable>(_ body: Body) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        return try encoder.encode(body)
+    }
+
+    private func send(_ request: URLRequest) async throws -> Data {
+        try await sendWithResponse(request).0
+    }
+
+    private func sendWithResponse(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, rawResponse) = try await session.data(for: request)
+        guard let response = rawResponse as? HTTPURLResponse else {
+            throw ShareImportError.server("The server did not respond.")
+        }
+        guard 200..<300 ~= response.statusCode else {
+            if response.statusCode == 401 { throw ShareImportError.signInRequired }
+            let envelope = try? JSONDecoder().decode(ErrorEnvelope.self, from: data)
+            throw ShareImportError.server(
+                envelope?.message ?? "The request failed. Try again in Uni."
+            )
+        }
+        return (data, response)
+    }
+
+    private struct SavedRecipe: Decodable {
+        let id: UUID
+        let userID: UUID
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case userID = "user_id"
+        }
+    }
+
+    private struct FolderAssignment: Encodable {
+        let recipeID: UUID
+        let folderID: UUID
+        let userID: UUID
+    }
+
+    private struct ErrorEnvelope: Decodable {
+        let message: String
+    }
+
+    private struct RecipeBody: Encodable {
+        struct Ingredient: Encodable {
+            let id = UUID()
+            let text: String
+            let quantity: String?
+            let unit: String?
+        }
+
+        struct Instruction: Encodable {
+            let id = UUID()
+            let text: String
+        }
+
+        let title: String
+        let sourceURL: String
+        let sourceName: String?
+        let status: String
+        let ingredients: [Ingredient]
+        let instructions: [Instruction]
+
+        init(recipe: SharedRecipe, status: String) {
+            title = recipe.title ?? ""
+            sourceURL = recipe.sourceURL
+            sourceName = recipe.sourceName
+            self.status = status
+            ingredients = recipe.ingredients.map {
+                Ingredient(text: $0.text, quantity: $0.quantity, unit: $0.unit)
+            }
+            instructions = recipe.instructions.map { Instruction(text: $0) }
+        }
+    }
+}
