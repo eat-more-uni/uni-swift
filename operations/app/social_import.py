@@ -75,7 +75,7 @@ def social_platform(url: str) -> str | None:
 
     path = parsed.path
     if platform == "instagram":
-        valid = re.fullmatch(r"/(?:p|reel|tv)/[A-Za-z0-9_-]{5,}/?", path)
+        valid = re.fullmatch(r"/(?:p|reel|tv|share/(?:p|reel))/[A-Za-z0-9_-]{5,}/?", path)
     elif platform == "tiktok":
         valid = re.fullmatch(r"/@[A-Za-z0-9._-]+/(?:video|photo)/[0-9]{10,}/?", path)
     elif host == "youtu.be":

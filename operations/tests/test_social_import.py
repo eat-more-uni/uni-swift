@@ -36,6 +36,8 @@ def client_for(extraction):
     ("url", "platform"),
     [
         (URL, "instagram"),
+        ("https://www.instagram.com/share/reel/_69O6RoGd/", "instagram"),
+        ("https://www.instagram.com/share/p/_69O6RoGd/", "instagram"),
         ("https://www.tiktok.com/@cook/video/1234567890123456789", "tiktok"),
         ("https://www.youtube.com/watch?v=abcdefghijk", "youtube"),
         ("https://youtu.be/abcdefghijk", "youtube"),
@@ -265,6 +267,7 @@ def test_downloader_socket_guard_blocks_secondary_requests():
 @pytest.mark.parametrize(
     ("url", "description"),
     [
+        ("https://www.instagram.com/share/reel/_69O6RoGd/", "Rice\n1 cup rice"),
         ("https://www.tiktok.com/@cook/video/1234567890123456789", "Rice\n1 cup rice"),
         ("https://www.youtube.com/watch?v=abcdefghijk", "Rice\n1 cup rice"),
     ],

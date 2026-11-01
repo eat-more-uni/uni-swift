@@ -224,9 +224,24 @@ struct RecipeImportView: View {
     @State private var editorCoverData: Data?
     @State private var editorShowsImportSummary = false
     @State private var editorSession = ImportEditorSession()
+    @State private var didStartInitialURL = false
 
     let store: RecipeStore
+    let initialURL: String?
+    let onClose: (() -> Void)?
     let onSaved: () -> Void
+
+    init(
+        store: RecipeStore,
+        initialURL: String? = nil,
+        onClose: (() -> Void)? = nil,
+        onSaved: @escaping () -> Void
+    ) {
+        self.store = store
+        self.initialURL = initialURL
+        self.onClose = onClose
+        self.onSaved = onSaved
+    }
 
     var body: some View {
         @Bindable var editorSession = editorSession
@@ -236,6 +251,11 @@ struct RecipeImportView: View {
                 .navigationTitle("Import")
                 .uniCanvasBackground()
                 .toolbar {
+                    if let onClose {
+                        UniToolbarItem(placement: .cancellationAction) {
+                            UniCloseButton("Close") { onClose() }
+                        }
+                    }
                     if importer.failure != nil {
                         UniToolbarItem(placement: .primaryAction) {
                             UniTextButton("New URL") { importer.reset() }
@@ -269,6 +289,12 @@ struct RecipeImportView: View {
         .onDisappear {
             importTask?.cancel()
             importer.cancel()
+        }
+        .task {
+            guard !didStartInitialURL, let initialURL else { return }
+            didStartInitialURL = true
+            importer.url = initialURL
+            startImport()
         }
     }
 
