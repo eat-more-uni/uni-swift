@@ -66,7 +66,7 @@ def main() -> int:
         info = downloader.extract_info(sys.argv[1], download=False)
     if not isinstance(info, dict) or info.get("_type") == "playlist":
         return 1
-    selected = {name: info.get(name) for name in ("description", "uploader", "channel")}
+    selected = {name: info.get(name) for name in ("description", "uploader", "channel", "thumbnail")}
     encoded = json.dumps(selected, ensure_ascii=False).encode("utf-8")
     if len(encoded) > MAX_METADATA_BYTES:
         return 1

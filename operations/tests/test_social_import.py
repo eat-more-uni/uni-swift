@@ -107,6 +107,45 @@ def test_partial_caption_has_missing_instructions(monkeypatch):
     assert "missing_instructions" in result["warnings"]
 
 
+def test_social_thumbnail_becomes_cover_image(monkeypatch):
+    monkeypatch.setattr(
+        "app.social_import.acquire_metadata",
+        lambda _url: {
+            "description": CAPTION,
+            "uploader": "Cook",
+            "thumbnail": "https://cdn.example.com/cover.jpg?expires=123",
+        },
+    )
+    client, _ = client_for(CaptionRecipeExtraction(
+        recipe_count="one", title="Toast", ingredients=["2 cups flour"], instructions=[]
+    ))
+
+    result = import_social_caption(URL, client)
+
+    assert result["image_url"] == "https://cdn.example.com/cover.jpg?expires=123"
+    assert "missing_image" not in result["warnings"]
+
+
+@pytest.mark.parametrize("thumbnail", [
+    "http://127.0.0.1/cover.jpg",
+    "https://user:pass@cdn.example.com/cover.jpg",
+    "https://cdn.example.com/cover.jpg\nX-Test: injected",
+])
+def test_social_thumbnail_rejects_unsafe_url(monkeypatch, thumbnail):
+    monkeypatch.setattr(
+        "app.social_import.acquire_metadata",
+        lambda _url: {"description": CAPTION, "thumbnail": thumbnail},
+    )
+    client, _ = client_for(CaptionRecipeExtraction(
+        recipe_count="one", title="Toast", ingredients=["2 cups flour"], instructions=[]
+    ))
+
+    result = import_social_caption(URL, client)
+
+    assert "image_url" not in result
+    assert "missing_image" in result["warnings"]
+
+
 def test_unsupported_quantity_is_discarded(monkeypatch):
     monkeypatch.setattr(
         "app.social_import.acquire_metadata",

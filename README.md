@@ -70,8 +70,9 @@ from the worktree where you invoked the script.
 ## Social caption import
 
 The backend can extract a recipe from a public social post caption without
-downloading media. This path is off by default. Website JSON-LD import remains
-available.
+downloading video or audio. When the post provides a thumbnail, Uni fetches it
+as a cover image and uploads it only if the cook saves the recipe. This path is
+off by default. Website JSON-LD import remains available.
 
 Set `OPENAI_API_KEY` only on the backend. `SOCIAL_EXTRACTION_MODEL` defaults to
 `gpt-6-luna`. Enable sites individually with
