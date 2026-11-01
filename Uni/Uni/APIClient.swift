@@ -232,6 +232,7 @@ nonisolated struct ImportFailure: Error, Equatable {
         "multiple_recipes",
         "post_unavailable",
         "social_unavailable",
+        "web_unavailable",
         "quota_exhausted",
         "extraction_failed",
         "upstream_error",

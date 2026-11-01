@@ -85,6 +85,16 @@ not by themselves establish deployment-level network isolation. Verify a
 current public post on Render for each enabled site, then complete the
 [Release 1 cook checkpoint](docs/social-recipe-import-handoff.md#human-checkpoint-1).
 
+## Website text fallback
+
+Website imports use Recipe JSON-LD when it supplies recipe content. If it is
+missing or has no ingredients and instructions, the backend selects visible
+recipe text from the fetched page and sends at most 8,000 characters to one
+Structured Outputs call. Navigation, scripts, and unrelated page sections stay
+out of the prompt. A page without recipe evidence does not call OpenAI.
+Set `OPENAI_API_KEY` on the backend to enable this fallback;
+`WEB_EXTRACTION_MODEL` defaults to `SOCIAL_EXTRACTION_MODEL` or `gpt-6-luna`.
+
 ## Share a recipe link to Uni
 
 Choose **Uni** in the iOS Share sheet for a post URL or text containing one.
