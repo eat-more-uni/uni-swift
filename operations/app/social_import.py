@@ -162,6 +162,7 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
             (
                 "Extract only one recipe explicitly present in the caption. Return verbatim "
                 "contiguous ingredient and instruction snippets, preserving their wording. "
+                "Return explicit recipe notes or tips as verbatim snippets. "
                 "Do not infer ingredients, quantities, steps, or a title. If there are "
                 "several distinct recipes, set recipe_count to multiple."
             ),
@@ -182,6 +183,7 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
     instructions = verified_snippets(extraction.instructions, caption)
     title_snippets = verified_snippets([extraction.title], caption) if extraction.title else []
     title = title_snippets[0] if title_snippets else None
+    notes = verified_snippets(extraction.notes, caption)
     if not ingredients and not instructions:
         raise SocialImportError("no_recipe_found", "No recipe was found in the caption. Create it manually.")
 
@@ -195,12 +197,14 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
         ("title", title),
         ("ingredients", [parse_ingredient(value) for value in ingredients]),
         ("instructions", instructions),
+        ("notes", "\n\n".join(notes)[:2_000] if notes else None),
     ]
     for name, value in fields:
         if value:
             result[name] = value
         else:
-            warnings.append(f"missing_{name}")
+            if name != "notes":
+                warnings.append(f"missing_{name}")
     if image_url:
         result["image_url"] = image_url
     else:

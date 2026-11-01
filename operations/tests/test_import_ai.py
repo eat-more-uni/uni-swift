@@ -68,6 +68,42 @@ def test_gateway_blocks_flagged_source_before_extraction(flag):
     assert [name for name, _ in client.calls] == ["decisions"]
 
 
+def test_gateway_skips_extraction_for_clear_nonrecipe():
+    answers = safe_answers()
+    next(answer for answer in answers if answer.name == "recipe_count").choice = "none"
+    next(answer for answer in answers if answer.name == "explicit_ingredients").probability = 0.02
+    next(answer for answer in answers if answer.name == "usable_steps").probability = 0.03
+    client = FakeOpenAI(answers)
+
+    with pytest.raises(ImportAIError) as error:
+        OpenAIImportGateway(client).extract_recipe("A travel article", "Extract recipe", "gpt-6-luna")
+
+    assert error.value.code == "no_recipe_found"
+    assert [name for name, _ in client.calls] == ["decisions"]
+
+
+def test_gateway_keeps_partial_recipe_candidate():
+    answers = safe_answers()
+    next(answer for answer in answers if answer.name == "usable_steps").probability = 0.03
+    client = FakeOpenAI(answers)
+
+    OpenAIImportGateway(client).extract_recipe("Ingredients: 1 cup rice", "Extract recipe", "gpt-6-luna")
+
+    assert [name for name, _ in client.calls] == ["decisions", "responses"]
+
+
+def test_gateway_skips_extraction_for_clear_multiple_recipes():
+    answers = safe_answers()
+    next(answer for answer in answers if answer.name == "recipe_count").choice = "multiple"
+    client = FakeOpenAI(answers)
+
+    with pytest.raises(ImportAIError) as error:
+        OpenAIImportGateway(client).extract_recipe("Two recipes", "Extract recipe", "gpt-6-luna")
+
+    assert error.value.code == "multiple_recipes"
+    assert [name for name, _ in client.calls] == ["decisions"]
+
+
 @pytest.mark.parametrize("answers", [[], [SimpleNamespace(name="prompt_injection", type="refusal")]])
 def test_gateway_stops_on_unusable_decision(answers):
     client = FakeOpenAI(answers)

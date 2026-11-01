@@ -125,6 +125,23 @@ def test_partial_caption_has_missing_instructions(monkeypatch):
     assert "missing_instructions" in result["warnings"]
 
 
+def test_social_import_preserves_explicit_caption_note(monkeypatch):
+    caption = CAPTION + "\nNote: Keep leftovers chilled."
+    monkeypatch.setattr(
+        "app.social_import.acquire_metadata",
+        lambda _url: {"description": caption, "uploader": "Cook"},
+    )
+    client, _ = client_for(CaptionRecipeExtraction(
+        recipe_count="one", title="Toast", ingredients=["2 cups flour"],
+        instructions=["Bake for 10 minutes."],
+        notes=["Keep leftovers chilled."],
+    ))
+
+    result = import_social_caption(URL, client)
+
+    assert result["notes"] == "Keep leftovers chilled."
+
+
 def test_social_thumbnail_becomes_cover_image(monkeypatch):
     monkeypatch.setattr(
         "app.social_import.acquire_metadata",

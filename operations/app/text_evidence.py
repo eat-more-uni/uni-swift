@@ -1,6 +1,6 @@
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 NONRETRYABLE_API_LIMITS = {
@@ -16,6 +16,7 @@ class CaptionRecipeExtraction(BaseModel):
     title: str | None
     ingredients: list[str]
     instructions: list[str]
+    notes: list[str] = Field(default_factory=list)
 
 
 def verified_snippets(snippets: list[str], source: str) -> list[str]:

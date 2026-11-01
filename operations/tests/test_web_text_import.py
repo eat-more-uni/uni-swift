@@ -140,3 +140,78 @@ def test_hidden_void_element_does_not_hide_following_recipe():
 
     assert "1 slice bread" in text
     assert "Toast the bread." in text
+
+
+def test_blogger_post_with_br_lines_and_step_by_step_heading():
+    html = """
+    <header><h1>Menu Musings</h1></header>
+    <div class="post-body entry-content">
+      <h3>Baked Chicken Parmesan</h3>
+      <p>Earlier this week I was craving dinner.</p>
+      Ingredients:<br>
+      1.5 pounds thin cut chicken cutlets<br>
+      1/2 c Panko bread crumbs<br>
+      1 tsp kosher salt<br>
+      Step-by-Step:<br>
+      Go ahead and preheat the oven to 400 degrees F.<br>
+      Press the chicken into the coating.<br>
+      Connect with me.<br>
+      Subscribe for more posts.<br>
+      Written Method:<br>
+      Bake the chicken until cooked through.<br>
+    </div>
+    <div class="comments"><a>Add comment</a></div>
+    """
+
+    text = candidate_text(html)
+
+    assert text.startswith("Baked Chicken Parmesan\nIngredients")
+    assert "1.5 pounds thin cut chicken cutlets" in text
+    assert "Bake the chicken until cooked through." in text
+    assert "Go ahead and preheat the oven" in text
+    assert "craving dinner" not in text
+    assert "Subscribe for more posts" not in text
+    assert "Add comment" not in text
+
+
+def test_blogger_step_by_step_when_no_written_method():
+    html = (
+        '<div class="post-body"><h3>Simple Toast</h3>Ingredients:<br>'
+        '2 slices bread<br>Step-by-Step:<br>Toast the bread.<br></div>'
+    )
+
+    text = candidate_text(html)
+
+    assert "2 slices bread" in text
+    assert "Toast the bread." in text
+
+
+def test_text_import_preserves_explicit_notes_and_rejects_invented_notes():
+    html = (
+        "<article><h1>Toast</h1><h2>Ingredients</h2><p>1 slice bread</p>"
+        "<h2>Instructions</h2><p>Toast the bread.</p>"
+        "<h2>Notes</h2><p>Keep leftovers covered.</p></article>"
+    )
+    extraction = CaptionRecipeExtraction(
+        recipe_count="one", title="Toast", ingredients=["1 slice bread"],
+        instructions=["Toast the bread."],
+        notes=["Keep leftovers covered.", "Freeze for six months."],
+    )
+    client = SimpleNamespace(decisions=FakeDecisions(), responses=FakeResponses(extraction))
+
+    result = import_web_text(html, URL, client)
+
+    assert result["notes"] == "Keep leftovers covered."
+    assert "Freeze for six months." not in candidate_text(html)
+
+
+def test_preprocessor_keeps_inline_recipe_tip():
+    html = (
+        "<article><h1>Toast</h1><h2>Ingredients</h2><p>1 slice bread</p>"
+        "<h2>Instructions</h2><p>Toast the bread.</p>"
+        "<p>Tip: Keep leftovers covered.</p></article>"
+    )
+
+    text = candidate_text(html)
+
+    assert "Notes\nKeep leftovers covered." in text
