@@ -11,7 +11,7 @@ from .extract import NoRecipeFound, extract_recipe
 from .fetch import FetchError, RateLimiter, fetch_html, fetch_image
 from .recipes import RecipeAPIError
 from .social_import import SocialImportError, import_social_caption, social_platform
-from .web_text_import import WebTextImportError, import_web_text
+from .web_text_import import MAX_PROMPT_CHARS, WebTextImportError, import_recipe_text, import_web_text
 
 
 router = APIRouter(prefix="/v1")
@@ -23,6 +23,11 @@ image_limiter = RateLimiter()
 
 class ImportRequest(BaseModel):
     url: str
+
+
+class TextImportRequest(BaseModel):
+    text: str
+    source_url: str | None = None
 
 
 def imported_html(request: ImportRequest, authenticated: Authenticated) -> str | None:
@@ -126,3 +131,24 @@ def import_image(
 ) -> Response:
     body, content_type = image
     return Response(content=body, media_type=content_type)
+
+
+@router.post("/import/text")
+def import_text_recipe(request: TextImportRequest, authenticated: Authenticated) -> dict[str, Any]:
+    _, user_id = authenticated
+    if not limiter.allow(user_id):
+        raise RecipeAPIError("upstream_error", "import rate limit exceeded; try again in a minute", 429)
+    if len(request.text) > MAX_PROMPT_CHARS:
+        raise RecipeAPIError("too_large", "Recipe text is too long. Select a shorter excerpt.", 413)
+    if request.source_url and (len(request.source_url) > 2048 or not request.source_url.startswith(("https://", "http://"))):
+        raise RecipeAPIError("invalid_url", "Enter a valid source URL.", 422)
+    client = None
+    if os.getenv("OPENAI_API_KEY"):
+        from openai import OpenAI
+
+        client = OpenAI(timeout=20.0, max_retries=0)
+    try:
+        return import_recipe_text(request.text, request.source_url, client)
+    except WebTextImportError as error:
+        logger.info("text_import error=%s", error.code)
+        raise RecipeAPIError(error.code, error.message, error.status_code) from error
