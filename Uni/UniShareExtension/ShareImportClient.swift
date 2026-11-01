@@ -43,7 +43,7 @@ struct SharedRecipe: Decodable {
     static func demo(from url: URL) -> SharedRecipe {
         SharedRecipe(
             sourceURL: url.absoluteString,
-            sourceName: "Uni share preview",
+            sourceName: nil,
             title: "Demo: Vietnamese Chicken Salad",
             ingredients: [
                 Ingredient(text: "cooked chicken, shredded", quantity: "350", unit: "g"),
@@ -152,6 +152,30 @@ struct ShareImportClient {
             contentTypes: [type],
             sourceURL: recipe.sourceURL
         )
+    }
+
+    func createFolder(named rawName: String) async throws -> SharedFolder {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.count <= 60,
+              !["draft", "saved"].contains(name.lowercased()) else {
+            throw ShareImportError.server("Choose a different folder name.")
+        }
+
+        var userRequest = URLRequest(url: supabaseURL.appending(path: "auth/v1/user"))
+        try authorize(&userRequest, supabase: true)
+        let user = try JSONDecoder().decode(SupabaseUser.self, from: await send(userRequest))
+
+        var folderRequest = URLRequest(url: supabaseURL.appending(path: "rest/v1/folders"))
+        folderRequest.httpMethod = "POST"
+        folderRequest.httpBody = try encode(NewFolder(userID: user.id, name: name))
+        folderRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        folderRequest.setValue("return=representation", forHTTPHeaderField: "Prefer")
+        try authorize(&folderRequest, supabase: true)
+        let created = try JSONDecoder().decode([SharedFolder].self, from: await send(folderRequest))
+        guard let folder = created.first else {
+            throw ShareImportError.server("The folder could not be created.")
+        }
+        return folder
     }
 
     func save(
@@ -266,6 +290,15 @@ struct ShareImportClient {
             case id
             case userID = "user_id"
         }
+    }
+
+    private struct SupabaseUser: Decodable {
+        let id: UUID
+    }
+
+    private struct NewFolder: Encodable {
+        let userID: UUID
+        let name: String
     }
 
     private struct FolderAssignment: Encodable {
