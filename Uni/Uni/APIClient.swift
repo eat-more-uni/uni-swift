@@ -124,6 +124,14 @@ struct APIClient {
         )
     }
 
+    func importRecipe(text: String, sourceURL: String?) async throws -> ImportedRecipe {
+        try await send(
+            method: "POST",
+            path: "v1/import/text",
+            body: TextImportRequest(text: text, sourceURL: sourceURL)
+        )
+    }
+
     func importCover(from url: String) async throws -> ImportedCover {
         let (data, response) = try await sendData(
             method: "POST",
@@ -229,19 +237,38 @@ nonisolated struct ImportFailure: Error, Equatable {
         "too_large",
         "timeout",
         "no_recipe_found",
+        "multiple_recipes",
+        "post_unavailable",
+        "social_unavailable",
+        "web_unavailable",
+        "unsafe_source",
+        "screening_unavailable",
+        "quota_exhausted",
+        "extraction_failed",
         "upstream_error",
+        "site_blocked",
     ]
 
     let code: String
     let message: String
 
     var isRetryable: Bool {
-        ["fetch_failed", "timeout", "upstream_error"].contains(code)
+        ["fetch_failed", "timeout", "upstream_error", "screening_unavailable"].contains(code)
     }
 }
 
 nonisolated private struct ImportRequest: Encodable {
     let url: String
+}
+
+nonisolated private struct TextImportRequest: Encodable {
+    let text: String
+    let sourceURL: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case sourceURL = "source_url"
+    }
 }
 
 nonisolated private struct ErrorEnvelope: Decodable {

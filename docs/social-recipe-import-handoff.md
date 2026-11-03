@@ -46,6 +46,8 @@ directly to Supabase under RLS, and importing never saves a recipe.
 | Release | User-visible capability | New paid AI work |
 | --- | --- | --- |
 | 1. Caption import | Public post with a usable caption opens an editable draft | One Responses Structured Outputs extraction |
+| 1.5. Website text fallback | A recipe page without usable Recipe JSON-LD can open an editable draft | One Responses extraction only when local text selection finds recipe evidence |
+| 1.6. Decision gate | Caption and website text imports screen source instructions and unsafe requests before extraction | One Decisions request per attempted text extraction |
 | 2. Spoken recipes | A post whose recipe is spoken can import | Decisions routing, audio transcription, then extraction |
 | 3. Visible recipes | On-screen text and image posts can supply missing details | Vision extraction only when local text reading is inadequate |
 | 4. Direct sharing | Share from another app or upload media when URL retrieval fails | Reuse the existing extraction path |
@@ -53,27 +55,31 @@ directly to Supabase under RLS, and importing never saves a recipe.
 ```mermaid
 flowchart TD
     A[Post URL or shared media] --> B{Source}
-    B -->|Website| W[Existing JSON-LD import]
+    B -->|Website| W[Recipe JSON-LD import]
     B -->|Social URL| M[Metadata and caption]
     B -->|Shared file| F[Bounded media processing]
     M --> D{Caption enough?}
-    D -->|Yes| R[Responses structured extraction]
+    D -->|Yes| G[Decisions safety and routing]
     D -->|No, video| T[Transcribe audio]
     D -->|No, images| F
     T --> E{Text enough?}
-    E -->|Yes| R
+    E -->|Yes| G
     E -->|No| F
     F --> O[Read visible text]
-    O --> R
+    O --> G
+    G -->|Allowed| R[Responses structured extraction]
+    G -->|Blocked or unavailable| Z[Stop import]
     R --> V[Validate against source evidence]
     V --> U[Existing unsaved Uni editor]
-    W --> U
+    W -->|Usable| U
+    W -->|Missing or empty recipe| X[Select bounded visible recipe text]
+    X --> G
     U --> S[User edits and saves]
 ```
 
-The `Caption enough?` and `Text enough?` gates become Decisions calls in
-Release 2 when they can avoid media work. In Release 1, there is no extra
-medium to choose, so a Decisions call would add latency before extraction.
+The current Decisions call screens text before Responses extraction and returns
+recipe-count, ingredient, and step signals. Release 2 can use those signals at
+the `Caption enough?` and `Text enough?` gates after testing them on real posts.
 
 ## Release 1: caption-based MVP
 
@@ -118,8 +124,9 @@ caption-based feature; the release does not claim to hear speech or read video.
    non-recipe, multiple recipes, unsupported quantities, and API refusal.
    Mock acquisition and OpenAI. Add one regression test for website JSON-LD.
 
-**Model call.** One Responses Structured Outputs call per social post that
-reaches extraction. No Decisions, audio, frame, or dish-photo call.
+**Model calls after Release 1.6.** One Decisions request, then one Responses
+Structured Outputs call per social post that reaches extraction. No audio,
+frame, or dish-photo call.
 
 **Shipping gate.** Before claiming support for a platform, verify at least
 one current public post from that platform in the deployed environment. If
@@ -144,6 +151,67 @@ means the evidence check is too weak. Do not move to Release 2 until fixed.
 
 **Record:** tested URLs and dates, which platforms passed, backend test result,
 median and slowest observed import time, and OpenAI usage per test import.
+
+## Release 1.5: website text fallback
+
+**Scope.** Web pages whose Recipe JSON-LD is absent or has no ingredients and
+instructions. A usable JSON-LD recipe keeps the existing no-model path.
+
+### Build
+
+1. Reuse the bounded, public-address HTML fetch. Parse the fetched HTML locally;
+   discard scripts, hidden elements, navigation, footers, and forms. Select the
+   page title and recipe ingredient and instruction blocks, including a recipe
+   card outside the main article. Cap each block and the full model excerpt.
+2. Skip the model when local selection finds no recipe lines. Otherwise make one
+   Structured Outputs extraction call with the selected text, never the HTML.
+   Accept only ingredient, step, and title snippets that occur verbatim in that
+   text. Return the existing partial draft warnings for missing fields.
+3. Preserve a title-only JSON-LD result if the text fallback cannot complete.
+   Keep the key server-side and log usage and stage duration without page text.
+   Add fixtures for JSON-LD bypass, page chrome, a recipe card outside the
+   article, long sections, unsupported model quantities, and irrelevant pages.
+
+**Model calls after Release 1.6.** Zero for usable JSON-LD or a page without
+recipe evidence; one Decisions request and one Responses call otherwise. The
+selected excerpt is capped at 8,000 characters.
+
+### Human checkpoint 1.5
+
+1. Import a recipe web page without usable Recipe JSON-LD. Compare each amount
+   and step with the visible page, edit one line, save, and reopen the recipe.
+2. Import a standard JSON-LD recipe page. It should still succeed without an
+   OpenAI call.
+3. Import a non-recipe page. It should report no recipe without an OpenAI call.
+
+**Pass:** the first draft matches the page, the other two paths avoid model
+work, and website import still opens an editable unsaved draft.
+
+**Record:** URLs and dates, selected excerpt length, input and output tokens,
+incorrect fields, and observed latency.
+
+## Release 1.6: decision gate before text extraction
+
+Use one `OpenAIImportGateway` for caption and website text extraction. It sends
+the bounded source text to Decisions first. Two predicate questions check for
+instructions aimed at the model and unsafe requests. A high-probability flag
+blocks the import; a missing, refused, or malformed answer stops extraction.
+The request also asks for recipe count and whether the source contains explicit
+ingredients and steps. Keep those values for Release 2 routing. Do not use them
+yet to reject a sparse caption or skip extraction.
+
+The first screening threshold is 0.90. Test it against labeled real recipe
+pages, captions, harmless quoted instructions, and attack examples before
+treating it as a reliable safety boundary. Keep the extraction prompt's
+untrusted-source instruction and verbatim evidence check. A Decisions result
+does not prove that source text is safe or that a recipe is accurate.
+
+**Human checkpoint 1.6.** Import one normal caption and one website text
+recipe. Confirm one Decisions request precedes each Responses request. Try a
+page with a direct prompt-injection instruction, and confirm extraction does
+not run when Decisions flags it. If Decisions is unavailable, import should
+fail without running extraction. Standard Recipe JSON-LD should still require
+no model calls.
 
 ## Release 2: spoken recipes and durable work
 

@@ -40,6 +40,27 @@ nonisolated enum CoverUpload {
     }
 
     static func prepare(data: Data, contentTypes: [UTType]) throws -> Data {
+        try prepare(data: data, contentTypes: contentTypes, cropThreeByFour: false)
+    }
+
+    static func prepareImportedCover(
+        data: Data,
+        contentTypes: [UTType],
+        sourceURL: String
+    ) throws -> Data {
+        let host = URL(string: sourceURL)?.host()?.lowercased()
+        return try prepare(
+            data: data,
+            contentTypes: contentTypes,
+            cropThreeByFour: host == "instagram.com" || host == "www.instagram.com"
+        )
+    }
+
+    private static func prepare(
+        data: Data,
+        contentTypes: [UTType],
+        cropThreeByFour: Bool
+    ) throws -> Data {
         try validate(byteCount: data.count, contentTypes: contentTypes)
 
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
@@ -57,9 +78,30 @@ nonisolated enum CoverUpload {
         ) else {
             throw CoverError.notImage
         }
-        guard let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: 0.8) else {
-            throw CoverError.encodingFailed
+        let prepared: CGImage
+        if cropThreeByFour {
+            let scale = min(image.width / 3, image.height / 4)
+            if scale > 0 {
+                let width = 3 * scale
+                let height = 4 * scale
+                let rect = CGRect(
+                    x: CGFloat((image.width - width) / 2),
+                    y: CGFloat((image.height - height) / 2),
+                    width: CGFloat(width),
+                    height: CGFloat(height)
+                )
+                guard let cropped = image.cropping(to: rect) else {
+                    throw CoverError.encodingFailed
+                }
+                prepared = cropped
+            } else {
+                prepared = image
+            }
+        } else {
+            prepared = image
         }
+        guard let jpeg = UIImage(cgImage: prepared).jpegData(compressionQuality: 0.8)
+        else { throw CoverError.encodingFailed }
         return jpeg
     }
 }

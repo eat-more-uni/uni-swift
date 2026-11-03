@@ -20,6 +20,11 @@ struct MainTabView: View {
     @State private var mascotStage = UniMascotStage()
     @State private var profilePhoto: URL?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var sharedImport: SharedImportInbox.Entry?
+    @State private var activeSharedImport: SharedImportInbox.Entry?
+    @State private var savedRecipe: Recipe?
+    @State private var openingSavedRecipe = false
 
     /// Height the dock occupies, so lists can scroll clear of it.
     private let dockInset: CGFloat = 54
@@ -95,13 +100,84 @@ struct MainTabView: View {
         } message: {
             Text(folderError ?? "")
         }
+        .sheet(item: $sharedImport, onDismiss: sharedImportDismissed) { entry in
+            RecipeImportView(
+                store: store,
+                initialURL: entry.sourceURL,
+                onClose: { sharedImport = nil }
+            ) {
+                sharedImport = nil
+            }
+        }
+        .sheet(item: $savedRecipe, onDismiss: showNextSharedImport) { recipe in
+            NavigationStack {
+                RecipeDetailView(store: store, recipe: recipe)
+            }
+        }
+        .onChange(of: showsNewSheet) { _, isPresented in
+            if !isPresented { showNextSharedImport() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                showSavedRecipeIfNeeded()
+                showNextSharedImport()
+            }
+        }
+        .onOpenURL { url in
+            guard url.scheme == "uni", url.host() == "recipe",
+                  let id = UUID(uuidString: url.lastPathComponent)
+            else { return }
+            Task {
+                savedRecipe = try? await store.recipe(id: id)
+                if savedRecipe != nil { SharedImportInbox.clearSavedRecipe() }
+            }
+        }
         .task {
+            showSavedRecipeIfNeeded()
+            showNextSharedImport()
             guard let metadata = try? await supabase.auth.session.user.userMetadata else { return }
             profilePhoto = ProfilePhoto.url(
                 avatarURL: metadata["avatar_url"]?.stringValue,
                 picture: metadata["picture"]?.stringValue
             )
         }
+    }
+
+    private func showNextSharedImport() {
+        guard !showsNewSheet, sharedImport == nil, activeSharedImport == nil,
+              savedRecipe == nil, !openingSavedRecipe,
+              let entry = SharedImportInbox.next()
+        else { return }
+        activeSharedImport = entry
+        sharedImport = entry
+    }
+
+    private func showSavedRecipeIfNeeded() {
+        guard !openingSavedRecipe, savedRecipe == nil,
+              let saved = SharedImportInbox.savedRecipe()
+        else { return }
+        openingSavedRecipe = true
+        Task {
+            defer {
+                openingSavedRecipe = false
+                if savedRecipe == nil { showNextSharedImport() }
+            }
+            guard let userID = try? await supabase.auth.session.user.id else { return }
+            guard userID == saved.userID else {
+                SharedImportInbox.clearSavedRecipe()
+                return
+            }
+            savedRecipe = try? await store.recipe(id: saved.recipeID)
+            if savedRecipe != nil { SharedImportInbox.clearSavedRecipe() }
+        }
+    }
+
+    private func sharedImportDismissed() {
+        if let entry = activeSharedImport {
+            SharedImportInbox.remove(entry)
+        }
+        activeSharedImport = nil
+        DispatchQueue.main.async { showNextSharedImport() }
     }
 
     private var dockTransition: AnyTransition {

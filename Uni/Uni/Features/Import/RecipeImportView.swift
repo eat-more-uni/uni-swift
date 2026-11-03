@@ -42,6 +42,7 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
     let ingredients: [ImportedIngredient]
     let instructions: [String]
     let imageURL: String?
+    let notes: String?
     let warnings: [String]
 
     init(
@@ -51,7 +52,8 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         ingredients: [ImportedIngredient],
         instructions: [String],
         imageURL: String?,
-        warnings: [String]
+        warnings: [String],
+        notes: String? = nil
     ) {
         self.sourceURL = sourceURL
         self.sourceName = sourceName
@@ -59,6 +61,7 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         self.ingredients = ingredients
         self.instructions = instructions
         self.imageURL = imageURL
+        self.notes = notes
         self.warnings = warnings
     }
 
@@ -73,15 +76,16 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         ) ?? []
         instructions = try values.decodeIfPresent([String].self, forKey: .instructions) ?? []
         imageURL = try values.decodeIfPresent(String.self, forKey: .imageURL)
+        notes = try values.decodeIfPresent(String.self, forKey: .notes)
         warnings = try values.decodeIfPresent([String].self, forKey: .warnings) ?? []
     }
 
     var draft: RecipeWrite {
         RecipeWrite(
             title: title ?? "",
-            sourceURL: sourceURL,
+            sourceURL: sourceURL.isEmpty ? nil : sourceURL,
             sourceName: sourceName,
-            notes: nil,
+            notes: notes,
             status: .draft,
             ingredients: ingredients.map {
                 IngredientWrite(id: UUID(), text: $0.text, quantity: $0.quantity, unit: $0.unit)
@@ -111,6 +115,7 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
         case ingredients
         case instructions
         case imageURL = "image_url"
+        case notes
         case warnings
     }
 }
@@ -119,6 +124,8 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
 @Observable
 final class RecipeImportViewModel {
     var url = ""
+    var text = ""
+    var importingText = false
     private(set) var result: ImportedRecipe?
     private(set) var coverData: Data?
     private(set) var coverWarning: String?
@@ -129,7 +136,8 @@ final class RecipeImportViewModel {
 
     func start(using store: RecipeStore) async {
         let requestURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !requestURL.isEmpty else { return }
+        let requestText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard importingText ? !requestText.isEmpty : !requestURL.isEmpty else { return }
 
         let requestID = UUID()
         activeRequestID = requestID
@@ -140,7 +148,15 @@ final class RecipeImportViewModel {
         isImporting = true
 
         do {
-            let imported = try await store.importRecipe(from: requestURL)
+            let imported: ImportedRecipe
+            if importingText {
+                imported = try await store.importRecipe(
+                    text: requestText,
+                    sourceURL: requestURL.isEmpty ? nil : requestURL
+                )
+            } else {
+                imported = try await store.importRecipe(from: requestURL)
+            }
             guard activeRequestID == requestID, !Task.isCancelled else { return }
             if let imageURL = imported.imageURL {
                 do {
@@ -150,9 +166,10 @@ final class RecipeImportViewModel {
                     guard let contentType = UTType(mimeType: mimeType) else {
                         throw CoverError.notImage
                     }
-                    coverData = try CoverUpload.prepare(
+                    coverData = try CoverUpload.prepareImportedCover(
                         data: cover.data,
-                        contentTypes: [contentType]
+                        contentTypes: [contentType],
+                        sourceURL: imported.sourceURL
                     )
                 } catch is CancellationError {
                     return
@@ -187,9 +204,16 @@ final class RecipeImportViewModel {
     func reset() {
         cancel()
         url = ""
+        text = ""
+        importingText = false
         result = nil
         coverData = nil
         coverWarning = nil
+        failure = nil
+    }
+
+    func switchToText() {
+        importingText = true
         failure = nil
     }
 }
@@ -221,9 +245,23 @@ struct RecipeImportView: View {
     @State private var revealedResult: ImportedRecipe?
 
     let store: RecipeStore
-    /// A link from the + panel, imported as soon as the screen opens.
-    var initialURL = ""
+    /// A link from the + panel or iOS Share, imported as soon as the
+    /// screen opens.
+    let initialURL: String?
+    let onClose: (() -> Void)?
     let onSaved: () -> Void
+
+    init(
+        store: RecipeStore,
+        initialURL: String? = nil,
+        onClose: (() -> Void)? = nil,
+        onSaved: @escaping () -> Void
+    ) {
+        self.store = store
+        self.initialURL = initialURL
+        self.onClose = onClose
+        self.onSaved = onSaved
+    }
 
     var body: some View {
         NavigationStack {
@@ -237,7 +275,7 @@ struct RecipeImportView: View {
                     }
                     if importer.failure != nil {
                         UniToolbarItem(placement: .primaryAction) {
-                            UniTextButton("New URL") { importer.reset() }
+                            UniTextButton("Start over") { importer.reset() }
                         }
                     }
                 }
@@ -245,7 +283,7 @@ struct RecipeImportView: View {
         .sensoryFeedback(.success, trigger: importer.result != nil) { _, imported in imported }
         .sensoryFeedback(.error, trigger: importer.failure != nil) { _, failed in failed }
         .onAppear {
-            guard startsOnAppear, importer.url.isEmpty else { return }
+            guard startsOnAppear, let initialURL, importer.url.isEmpty else { return }
             importer.url = initialURL
             startImport()
         }
@@ -299,34 +337,58 @@ struct RecipeImportView: View {
     /// Holds the bouncing food up from the first frame for a link from the +
     /// panel, before its import task starts.
     private var startsOnAppear: Bool {
-        !initialURL.isEmpty && !startedInitialURL
+        initialURL?.isEmpty == false && !startedInitialURL
     }
 
     private var entryView: some View {
         Form {
-            Section {
-                HStack {
-                    TextField("https://example.com/recipe", text: $importer.url)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                        .submitLabel(.go)
-                        .onSubmit(startImport)
-                        .accessibilityIdentifier("import-url")
+            Picker("Import from", selection: $importer.importingText) {
+                Text("Link").tag(false)
+                Text("Text").tag(true)
+            }
+            .pickerStyle(.segmented)
 
-                    UniTextButton("Paste") {
-                        importer.url = UIPasteboard.general.string ?? ""
+            if importer.importingText {
+                Section {
+                    TextEditor(text: $importer.text)
+                        .frame(minHeight: 190)
+                        .accessibilityIdentifier("import-text")
+                    UniTextButton("Paste text") {
+                        importer.text = UIPasteboard.general.string ?? ""
                     }
-                    .accessibilityIdentifier("import-paste")
+                    Button("Import recipe", action: startImport)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(importer.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } header: {
+                    Text("Recipe text")
+                } footer: {
+                    Text("Paste the recipe title, ingredients, and instructions. Nothing is saved until you tap Save or Publish.")
                 }
+            } else {
+                Section {
+                    HStack {
+                        TextField("https://example.com/recipe", text: $importer.url)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            .submitLabel(.go)
+                            .onSubmit(startImport)
+                            .accessibilityIdentifier("import-url")
 
-                Button("Import recipe", action: startImport)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(importer.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("import-start")
-            } header: {
-                Text("Recipe URL")
-            } footer: {
-                Text("Paste a public recipe page. Nothing is saved until you tap Save or Publish.")
+                        UniTextButton("Paste") {
+                            importer.url = UIPasteboard.general.string ?? ""
+                        }
+                        .accessibilityIdentifier("import-paste")
+                    }
+
+                    Button("Import recipe", action: startImport)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(importer.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("import-start")
+                } header: {
+                    Text("Recipe URL")
+                } footer: {
+                    Text("Paste a public recipe URL. Nothing is saved until you tap Save or Publish.")
+                }
             }
         }
     }
@@ -337,6 +399,7 @@ struct RecipeImportView: View {
     private var importingView: some View {
         ImportCard(
             url: importer.url,
+            status: importer.importingText ? "Reading the recipe text" : "Reading the recipe",
             recipeTitle: editorBuilt ? revealedResult.map { $0.title ?? "Untitled recipe" } : nil,
             finished: raiseEditor
         )
@@ -354,13 +417,28 @@ struct RecipeImportView: View {
 
     private func failureView(_ failure: ImportFailure) -> some View {
         let manual = UniEmptyState.Action(title: "Create manually") { openEditor(with: nil) }
+        let title: String
+        switch failure.code {
+        case "multiple_recipes": title = "Several recipes found"
+        case "no_recipe_found": title = "No recipe found"
+        case "post_unavailable": title = "Post unavailable"
+        case "social_unavailable": title = "Social import unavailable"
+        case "web_unavailable": title = "Website import unavailable"
+        case "unsafe_source": title = "Source can't be imported"
+        case "screening_unavailable": title = "Recipe import unavailable"
+        case "quota_exhausted": title = "Recipe import unavailable"
+        case "site_blocked": title = "Site blocked Uni"
+        default: title = "Couldn't import recipe"
+        }
         return Color.clear.uniEmptyState(
             UniEmptyState(
-                title: "Couldn't import recipe",
+                title: title,
                 message: failure.message,
                 systemImage: "exclamationmark.triangle",
-                action: failure.isRetryable ? .init(title: "Retry", perform: startImport) : manual,
-                secondaryAction: failure.isRetryable ? manual : nil,
+                action: failure.code == "site_blocked"
+                    ? .init(title: "Import text", perform: importer.switchToText)
+                    : (failure.isRetryable ? .init(title: "Retry", perform: startImport) : manual),
+                secondaryAction: failure.isRetryable || failure.code == "site_blocked" ? manual : nil,
                 mascot: .init(entrance: .retry)
             ),
             when: true
@@ -388,7 +466,7 @@ struct RecipeImportView: View {
         importTask?.cancel()
         importTask = nil
         importer.cancel()
-        dismiss()
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private func openEditor(with draft: RecipeWrite?) {

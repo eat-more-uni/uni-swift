@@ -62,6 +62,12 @@ class UpstreamError(FetchError):
     message = "the website returned an error"
 
 
+class SiteBlocked(FetchError):
+    code = "site_blocked"
+    status_code = 502
+    message = "Uni was blocked from reading this site. Try importing via text or sharing directly to Uni."
+
+
 @dataclass(frozen=True)
 class FetchResponse:
     status: int
@@ -339,6 +345,8 @@ def _fetch(
             continue
         if not 200 <= response.status < 300:
             _close_response(response)
+            if response.status == 403 and "text/html" in accepted_content_types:
+                raise SiteBlocked
             raise UpstreamError
 
         content_type = response.headers.get("content-type", "")
