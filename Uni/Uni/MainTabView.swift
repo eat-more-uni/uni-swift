@@ -5,8 +5,10 @@ import SwiftUI
 struct MainTabView: View {
     @State private var selectedItem = UniDockItem.kitchen
     @State private var showsNewSheet = false
+    @State private var newPanelShowsRecipe = false
     @State private var showsManualEditor = false
     @State private var showsImport = false
+    @State private var importURL = ""
     @State private var showsDrafts = false
     @State private var showsFolderPrompt = false
     @State private var folderName = ""
@@ -61,8 +63,9 @@ struct MainTabView: View {
         .onChange(of: selectedItem) {
             withAnimation(UniMotion.glide) { dockScroll.reset() }
         }
-        .uniPanel(isPresented: $showsNewSheet, title: "New") { _ in
+        .uniPanel(isPresented: $showsNewSheet, title: newPanelShowsRecipe ? "Import from" : "New") { _ in
             NewActionPanel(
+                showsRecipe: $newPanelShowsRecipe,
                 drafts: store.recipes.filter { $0.status == .draft },
                 coverRefreshID: store.coverRefreshID(for:),
                 choose: chooseNewAction
@@ -73,8 +76,8 @@ struct MainTabView: View {
                 RecipeEditorView(store: store) { showsManualEditor = false }
             }
         }
-        .sheet(isPresented: $showsImport) {
-            RecipeImportView(store: store) { showsImport = false }
+        .fullScreenCover(isPresented: $showsImport) {
+            RecipeImportView(store: store, initialURL: importURL) { showsImport = false }
         }
         .sheet(isPresented: $showsDrafts) {
             DraftsView(store: store)
@@ -136,8 +139,10 @@ struct MainTabView: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
             switch action {
-            case .recipe: showsManualEditor = true
-            case .importLink: showsImport = true
+            case .scratch: showsManualEditor = true
+            case .importLink(let url):
+                importURL = url
+                showsImport = true
             case .drafts: showsDrafts = true
             case .folder:
                 folderName = ""
@@ -179,7 +184,10 @@ struct MainTabView: View {
             }
 
             destination(.kitchen) {
-                LibraryView(store: store) { showsNewSheet = true }
+                LibraryView(store: store) {
+                    newPanelShowsRecipe = false
+                    showsNewSheet = true
+                }
             }
 
             destination(.profile) {
@@ -215,32 +223,49 @@ struct MainTabView: View {
 }
 
 private enum NewPanelAction {
-    case recipe
-    case importLink
+    case scratch
+    case importLink(String)
     case folder
     case drafts
 }
 
+/// Two choices, then where a new recipe comes from on a second page the
+/// page, the panel resizing to fit each.
 private struct NewActionPanel: View {
+    @Binding var showsRecipe: Bool
     let drafts: [Recipe]
     let coverRefreshID: (UUID) -> UUID
     let choose: (NewPanelAction) -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .top) {
+            if showsRecipe {
+                NewRecipePage(
+                    startFromScratch: { choose(.scratch) },
+                    importLink: { choose(.importLink($0)) }
+                )
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
+                menu
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+        }
+        .animation(UniMotion.glide, value: showsRecipe)
+    }
+
+    private var menu: some View {
+        HStack(alignment: .center, spacing: 0) {
             UniPanelActionList(actions: [
-                UniPanelAction("Recipe from scratch") { choose(.recipe) },
-                UniPanelAction("Import from a link") { choose(.importLink) },
+                UniPanelAction("New recipe") { showsRecipe = true },
                 UniPanelAction("New folder") { choose(.folder) },
             ])
 
             DraftPreviewButton(drafts: drafts, coverRefreshID: coverRefreshID) {
                 choose(.drafts)
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, UniSpace.s5)
-            .padding(.bottom, UniSpace.s4)
         }
+        .padding(.top, UniSpace.s2)
     }
 }
 

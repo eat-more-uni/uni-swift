@@ -267,6 +267,9 @@ private struct TopPanel<Panel: View>: View {
 }
 
 enum UniPanelMetrics {
+    /// A choice on a panel, like a row in `UniPanelActionList`.
+    static let choiceFont = Font.system(size: 18, weight: .bold)
+
     /// Panels stop growing at half the screen.
     static var maximumHeight: CGFloat {
         let screen = UIApplication.shared.connectedScenes
@@ -322,7 +325,7 @@ struct UniPanelActionList: View {
                 }
                 Button(action: action.action) {
                     Text(action.title)
-                        .font(.system(size: 18, weight: .bold))
+                        .font(UniPanelMetrics.choiceFont)
                         .foregroundStyle(action.role == .destructive ? UniColor.destructive : UniColor.ink1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, UniSpace.s3)
