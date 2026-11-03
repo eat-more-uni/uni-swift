@@ -137,16 +137,26 @@ extension UniMascot {
     }
 }
 
-/// `uni-mascot.riv`, parsed once: the mascot rig and the launch animation
-/// that nests it. Missing or unreadable, nothing from it draws.
+/// `uni-mascot.riv`, parsed once: the mascot rig and the launch and import
+/// animations that nest it. Missing or unreadable, nothing from it draws.
 enum UniRiveFile {
     static let mascot = try? RiveFile(
         name: "uni-mascot",
         extension: ".riv",
         in: .main,
         loadCdn: false,
-        customLoader: nil
+        customLoader: loadAsset
     )
+
+    /// Text in the file draws in the system font, like the rest of the app,
+    /// instead of shipping a font of its own. Images are bound at runtime.
+    nonisolated private static func loadAsset(_ asset: RiveFileAsset, _: Data, _ factory: RiveFactory) -> Bool {
+        guard let asset = asset as? RiveFontAsset,
+              let font = factory.decodeFont(UIFont.systemFont(ofSize: 15, weight: .medium))
+        else { return false }
+        asset.font(font)
+        return true
+    }
 }
 
 /// One mascot's state machine and the view-model instance that drives it.
