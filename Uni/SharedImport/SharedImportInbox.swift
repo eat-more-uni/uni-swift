@@ -22,7 +22,7 @@ enum SharedImportInbox {
         case full
     }
 
-    static func acceptedURL(_ url: URL) -> URL? {
+    nonisolated static func acceptedURL(_ url: URL) -> URL? {
         let scheme = url.scheme?.lowercased()
         let port = url.port
         guard (scheme == "https" || scheme == "http"),
