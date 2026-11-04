@@ -4,9 +4,9 @@ struct FolderCreationPanel: View {
     @Binding var name: String
     let errorMessage: String?
     let isCreating: Bool
-    let message: String? = "Name this folder."
-    let actionTitle: String = "Create"
-    let creatingTitle: String = "Creating…"
+    var message: String? = "Name this folder."
+    var actionTitle: String = "Create"
+    var creatingTitle: String = "Creating…"
     let create: () -> Void
     let cancel: () -> Void
 
@@ -58,7 +58,7 @@ struct FolderCreationPanel: View {
                     cornerRadius: UniRadius.md,
                     action: submit
                 )
-                .disabled(name.trimmed.isEmpty || isCreating)
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isCreating)
             }
             .disabled(isCreating)
         }
@@ -69,7 +69,7 @@ struct FolderCreationPanel: View {
     }
 
     private func submit() {
-        guard !name.trimmed.isEmpty, !isCreating else { return }
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isCreating else { return }
         create()
     }
 }
