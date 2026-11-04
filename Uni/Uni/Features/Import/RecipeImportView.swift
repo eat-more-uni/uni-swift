@@ -218,28 +218,6 @@ final class RecipeImportViewModel {
     }
 }
 
-@MainActor
-@Observable
-final class ImportEditorSession {
-    var isPresented = false
-    private var completed = false
-
-    func present() {
-        completed = false
-        isPresented = true
-    }
-
-    func saved() {
-        completed = true
-        isPresented = false
-    }
-
-    func finishDismissal() -> Bool {
-        defer { completed = false }
-        return completed
-    }
-}
-
 struct RecipeImportView: View {
     @State private var importer = RecipeImportViewModel()
     @State private var importTask: Task<Void, Never>?
@@ -247,10 +225,28 @@ struct RecipeImportView: View {
     @State private var editorWarnings: [String] = []
     @State private var editorCoverData: Data?
     @State private var editorShowsImportSummary = false
-    @State private var editorSession = ImportEditorSession()
-    @State private var didStartInitialURL = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The editor replaces the import on this screen, rising from the
+    /// bottom; closing it closes the screen. An imported recipe's editor is
+    /// built out of sight while the food bounces, so its first layout can't
+    /// stall the reveal.
+    @State private var showsEditor = false
+    /// Whether the link from the + panel has begun importing.
+    @State private var startedInitialURL = false
+    /// Whether the editor has been built, which holds back the landing.
+    @State private var editorBuilt = false
+    /// Whether the editor has risen into place.
+    @State private var editorRaised = false
+    /// Whether the import is still under the editor.
+    @State private var showsStage = true
+    /// The imported recipe from when its food starts landing until its
+    /// editor pushes in.
+    @State private var revealedResult: ImportedRecipe?
 
     let store: RecipeStore
+    /// A link from the + panel or iOS Share, imported as soon as the
+    /// screen opens.
     let initialURL: String?
     let onClose: (() -> Void)?
     let onSaved: () -> Void
@@ -268,17 +264,14 @@ struct RecipeImportView: View {
     }
 
     var body: some View {
-        @Bindable var editorSession = editorSession
-
         NavigationStack {
             content
                 .navigationTitle("Import")
                 .uniCanvasBackground()
                 .toolbar {
-                    if let onClose {
-                        UniToolbarItem(placement: .cancellationAction) {
-                            UniCloseButton("Close") { onClose() }
-                        }
+                    UniToolbarItem(placement: .cancellationAction) {
+                        UniCloseButton(action: closeImport)
+                            .accessibilityIdentifier("import-close")
                     }
                     if importer.failure != nil {
                         UniToolbarItem(placement: .primaryAction) {
@@ -289,48 +282,62 @@ struct RecipeImportView: View {
         }
         .sensoryFeedback(.success, trigger: importer.result != nil) { _, imported in imported }
         .sensoryFeedback(.error, trigger: importer.failure != nil) { _, failed in failed }
-        .sheet(
-            isPresented: $editorSession.isPresented,
-            onDismiss: editorDismissed
-        ) {
-            NavigationStack {
-                RecipeEditorView(
-                    store: store,
-                    draft: editorDraft,
-                    pendingCoverData: editorCoverData,
-                    showsImportSummary: editorShowsImportSummary,
-                    importWarnings: editorWarnings
-                ) {
-                    editorSession.saved()
-                }
-                .toolbar {
-                    UniToolbarItem(placement: .cancellationAction) {
-                        UniCloseButton("Cancel") { editorSession.isPresented = false }
-                    }
-                }
-            }
+        .onAppear {
+            guard startsOnAppear, let initialURL, importer.url.isEmpty else { return }
+            importer.url = initialURL
+            startImport()
+        }
+        .onChange(of: importer.isImporting) { _, importing in
+            if importing { startedInitialURL = true }
         }
         .onDisappear {
             importTask?.cancel()
             importer.cancel()
         }
-        .task {
-            guard !didStartInitialURL, let initialURL else { return }
-            didStartInitialURL = true
-            importer.url = initialURL
-            startImport()
+    }
+
+    /// The editor pops up from the bottom of the panel over the import.
+    private var content: some View {
+        GeometryReader { geometry in
+            let travel = geometry.size.height + geometry.safeAreaInsets.bottom
+            ZStack(alignment: .top) {
+                if showsStage {
+                    stage
+                }
+                if showsEditor {
+                    RecipeEditorView(
+                        store: store,
+                        draft: editorDraft,
+                        pendingCoverData: editorCoverData,
+                        showsImportSummary: editorShowsImportSummary,
+                        importWarnings: editorWarnings,
+                        isRaised: editorRaised,
+                        onSaved: onSaved
+                    )
+                    .offset(y: editorRaised ? 0 : travel)
+                    .allowsHitTesting(editorRaised)
+                    .accessibilityHidden(!editorRaised)
+                    .onAppear { editorBuilt = true }
+                }
+            }
         }
     }
 
     @ViewBuilder
-    private var content: some View {
-        if importer.isImporting {
+    private var stage: some View {
+        if importer.isImporting || revealedResult != nil || startsOnAppear {
             importingView
         } else if let failure = importer.failure {
             failureView(failure)
         } else {
             entryView
         }
+    }
+
+    /// Holds the bouncing food up from the first frame for a link from the +
+    /// panel, before its import task starts.
+    private var startsOnAppear: Bool {
+        initialURL?.isEmpty == false && !startedInitialURL
     }
 
     private var entryView: some View {
@@ -386,21 +393,26 @@ struct RecipeImportView: View {
         }
     }
 
+    /// The bouncing food fills the screen down to its edge, so the last of
+    /// it can drop out of sight. The close button sits where the editor's
+    /// will.
     private var importingView: some View {
-        VStack(spacing: 20) {
-            UniMascot(size: 72, activity: .loading)
-                .padding(.vertical, UniSpace.s6)
-            Text("Importing recipe")
-                .uniText(UniFont.title2)
-            Text(importer.importingText ? "Reading recipe text" : importer.url)
-                .uniText(UniFont.meta)
-                .multilineTextAlignment(.center)
-            Button("Cancel", role: .cancel, action: cancelImport)
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("import-cancel")
-        }
-        .padding()
+        ImportCard(
+            url: importer.url,
+            status: importer.importingText ? "Reading the recipe text" : "Reading the recipe",
+            recipeTitle: editorBuilt ? revealedResult.map { $0.title ?? "Untitled recipe" } : nil,
+            finished: raiseEditor
+        )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(edges: .bottom)
+        .overlay(alignment: .topLeading) {
+            UniFloatingButton("Close", systemImage: "xmark", action: closeImport)
+                .padding(.horizontal, GalleryLayoutMetrics.bezel + RecipeDetailMetrics.chromeInset)
+                .padding(.top, RecipeDetailMetrics.heroTop + RecipeDetailMetrics.chromeInset)
+                .ignoresSafeArea(edges: .top)
+                .accessibilityIdentifier("import-close")
+        }
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private func failureView(_ failure: ImportFailure) -> some View {
@@ -438,7 +450,8 @@ struct RecipeImportView: View {
         importTask = Task {
             await importer.start(using: store)
             if let result = importer.result {
-                openEditor(
+                revealedResult = result
+                buildEditor(
                     with: result.draft,
                     coverData: importer.coverData,
                     warnings: result.warningMessages + [importer.coverWarning].compactMap { $0 },
@@ -449,13 +462,22 @@ struct RecipeImportView: View {
         }
     }
 
-    private func cancelImport() {
+    private func closeImport() {
         importTask?.cancel()
         importTask = nil
         importer.cancel()
+        if let onClose { onClose() } else { dismiss() }
     }
 
-    private func openEditor(
+    private func openEditor(with draft: RecipeWrite?) {
+        buildEditor(with: draft)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(20))
+            raiseEditor()
+        }
+    }
+
+    private func buildEditor(
         with draft: RecipeWrite?,
         coverData: Data? = nil,
         warnings: [String] = [],
@@ -465,14 +487,14 @@ struct RecipeImportView: View {
         editorCoverData = coverData
         editorWarnings = warnings
         editorShowsImportSummary = showsImportSummary
-        editorSession.present()
+        showsEditor = true
     }
 
-    private func editorDismissed() {
-        editorCoverData = nil
-        importer.reset()
-        if editorSession.finishDismissal() {
-            onSaved()
+    private func raiseEditor() {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.6, bounce: 0.12)) {
+            editorRaised = true
+        } completion: {
+            showsStage = false
         }
     }
 }

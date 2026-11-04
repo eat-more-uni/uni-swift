@@ -690,17 +690,6 @@ struct RecipeStoreTests {
         #expect(importer.coverWarning == "Cover image")
     }
 
-    @Test func imported_save_navigates_only_after_editor_closes() {
-        let session = ImportEditorSession()
-        session.present()
-
-        session.saved()
-
-        #expect(!session.isPresented)
-        #expect(session.finishDismissal())
-        #expect(!session.finishDismissal())
-    }
-
     @Test func imported_draft_preserves_extracted_text() {
         let result = ImportedRecipe(
             sourceURL: "https://example.com/toast",

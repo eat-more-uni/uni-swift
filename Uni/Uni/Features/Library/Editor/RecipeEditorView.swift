@@ -521,10 +521,13 @@ private extension UTType {
 
 struct RecipeEditorView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editor: RecipeEditorViewModel
     @State private var showsExitConfirmation = false
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var coverError: String?
+    /// An imported recipe's cover blooms in as its editor zooms open.
+    @State private var coverBloomed: Bool
     @State private var showsRemoveCoverConfirmation = false
     @State private var amountTarget: IngredientAmountTarget?
     @State private var ingredientTarget: InstructionActionTarget?
@@ -547,6 +550,9 @@ struct RecipeEditorView: View {
     let showsImportSummary: Bool
     let importWarnings: [String]
     let showsSourceURLField: Bool
+    /// False while an import builds the editor out of sight; the cover
+    /// blooms once it rises.
+    let isRaised: Bool
     let onSaved: () -> Void
 
     init(
@@ -556,12 +562,15 @@ struct RecipeEditorView: View {
         pendingCoverData: Data? = nil,
         showsImportSummary: Bool = false,
         importWarnings: [String] = [],
+        isRaised: Bool = true,
         onSaved: @escaping () -> Void = {}
     ) {
         self.store = store
         self.showsImportSummary = showsImportSummary
+        _coverBloomed = State(initialValue: !showsImportSummary)
         self.importWarnings = importWarnings
         showsSourceURLField = draft != nil || recipe?.sourceURL?.nilIfBlank != nil
+        self.isRaised = isRaised
         self.onSaved = onSaved
         if let recipe {
             _editor = State(initialValue: RecipeEditorViewModel(recipe: recipe))
@@ -852,9 +861,20 @@ struct RecipeEditorView: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .clipShape(RoundedRectangle(cornerRadius: UniRadius.lg))
+        .scaleEffect(coverBloomed || reduceMotion ? 1 : 0.6)
+        .opacity(coverBloomed ? 1 : 0)
+        .onAppear { if isRaised { bloomCover() } }
+        .onChange(of: isRaised) { _, raised in if raised { bloomCover() } }
         .padding(.horizontal, GalleryLayoutMetrics.bezel)
         .padding(.top, RecipeDetailMetrics.heroTop)
         .padding(.bottom, UniSpace.s3)
+    }
+
+    private func bloomCover() {
+        guard !coverBloomed else { return }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.55, bounce: 0.3).delay(0.4)) {
+            coverBloomed = true
+        }
     }
 
     @ViewBuilder
