@@ -151,9 +151,8 @@ def test_import_image_returns_bytes_without_writing() -> None:
     assert response.content == b"jpeg"
 
 
-def test_social_import_is_disabled_until_egress_and_platform_are_verified(monkeypatch) -> None:
+def test_social_import_is_disabled_until_egress_is_verified(monkeypatch) -> None:
     monkeypatch.delenv("SOCIAL_EGRESS_VERIFIED", raising=False)
-    monkeypatch.setenv("SOCIAL_ENABLED_PLATFORMS", "instagram")
 
     response = post_import({"url": "https://www.instagram.com/reel/AbCd12345/"})
 
@@ -163,7 +162,6 @@ def test_social_import_is_disabled_until_egress_and_platform_are_verified(monkey
 
 def test_social_import_uses_existing_response_shape(monkeypatch) -> None:
     monkeypatch.setenv("SOCIAL_EGRESS_VERIFIED", "1")
-    monkeypatch.setenv("SOCIAL_ENABLED_PLATFORMS", "instagram")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: object()))
     monkeypatch.setattr(
