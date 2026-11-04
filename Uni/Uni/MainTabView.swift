@@ -26,7 +26,7 @@ struct MainTabView: View {
     @State private var openingSavedRecipe = false
 
     /// Height the dock occupies, so lists can scroll clear of it.
-    private let dockInset: CGFloat = 54
+    private let dockInset: CGFloat = 64
 
     var body: some View {
         ZStack(alignment: .bottom) {
