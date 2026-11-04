@@ -76,9 +76,9 @@ it only if the cook saves the recipe. Social import is off by default. Website J
 import remains available.
 
 Set `OPENAI_API_KEY` only on the backend. `SOCIAL_EXTRACTION_MODEL` defaults to
-`gpt-6-luna`. Enable sites individually with
-`SOCIAL_ENABLED_PLATFORMS=instagram,tiktok,youtube`. The backend also requires
-`SOCIAL_EGRESS_VERIFIED=1`; set it only after verifying that the deployed
+`gpt-6-luna`. Instagram, TikTok, and YouTube are listed in `SOCIAL_PLATFORMS`
+in `operations/app/imports.py`. Social import also requires
+`SOCIAL_EGRESS_VERIFIED=1` on each deployment; set it only after verifying that the deployed
 `yt-dlp` subprocess cannot reach private, loopback, link-local, or metadata
 addresses through any request path. The Python socket guard and local tests do
 not by themselves establish deployment-level network isolation. Verify a
