@@ -5,7 +5,6 @@ import SwiftUI
 struct MainTabView: View {
     @State private var selectedItem = UniDockItem.kitchen
     @State private var showsNewSheet = false
-    @State private var newPanelShowsRecipe = false
     @State private var showsManualEditor = false
     @State private var showsImport = false
     @State private var importURL = ""
@@ -68,9 +67,8 @@ struct MainTabView: View {
         .onChange(of: selectedItem) {
             withAnimation(UniMotion.glide) { dockScroll.reset() }
         }
-        .uniPanel(isPresented: $showsNewSheet, title: newPanelShowsRecipe ? "Import from" : "New") { _ in
+        .uniPanel(isPresented: $showsNewSheet, title: "New") { _ in
             NewActionPanel(
-                showsRecipe: $newPanelShowsRecipe,
                 drafts: store.recipes.filter { $0.status == .draft },
                 coverRefreshID: store.coverRefreshID(for:),
                 choose: chooseNewAction
@@ -261,7 +259,6 @@ struct MainTabView: View {
 
             destination(.kitchen) {
                 LibraryView(store: store) {
-                    newPanelShowsRecipe = false
                     showsNewSheet = true
                 }
             }
@@ -305,34 +302,37 @@ private enum NewPanelAction {
     case drafts
 }
 
-/// Two choices, then where a new recipe comes from on a second page the
-/// page, the panel resizing to fit each.
+private enum NewPanelRoute: Hashable {
+    case recipe
+}
+
 private struct NewActionPanel: View {
-    @Binding var showsRecipe: Bool
+    @State private var path: [NewPanelRoute] = []
     let drafts: [Recipe]
     let coverRefreshID: (UUID) -> UUID
     let choose: (NewPanelAction) -> Void
 
     var body: some View {
-        ZStack(alignment: .top) {
-            if showsRecipe {
-                NewRecipePage(
-                    startFromScratch: { choose(.scratch) },
-                    importLink: { choose(.importLink($0)) }
-                )
-                .transition(.move(edge: .trailing).combined(with: .opacity))
-            } else {
-                menu
-                    .transition(.move(edge: .leading).combined(with: .opacity))
-            }
+        NavigationStack(path: $path) {
+            menu
+                .navigationDestination(for: NewPanelRoute.self) { route in
+                    switch route {
+                    case .recipe:
+                        NewRecipePage(
+                            startFromScratch: { choose(.scratch) },
+                            importLink: { choose(.importLink($0)) }
+                        )
+                        .navigationTitle("Import from")
+                        .navigationBarTitleDisplayMode(.inline)
+                    }
+                }
         }
-        .animation(UniMotion.glide, value: showsRecipe)
     }
 
     private var menu: some View {
-        HStack(alignment: .center, spacing: 0) {
+        HStack(alignment: .center, spacing: UniSpace.s4) {
             UniPanelActionList(actions: [
-                UniPanelAction("New recipe") { showsRecipe = true },
+                UniPanelAction("New recipe") { path.append(.recipe) },
                 UniPanelAction("New folder") { choose(.folder) },
             ])
 
@@ -341,7 +341,8 @@ private struct NewActionPanel: View {
             }
             .padding(.trailing, UniSpace.s5)
         }
-        .padding(.top, UniSpace.s2)
+        .padding(.top, UniSpace.s5)
+        .padding(.bottom, UniSpace.s6)
     }
 }
 
