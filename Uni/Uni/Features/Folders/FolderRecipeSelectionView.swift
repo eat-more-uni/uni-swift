@@ -8,7 +8,7 @@ enum FolderRecipeSelectionMode: Equatable {
 struct FolderRecipeSelectionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedIDs: Set<UUID> = []
-    @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
+    @State private var searchText = ""
     @State private var isSaving = false
     @State private var errorMessage: String?
 
@@ -27,7 +27,7 @@ struct FolderRecipeSelectionView: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                if mode == .edit, !recipes.isEmpty {
+                if mode == .edit, !filteredRecipes.isEmpty {
                     UniTextButton(selectionButtonTitle) { toggleAll() }
                         .disabled(isSaving)
                 }
@@ -37,20 +37,17 @@ struct FolderRecipeSelectionView: View {
             .padding(.horizontal, UniSpace.s5)
             .frame(minHeight: 52)
 
+            searchField
+                .padding(.horizontal, UniSpace.s4)
+                .padding(.bottom, UniSpace.s2)
+
             ScrollView {
-                if viewMode == .gallery {
-                    gallery
-                } else {
-                    list
-                }
+                gallery
             }
             .scrollBounceBehavior(.basedOnSize)
             .uniEmptyState(
-                UniEmptyState(
-                    title: mode == .add ? "No recipes to add" : "Empty folder",
-                    systemImage: mode == .add ? "checkmark.circle" : "folder"
-                ),
-                when: recipes.isEmpty
+                emptyState,
+                when: filteredRecipes.isEmpty
             )
 
             if !recipes.isEmpty {
@@ -58,7 +55,7 @@ struct FolderRecipeSelectionView: View {
             }
         }
         .background(UniColor.canvas)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .presentationBackground(UniColor.canvas)
         .overlay {
@@ -87,22 +84,14 @@ struct FolderRecipeSelectionView: View {
         store.folders.filter { $0.id != folder.id }
     }
 
-    private var selectionButtonTitle: String {
-        selectedIDs.count == recipes.count ? "Deselect All" : "Select All"
+    private var filteredRecipes: [Recipe] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return recipes }
+        return KitchenSearch.recipes(matching: query, in: recipes).map(\.recipe)
     }
 
-    private var list: some View {
-        LazyVStack(spacing: UniSpace.s2) {
-            ForEach(recipes) { recipe in
-                UniTileButton { toggle(recipe) } label: {
-                    RecipeCardRow(recipe: recipe, coverRefreshID: store.coverRefreshID(for: recipe.id))
-                        .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
-                        .overlay { selectionOutline(for: recipe) }
-                }
-                .accessibilityAddTraits(selectedIDs.contains(recipe.id) ? .isSelected : [])
-            }
-        }
-        .padding(UniSpace.s4)
+    private var selectionButtonTitle: String {
+        selectedIDs.isSuperset(of: Set(filteredRecipes.map(\.id))) ? "Deselect All" : "Select All"
     }
 
     private var gallery: some View {
@@ -110,17 +99,76 @@ struct FolderRecipeSelectionView: View {
             columns: [GridItem(.adaptive(minimum: 140), spacing: UniSpace.s3)],
             spacing: UniSpace.s4
         ) {
-            ForEach(recipes) { recipe in
+            ForEach(filteredRecipes) { recipe in
                 UniTileButton { toggle(recipe) } label: {
-                    RecipeCard(recipe: recipe, coverRefreshID: store.coverRefreshID(for: recipe.id))
-                        .padding(UniSpace.s2)
-                        .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
-                        .overlay { selectionOutline(for: recipe) }
+                    recipeTile(recipe)
                 }
                 .accessibilityAddTraits(selectedIDs.contains(recipe.id) ? .isSelected : [])
             }
         }
         .padding(UniSpace.s4)
+    }
+
+    private func recipeTile(_ recipe: Recipe) -> some View {
+        VStack(alignment: .leading, spacing: UniSpace.s2) {
+            RecipeCoverImage(
+                path: recipe.coverPath,
+                refreshID: store.coverRefreshID(for: recipe.id),
+                contentMode: .fit,
+                placeholderTitle: recipe.displayTitle,
+                placeholderAspectRatio: FolderTileShape.landscape.aspectRatio
+            )
+            .aspectRatio(FolderTileShape.landscape.aspectRatio, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
+            .overlay {
+                RecipeSelectionAccessory(isSelected: selectedIDs.contains(recipe.id))
+            }
+
+            Text(recipe.displayTitle)
+                .uniText(UniFont.label)
+                .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: UniSpace.s2) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 16))
+                .foregroundStyle(UniColor.ink3)
+
+            TextField("Search title, tag, or ingredient", text: $searchText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(UniColor.ink3)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, UniSpace.s2)
+        .frame(height: 36)
+        .overlay {
+            RoundedRectangle(cornerRadius: UniRadius.md)
+                .strokeBorder(UniColor.canvasInverse, lineWidth: 1)
+        }
+    }
+
+    private var emptyState: UniEmptyState {
+        if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            UniEmptyState(
+                title: mode == .add ? "No recipes to add" : "Empty folder",
+                systemImage: mode == .add ? "checkmark.circle" : "folder"
+            )
+        } else {
+            UniEmptyState(title: "No matching recipes", systemImage: "magnifyingglass")
+        }
     }
 
     private var actionBar: some View {
@@ -163,15 +211,6 @@ struct FolderRecipeSelectionView: View {
         )
     }
 
-    private func selectionOutline(for recipe: Recipe) -> some View {
-        RoundedRectangle(cornerRadius: UniRadius.md)
-            .strokeBorder(
-                selectedIDs.contains(recipe.id) ? UniColor.selected : UniColor.hairline,
-                lineWidth: selectedIDs.contains(recipe.id) ? 2 : 1
-            )
-            .allowsHitTesting(false)
-    }
-
     private func toggle(_ recipe: Recipe) {
         if selectedIDs.contains(recipe.id) {
             selectedIDs.remove(recipe.id)
@@ -181,10 +220,11 @@ struct FolderRecipeSelectionView: View {
     }
 
     private func toggleAll() {
-        if selectedIDs.count == recipes.count {
-            selectedIDs.removeAll()
+        let recipeIDs = Set(filteredRecipes.map(\.id))
+        if selectedIDs.isSuperset(of: recipeIDs) {
+            selectedIDs.subtract(recipeIDs)
         } else {
-            selectedIDs = Set(recipes.map(\.id))
+            selectedIDs.formUnion(recipeIDs)
         }
     }
 
