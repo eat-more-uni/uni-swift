@@ -27,7 +27,7 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            UniScreen(swipesBetweenTabs: true, empty: loadFailure) {
+            UniScreen(empty: loadFailure) {
                 EmptyView()
             } content: {
                 content
