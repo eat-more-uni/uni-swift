@@ -66,7 +66,6 @@ enum FolderTileShape: Hashable {
         }
     }
 }
-
 /// A folder's cover, its name beneath, and a drop target for filing a
 /// recipe by dragging it here. The recipe count sits in the corner.
 struct FolderTile: View {
@@ -237,33 +236,6 @@ struct NewFolderTile: View {
                 alignment: .leading
             )
             .frame(maxWidth: shape == .landscape ? .infinity : nil, alignment: .leading)
-        }
-    }
-}
-
-/// The golden mosaic's cell frames, as a layout other views can pin to.
-/// Cell `index` of a portrait or landscape golden rectangle of `size`.
-enum FolderMosaicGeometry {
-    static let gap: CGFloat = 1
-
-    static func cell(_ index: Int, of shape: FolderTileShape, in size: CGSize) -> CGRect {
-        switch shape {
-        case .portrait:
-            let lead = (size.height - gap) / FolderTileShape.goldenRatio
-            let half = (size.width - gap) / 2
-            switch index {
-            case 0: return CGRect(x: 0, y: 0, width: size.width, height: lead)
-            case 1: return CGRect(x: 0, y: lead + gap, width: half, height: size.height - lead - gap)
-            default: return CGRect(x: half + gap, y: lead + gap, width: half, height: size.height - lead - gap)
-            }
-        case .landscape:
-            let lead = (size.width - gap) / FolderTileShape.goldenRatio
-            let half = (size.height - gap) / 2
-            switch index {
-            case 0: return CGRect(x: 0, y: 0, width: lead, height: size.height)
-            case 1: return CGRect(x: lead + gap, y: 0, width: size.width - lead - gap, height: half)
-            default: return CGRect(x: lead + gap, y: half + gap, width: size.width - lead - gap, height: half)
-            }
         }
     }
 }

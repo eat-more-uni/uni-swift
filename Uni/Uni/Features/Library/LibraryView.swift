@@ -44,12 +44,8 @@ struct LibraryView: View {
                     FolderDetailView(store: store, folder: folder)
                 }
                 .navigationDestination(for: FolderZoomRoute.self) { route in
-                    FolderDetailView(
-                        store: store,
-                        folder: route.folder,
-                        opensFrom: zoomsFolders ? route.coverShape : nil
-                    )
-                    .zoomDestination(id: route.sourceID, in: folderZoom)
+                    FolderDetailView(store: store, folder: route.folder)
+                        .zoomDestination(id: route.sourceID, in: folderZoom)
                 }
                 .navigationDestination(for: RecipeSearchRoute.self) { route in
                     if let recipe = store.recipes.first(where: { $0.id == route.recipeID }) {
@@ -357,11 +353,6 @@ struct LibraryView: View {
         return published.filter { recipe in
             recipe.tags.contains { $0.caseInsensitiveCompare(activeTag) == .orderedSame }
         }
-    }
-
-    /// Zoom navigation, and so the gathered opening, needs iOS 18.
-    private var zoomsFolders: Bool {
-        if #available(iOS 18, *) { true } else { false }
     }
 
     private func sectionHeading(_ title: String) -> some View {
