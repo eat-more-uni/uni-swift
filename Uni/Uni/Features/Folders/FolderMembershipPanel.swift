@@ -7,7 +7,7 @@ struct FolderMembershipPanel: View {
     @State private var showsCreate = false
     @State private var draftName = ""
     @State private var createErrorMessage: String?
-    @State private var isCreating = false
+    @State private var creationAttempt = FolderCreationAttempt()
     @State private var errorMessage: String?
 
     let store: RecipeStore
@@ -24,11 +24,12 @@ struct FolderMembershipPanel: View {
             }
             MasonryLayout(horizontalSpacing: UniSpace.s6, verticalSpacing: UniSpace.s5) {
                 NewFolderTile(shape: .landscape) {
+                    creationAttempt = FolderCreationAttempt()
                     draftName = ""
                     createErrorMessage = nil
                     showsCreate = true
                 }
-                .disabled(isCreating)
+                .disabled(creationAttempt.isWorking)
                 .accessibilityIdentifier("folder-membership-new-folder")
 
                 ForEach(FolderOrdering.visible(store.folders)) { folder in
@@ -55,7 +56,13 @@ struct FolderMembershipPanel: View {
             FolderCreationPanel(
                 name: $draftName,
                 errorMessage: createErrorMessage,
-                isCreating: isCreating,
+                isCreating: creationAttempt.isWorking,
+                isNameEditable: creationAttempt.folder == nil,
+                message: creationAttempt.folder == nil
+                    ? "Name this folder."
+                    : "The folder was created. Retry adding this recipe, or cancel and select it later.",
+                actionTitle: creationAttempt.folder == nil ? "Create" : "Retry adding recipe",
+                creatingTitle: creationAttempt.folder == nil ? "Creating…" : "Adding recipe…",
                 create: { Task { await createAndSelectFolder(named: draftName, dismiss: dismiss) } },
                 cancel: dismiss
             )
@@ -79,15 +86,17 @@ struct FolderMembershipPanel: View {
     }
 
     private func createAndSelectFolder(named name: String, dismiss: @escaping () -> Void) async {
-        isCreating = true
-        defer { isCreating = false }
         do {
-            let folder = try await store.createFolder(named: name)
-            try await store.setFolder(folder.id, for: recipeID, assigned: true)
+            guard let folder = try await creationAttempt.submit(
+                named: name,
+                create: { try await store.createFolder(named: $0) },
+                assign: { try await store.setFolder($0.id, for: recipeID, assigned: true) }
+            ) else { return }
             if !folderIDs.contains(folder.id) {
                 folderIDs.append(folder.id)
             }
             errorMessage = nil
+            createErrorMessage = nil
             dismiss()
         } catch {
             createErrorMessage = error.localizedDescription
