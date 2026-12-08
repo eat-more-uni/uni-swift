@@ -1,0 +1,3 @@
+PASS: incomplete extraction encodes a draft and preserves content
+PASS: complete extraction encodes a draft and preserves content
+RESULT: 2 payload cases passed; no network, no iOS build

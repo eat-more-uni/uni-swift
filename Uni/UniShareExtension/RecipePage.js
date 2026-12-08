@@ -63,10 +63,10 @@ RecipePagePreprocessor.prototype = {
         for (var i = 0; i < scripts.length; i++) {
             try {
                 var recipe = recipeIn(JSON.parse(scripts[i].textContent));
-                if (recipe && recipe.recipeIngredient && recipe.recipeInstructions) {
+                if (recipe && (recipe.recipeIngredient || recipe.recipeInstructions)) {
                     title = clean(recipe.name || title).slice(0, 180);
                     ingredients = Array.isArray(recipe.recipeIngredient)
-                        ? recipe.recipeIngredient : [recipe.recipeIngredient];
+                        ? recipe.recipeIngredient : (recipe.recipeIngredient ? [recipe.recipeIngredient] : []);
                     instructions = steps(recipe.recipeInstructions);
                     if (recipe.description) notes = [recipe.description];
                     imageURL = absoluteImage(recipe.image);
@@ -75,8 +75,12 @@ RecipePagePreprocessor.prototype = {
             } catch (_) {}
         }
 
-        if (!ingredients.length || !instructions.length) {
+        // Fill only the missing half: replacing both discards usable JSON-LD
+        // on pages whose other half is available only in visible markup.
+        if (!ingredients.length) {
             ingredients = visible('[itemprop="recipeIngredient"], .wprm-recipe-ingredient, .tasty-recipes-ingredients li');
+        }
+        if (!instructions.length) {
             instructions = visible('[itemprop="recipeInstructions"], .wprm-recipe-instruction-text, .tasty-recipes-instructions li');
         }
 

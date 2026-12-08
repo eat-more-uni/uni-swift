@@ -1,0 +1,10 @@
+Production model methods: working tree; no Observation macro; dependency doubles; NOT an iOS build
+PASS: task cancellation releases importing state without a result
+PASS: cover cancellation releases importing state
+PASS: stale cover success cannot contaminate next import
+PASS: stale cover failure cannot contaminate next import
+PASS: current cover failure keeps reviewable result
+PASS: explicit dismissal ignores late extraction
+PASS: old cleanup cannot stop current request
+PASS: new request completes after supersession
+RESULT: 0 failed assertions

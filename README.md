@@ -108,11 +108,17 @@ that returned recipe lines occur in the source.
 
 Choose **Uni** in the iOS Share sheet for a post URL or text containing one.
 When signed in, the Share Extension imports the link and shows a recipe preview.
-Choose **All recipes** or a folder, then tap **Save** to publish. The button
-turns into a checkmark, and Uni sends a local notification. Tap it to open
-the saved recipe. Notification permission is required; otherwise, open Uni
-yourself and the saved recipe opens there. If the session has expired, the
-extension queues the link and asks you to open Uni.
+Choose a folder if desired, then tap **Save draft**. Even a complete extraction
+stays a draft; incomplete imports can also be saved for later review. The button
+turns into a checkmark, and Uni sends a local notification. Tap it to open the
+same saved draft in the editor, without extracting the link again. Publishing
+requires tapping **Publish** in Uni. If notifications are unavailable, open Uni
+yourself to review the saved draft. If the session has expired, the extension
+queues the link and asks you to open Uni.
+
+This is not a background import job: closing the sheet before saving can still
+lose in-flight extraction. See [import reliability evidence and remaining Mac
+checks](docs/import-reliability.md) for the current slice and later lifecycle work.
 It accepts links, not image or video files.
 
 The Debug Share Extension uses a labeled demo recipe by default, so its preview

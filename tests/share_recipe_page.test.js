@@ -83,6 +83,33 @@ test("uses the visible recipe section when a site has custom markup", () => {
     assert.doesNotMatch(result.text, /A long story|Nutrition Facts/);
 });
 
+test("keeps structured ingredients when only instructions need a visible fallback", () => {
+    const result = preprocess({
+        "@type": "Recipe",
+        name: "Partial Toast",
+        recipeIngredient: ["1 slice bread"],
+        recipeInstructions: [],
+    }, {
+        '[itemprop="recipeInstructions"], .wprm-recipe-instruction-text, .tasty-recipes-instructions li': [
+            { innerText: "Toast the bread." },
+        ],
+    });
+    assert.match(result.text, /Ingredients\n1 slice bread\nInstructions\nToast the bread\./);
+});
+
+test("keeps structured instructions when only ingredients need a visible fallback", () => {
+    const result = preprocess({
+        "@type": "Recipe",
+        recipeIngredient: [],
+        recipeInstructions: [{ text: "Toast the bread." }],
+    }, {
+        '[itemprop="recipeIngredient"], .wprm-recipe-ingredient, .tasty-recipes-ingredients li': [
+            { innerText: "1 slice bread" },
+        ],
+    });
+    assert.match(result.text, /Ingredients\n1 slice bread\nInstructions\nToast the bread\./);
+});
+
 test("returns only the URL when no recipe evidence is present", () => {
     const result = preprocess(null);
     assert.equal(result.text, "");

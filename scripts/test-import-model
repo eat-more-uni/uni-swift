@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Execute the production import model with Linux-only dependency doubles.
+
+Requires Swift 6.2+. This does not compile SwiftUI/UIKit, decode real covers,
+exercise URLSession or build the app/extension. See docs/import-reliability.md.
+"""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+MODEL = "Uni/Uni/Features/Import/RecipeImportView.swift"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--swiftc", default="swiftc")
+    parser.add_argument("--revision", help="read production model from this Git revision")
+    parser.add_argument("--output-dir", type=Path)
+    args = parser.parse_args()
+    source = (subprocess.check_output(["git", "show", f"{args.revision}:{MODEL}"], cwd=ROOT, text=True)
+              if args.revision else (ROOT / MODEL).read_text())
+    start = source.index("@MainActor\n@Observable\nfinal class RecipeImportViewModel")
+    end = source.index("\nstruct RecipeImportView: View", start)
+    # SwiftUI observation is not under test. Keep all model method bodies exact;
+    # omit only the UI observation macro to avoid linking the Linux runtime.
+    model = source[start:end].replace("@Observable\n", "", 1)
+    harness = (ROOT / "tests/import_model_harness.swift").read_text()
+    assert harness.count("// PRODUCTION_MODEL") == 1
+    output = args.output_dir or Path(tempfile.mkdtemp(prefix="uni-import-model-", dir=os.environ.get("TMPDIR")))
+    output.mkdir(parents=True, exist_ok=True)
+    generated = output / "ImportModel.swift"
+    generated.write_text(harness.replace("// PRODUCTION_MODEL", model))
+    binary = output / "import-model-tests"
+    try:
+        subprocess.run([args.swiftc, "-parse-as-library", str(generated), "-o", str(binary)], check=True, timeout=120)
+        print(f"Production model methods: {args.revision or 'working tree'}; no Observation macro; dependency doubles; NOT an iOS build", flush=True)
+        result = subprocess.run([str(binary)], timeout=30)
+        return result.returncode
+    except (FileNotFoundError, subprocess.TimeoutExpired) as error:
+        print(f"BLOCKED: {error}")
+        return 2
+    except subprocess.CalledProcessError as error:
+        print(f"FAIL: Swift harness compilation exited {error.returncode}")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -746,6 +746,24 @@ struct RecipeStoreTests {
         #expect(store.recipes.isEmpty)
     }
 
+    @Test func cancelling_only_the_import_task_releases_importing_state() async {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ImportSuccessURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://example.com/toast"
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            await importer.start(using: store)
+        }
+        await task.value
+
+        #expect(!importer.isImporting)
+        #expect(importer.result == nil)
+        #expect(importer.failure == nil)
+        #expect(store.recipes.isEmpty)
+    }
+
     @Test func retries_only_transient_import_failures() {
         #expect(ImportFailure(code: "fetch_failed", message: "failed").isRetryable)
         #expect(ImportFailure(code: "timeout", message: "timed out").isRetryable)

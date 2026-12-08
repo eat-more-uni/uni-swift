@@ -109,7 +109,11 @@ struct MainTabView: View {
         }
         .sheet(item: $savedRecipe, onDismiss: showNextSharedImport) { recipe in
             NavigationStack {
-                RecipeDetailView(store: store, recipe: recipe)
+                if recipe.status == .draft {
+                    RecipeEditorView(store: store, recipe: recipe) { savedRecipe = nil }
+                } else {
+                    RecipeDetailView(store: store, recipe: recipe)
+                }
             }
         }
         .onChange(of: showsNewSheet) { _, isPresented in

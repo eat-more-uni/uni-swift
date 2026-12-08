@@ -1,0 +1,58 @@
+✔ keeps recipe evidence from JSON-LD and bounds page text (30.604381ms)
+✔ uses visible recipe fields when structured data is absent (5.147021ms)
+✔ uses the visible recipe section when a site has custom markup (5.91502ms)
+✖ keeps structured ingredients when only instructions need a visible fallback (8.557212ms)
+✖ keeps structured instructions when only ingredients need a visible fallback (2.193616ms)
+✔ returns only the URL when no recipe evidence is present (1.434977ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 4
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1125.746274
+
+✖ failing tests:
+
+test at tests/share_recipe_page.test.js:86:1
+✖ keeps structured ingredients when only instructions need a visible fallback (8.557212ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /Ingredients\n1 slice bread\nInstructions\nToast the bread\./. Input:
+
+  ''
+
+      at TestContext.<anonymous> (/opt/data/kanban/workspaces/t_445560ff/repo/tests/share_recipe_page.test.js:97:12)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: /Ingredients\n1 slice bread\nInstructions\nToast the bread\./,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests/share_recipe_page.test.js:100:1
+✖ keeps structured instructions when only ingredients need a visible fallback (2.193616ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /Ingredients\n1 slice bread\nInstructions\nToast the bread\./. Input:
+
+  ''
+
+      at TestContext.<anonymous> (/opt/data/kanban/workspaces/t_445560ff/repo/tests/share_recipe_page.test.js:110:12)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: /Ingredients\n1 slice bread\nInstructions\nToast the bread\./,
+    operator: 'match',
+    diff: 'simple'
+  }

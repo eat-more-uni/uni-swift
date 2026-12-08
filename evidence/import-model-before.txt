@@ -1,0 +1,10 @@
+Production model methods: c46396a5322fbef0787f95c2d3c774f4120ad4e2; no Observation macro; dependency doubles; NOT an iOS build
+FAIL: task cancellation releases importing state without a result
+FAIL: cover cancellation releases importing state
+FAIL: stale cover success cannot contaminate next import
+FAIL: stale cover failure cannot contaminate next import
+PASS: current cover failure keeps reviewable result
+PASS: explicit dismissal ignores late extraction
+PASS: old cleanup cannot stop current request
+PASS: new request completes after supersession
+RESULT: 4 failed assertions

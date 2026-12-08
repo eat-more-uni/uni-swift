@@ -30,11 +30,6 @@ struct SharedRecipe: Decodable {
         case warnings
     }
 
-    var canPublish: Bool {
-        title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-            && !ingredients.isEmpty && !instructions.isEmpty
-    }
-
     var displayTitle: String {
         guard let title = title?.trimmingCharacters(in: .whitespacesAndNewlines),
               !title.isEmpty else { return "Untitled recipe" }
@@ -235,11 +230,10 @@ struct ShareImportClient {
 
     func save(
         _ recipe: SharedRecipe,
-        status: String,
         folderID: UUID?,
         cover: Data?
     ) async throws -> SharedSaveResult {
-        let body = RecipeBody(recipe: recipe, status: status)
+        let body = RecipeBody(recipe: recipe)
         let request = try apiRequest(path: "v1/recipes", body: body)
         let saved = try JSONDecoder().decode(SavedRecipe.self, from: await send(request))
         var warnings: [String] = []
@@ -387,12 +381,13 @@ struct ShareImportClient {
         let ingredients: [Ingredient]
         let instructions: [Instruction]
 
-        init(recipe: SharedRecipe, status: String) {
+        init(recipe: SharedRecipe) {
             title = recipe.title ?? ""
             sourceURL = recipe.sourceURL.isEmpty ? nil : recipe.sourceURL
             sourceName = recipe.sourceName
             notes = recipe.notes
-            self.status = status
+            // Extraction completeness is not consent to publish.
+            status = "draft"
             ingredients = recipe.ingredients.map {
                 Ingredient(text: $0.text, quantity: $0.quantity, unit: $0.unit)
             }

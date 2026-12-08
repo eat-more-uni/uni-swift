@@ -291,7 +291,7 @@ struct ShareImportView: View {
 
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
-                    folderOption("All recipes", selected: selectedFolderID == nil) {
+                    folderOption("Drafts", selected: selectedFolderID == nil) {
                         selectedFolderID = nil
                         showsFolderPicker = false
                     }
@@ -369,7 +369,7 @@ struct ShareImportView: View {
     }
 
     private var savedBanner: some View {
-        Label("Saved to Uni!", systemImage: "checkmark.circle.fill")
+        Label("Draft saved to Uni!", systemImage: "checkmark.circle.fill")
             .font(UniFont.button.font)
             .foregroundStyle(UniColor.selectedInk)
             .padding(.horizontal, UniSpace.s4)
@@ -407,7 +407,7 @@ struct ShareImportView: View {
                 Button { showsFolderPicker = true } label: {
                     HStack(spacing: UniSpace.s2) {
                         Image(systemName: "folder")
-                        Text(folders.first { $0.id == selectedFolderID }?.name ?? "All recipes")
+                        Text(folders.first { $0.id == selectedFolderID }?.name ?? "Drafts")
                             .lineLimit(1)
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.system(size: 11, weight: .semibold))
@@ -431,7 +431,7 @@ struct ShareImportView: View {
                                 .tint(.white)
                                 .transition(.scale(scale: 0.7).combined(with: .opacity))
                         } else {
-                            Text("Save")
+                            Text("Save draft")
                                 .transition(.scale(scale: 0.7).combined(with: .opacity))
                         }
                     }
@@ -441,9 +441,9 @@ struct ShareImportView: View {
                     .background(UniColor.active, in: Capsule())
                 }
                 .buttonStyle(ShareSaveButtonStyle())
-                .disabled(!recipe.canPublish || isSaving)
+                .disabled(isSaving)
                 .allowsHitTesting(saved == nil)
-                .accessibilityLabel(saved == nil ? "Save recipe" : "Recipe saved")
+                .accessibilityLabel(saved == nil ? "Save draft" : "Draft saved")
                 .sensoryFeedback(.impact(weight: .medium), trigger: isSaving)
                 .sensoryFeedback(.success, trigger: saved != nil)
             }
@@ -519,7 +519,6 @@ struct ShareImportView: View {
         do {
             let result = try await client.save(
                 recipe,
-                status: "published",
                 folderID: selectedFolderID,
                 cover: cover
             )
@@ -533,7 +532,7 @@ struct ShareImportView: View {
                 try? await Task.sleep(for: .milliseconds(2500))
                 if result.warnings.isEmpty { close() }
             } else {
-                notificationMessage = "Saved. Open Uni to see your recipe."
+                notificationMessage = "Draft saved. Open Uni to review and publish."
             }
         } catch {
             errorMessage = error.localizedDescription

@@ -1,0 +1,14 @@
+✔ keeps recipe evidence from JSON-LD and bounds page text (3.355368ms)
+✔ uses visible recipe fields when structured data is absent (1.021061ms)
+✔ uses the visible recipe section when a site has custom markup (1.198934ms)
+✔ keeps structured ingredients when only instructions need a visible fallback (0.986911ms)
+✔ keeps structured instructions when only ingredients need a visible fallback (1.392665ms)
+✔ returns only the URL when no recipe evidence is present (0.81975ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 83.550445
