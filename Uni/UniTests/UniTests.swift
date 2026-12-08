@@ -135,7 +135,7 @@ struct CoverPresentationTests {
         #expect(lineHeight <= 144)
     }
 
-    @Test func reuses_loaded_cover_for_same_request() {
+    @Test func reuses_loaded_cover_for_same_request() async {
         let cache = CoverImageCache()
         let request = CoverImageRequest(path: "covers/recipe.jpg", refreshID: UUID())
         let image = UIImage()
@@ -143,11 +143,49 @@ struct CoverPresentationTests {
         cache.insert(image, for: request)
 
         #expect(cache.image(for: request) === image)
+        let loaded = await cache.load(request)
+        #expect(loaded === image)
+    }
+
+    @Test func retained_cell_image_is_only_shown_for_its_loaded_request() {
+        let request = CoverImageRequest(path: "covers/recipe.jpg", refreshID: UUID())
+        let image = UIImage()
+        let loaded = RecipeCoverImage.LoadedCover(request: request, image: image)
+        #expect(loaded.image(for: request) === image)
+        #expect(loaded.image(for: nil) == nil)
+        #expect(loaded.image(for: CoverImageRequest(path: "other.jpg", refreshID: request.refreshID)) == nil)
+        #expect(loaded.image(for: CoverImageRequest(path: request.path, refreshID: UUID())) == nil)
+    }
+
+    @Test func cold_and_refreshed_requests_do_not_reuse_another_cover() {
+        let cache = CoverImageCache()
+        let request = CoverImageRequest(path: "covers/recipe.jpg", refreshID: UUID())
+        #expect(cache.image(for: request) == nil)
+        cache.insert(UIImage(), for: request)
+
+        let refreshed = CoverImageRequest(path: request.path, refreshID: UUID())
+        let otherPath = CoverImageRequest(path: "covers/other.jpg", refreshID: request.refreshID)
+        #expect(cache.image(for: refreshed) == nil)
+        #expect(cache.image(for: otherPath) == nil)
+        cache.clear()
+        #expect(cache.image(for: request) == nil)
     }
 }
 
 @MainActor
 struct RecipeStoreTests {
+    @Test func unchanged_library_refresh_preserves_cover_identity() async {
+        let recipe = sampleRecipe(coverPath: "cover.jpg")
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            loadLibrary: { ([recipe], []) }
+        )
+        await store.load()
+        let first = store.coverRefreshID(for: recipe.id)
+        await store.load()
+        #expect(store.coverRefreshID(for: recipe.id) == first)
+    }
+
     @Test func retries_timed_out_network_operation() async throws {
         var attempts = 0
 
@@ -1141,6 +1179,33 @@ private func sampleFolder(
 }
 
 struct FolderPreviewTests {
+    @Test func mosaic_order_is_stable_across_library_reordering() {
+        let folder = sampleFolder()
+        let recipes = (1...4).map { index in
+            var recipe = sampleRecipe(
+                id: UUID(uuidString: "00000000-0000-0000-0000-00000000000\(index)")!,
+                coverPath: "\(index).jpg",
+                folderIDs: [folder.id]
+            )
+            recipe.status = .published
+            return recipe
+        }
+        #expect(FolderPreview.coverPaths(of: folder, in: recipes) == ["1.jpg", "2.jpg", "3.jpg"])
+        #expect(FolderPreview.coverPaths(of: folder, in: Array(recipes.reversed())) == ["1.jpg", "2.jpg", "3.jpg"])
+        var newest = recipes[3]
+        newest.updatedAt = "2026-10-01T00:00:00Z"
+        #expect(FolderPreview.coverPaths(of: folder, in: [recipes[0], newest]) == ["4.jpg", "1.jpg"])
+    }
+
+    @Test func shared_cover_paths_keep_the_member_recipe_identity() {
+        let folder = sampleFolder()
+        var outside = sampleRecipe(id: UUID(), coverPath: "shared.jpg")
+        outside.status = .published
+        var member = sampleRecipe(id: UUID(), coverPath: "shared.jpg", folderIDs: [folder.id])
+        member.status = .published
+        #expect(FolderPreview.coverRecipes(of: folder, in: [outside, member]).map(\.id) == [member.id])
+    }
+
     @Test func saved_folder_uses_memberships() {
         let folder = sampleFolder(name: "Saved")
         var saved = sampleRecipe(id: UUID(), folderIDs: [folder.id])
