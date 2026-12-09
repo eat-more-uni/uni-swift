@@ -4,7 +4,6 @@ struct FolderCreationPanel: View {
     @Binding var name: String
     let errorMessage: String?
     let isCreating: Bool
-    var isNameEditable: Bool = true
     var message: String? = "Name this folder."
     var actionTitle: String = "Create"
     var creatingTitle: String = "Creating…"
@@ -35,7 +34,7 @@ struct FolderCreationPanel: View {
                             lineWidth: 1
                         )
                 }
-                .disabled(isCreating || !isNameEditable)
+                .disabled(isCreating)
                 .accessibilityIdentifier("folder-name-input")
 
             if let errorMessage {

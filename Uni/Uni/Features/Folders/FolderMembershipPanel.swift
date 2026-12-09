@@ -24,7 +24,6 @@ struct FolderMembershipPanel: View {
             }
             MasonryLayout(horizontalSpacing: UniSpace.s6, verticalSpacing: UniSpace.s5) {
                 NewFolderTile(shape: .landscape) {
-                    creationAttempt = FolderCreationAttempt()
                     draftName = ""
                     createErrorMessage = nil
                     showsCreate = true
@@ -57,12 +56,6 @@ struct FolderMembershipPanel: View {
                 name: $draftName,
                 errorMessage: createErrorMessage,
                 isCreating: creationAttempt.isWorking,
-                isNameEditable: creationAttempt.folder == nil,
-                message: creationAttempt.folder == nil
-                    ? "Name this folder."
-                    : "The folder was created. Retry adding this recipe, or cancel and select it later.",
-                actionTitle: creationAttempt.folder == nil ? "Create" : "Retry adding recipe",
-                creatingTitle: creationAttempt.folder == nil ? "Creating…" : "Adding recipe…",
                 create: { Task { await createAndSelectFolder(named: draftName, dismiss: dismiss) } },
                 cancel: dismiss
             )
@@ -85,22 +78,23 @@ struct FolderMembershipPanel: View {
         }
     }
 
+    /// Closes the panel once the folder exists. A failed assignment then
+    /// surfaces like any failed tile tap, and tapping the tile retries.
     private func createAndSelectFolder(named name: String, dismiss: @escaping () -> Void) async {
+        let folder: Folder
         do {
-            guard let folder = try await creationAttempt.submit(
+            guard let created = try await creationAttempt.submit(
                 named: name,
-                create: { try await store.createFolder(named: $0) },
-                assign: { try await store.setFolder($0.id, for: recipeID, assigned: true) }
+                create: { try await store.createFolder(named: $0) }
             ) else { return }
-            if !folderIDs.contains(folder.id) {
-                folderIDs.append(folder.id)
-            }
-            errorMessage = nil
-            createErrorMessage = nil
-            dismiss()
+            folder = created
         } catch {
             createErrorMessage = error.localizedDescription
+            return
         }
+        createErrorMessage = nil
+        dismiss()
+        await toggle(folder)
     }
 }
 
