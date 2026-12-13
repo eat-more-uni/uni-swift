@@ -33,6 +33,25 @@ final class UniUITests: XCTestCase {
         // https://developer.apple.com/documentation/xcuiautomation
     }
 
+    /// Run on a fresh, signed-out simulator configured for local services only.
+    @MainActor
+    func testEmailSignInEntryAndCancelPreserveProviders() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let emailButton = app.buttons["email-sign-in"]
+        XCTAssertTrue(emailButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Sign in with Apple"].exists)
+        XCTAssertTrue(app.buttons["Sign in with Google"].exists)
+        emailButton.tap()
+        XCTAssertTrue(app.textFields["email-sign-in-email"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.secureTextFields["email-sign-in-password"].exists)
+        XCTAssertFalse(app.buttons["email-sign-in-submit"].isEnabled)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(emailButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Sign in with Apple"].isEnabled)
+        XCTAssertTrue(app.buttons["Sign in with Google"].isEnabled)
+    }
+
     @MainActor
     func testLaunchPerformance() throws {
         // This measures how long it takes to launch your application.

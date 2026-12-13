@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/uni-email-sign-in.XXXXXX")
+mkdir -p "$work/Sources/EmailSignInHarness" "$work/Tests/EmailSignInHarnessTests"
+cp "$root/tests/email-sign-in/Package.swift" "$work/Package.swift"
+cp "$root/Uni/Uni/EmailSignInModel.swift" "$work/Sources/EmailSignInHarness/"
+cp "$root/Uni/UniTests/EmailSignInTests.swift" "$work/Tests/EmailSignInHarnessTests/"
+printf 'Isolated synthetic test workspace: %s\n' "$work"
+# No dependencies, Supabase configuration, network, or hosted accounts are used.
+swift test --package-path "$work"
