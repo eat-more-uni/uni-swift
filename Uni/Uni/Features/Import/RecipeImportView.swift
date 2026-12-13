@@ -294,6 +294,11 @@ struct RecipeImportView: View {
             importTask?.cancel()
             importer.cancel()
         }
+        #if UNI_PR_FIXTURE
+        .overlay(alignment: .top) {
+            if !showsEditor { PRFixtureProbe(store: store, status: "importing") }
+        }
+        #endif
     }
 
     /// The editor pops up from the bottom of the panel over the import.

@@ -194,6 +194,9 @@ struct APIClient {
         path: String,
         body: Body
     ) async throws -> (Data, HTTPURLResponse) {
+        #if UNI_PR_FIXTURE
+        fatalError("Network/write API is forbidden in the PR fixture build")
+        #else
         do {
             var request = URLRequest(url: baseURL.appending(path: path))
             request.httpMethod = method
@@ -221,6 +224,7 @@ struct APIClient {
         } catch {
             throw RecipeError.wrapping(error)
         }
+        #endif
     }
 }
 

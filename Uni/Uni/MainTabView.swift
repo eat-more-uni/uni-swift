@@ -133,24 +133,32 @@ struct MainTabView: View {
         .task {
             showSavedRecipeIfNeeded()
             showNextSharedImport()
+            #if !UNI_PR_FIXTURE
             guard let metadata = try? await supabase.auth.session.user.userMetadata else { return }
             profilePhoto = ProfilePhoto.url(
                 avatarURL: metadata["avatar_url"]?.stringValue,
                 picture: metadata["picture"]?.stringValue
             )
+            #endif
         }
+        #if UNI_PR_FIXTURE
+        .overlay(alignment: .top) { PRFixtureProbe(store: store) }
+        #endif
     }
 
     private func showNextSharedImport() {
+        #if !UNI_PR_FIXTURE
         guard !showsNewSheet, sharedImport == nil, activeSharedImport == nil,
               savedRecipe == nil, !openingSavedRecipe,
               let entry = SharedImportInbox.next()
         else { return }
         activeSharedImport = entry
         sharedImport = entry
+        #endif
     }
 
     private func showSavedRecipeIfNeeded() {
+        #if !UNI_PR_FIXTURE
         guard !openingSavedRecipe, savedRecipe == nil,
               let saved = SharedImportInbox.savedRecipe()
         else { return }
@@ -168,6 +176,7 @@ struct MainTabView: View {
             savedRecipe = try? await store.recipe(id: saved.recipeID)
             if savedRecipe != nil { SharedImportInbox.clearSavedRecipe() }
         }
+        #endif
     }
 
     private func sharedImportDismissed() {

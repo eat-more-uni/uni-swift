@@ -33,10 +33,22 @@ final class RecipeStore {
 
     init() {
         apiClient = APIClient(baseURL: Secrets.apiBaseURL)
+        #if UNI_PR_FIXTURE
+        let seed = PRImportFixture.shared.seed
+        recipes = [seed]
+        loadLibrary = { ([seed], []) }
+        fetchRecipe = { id in
+            precondition(id == seed.id)
+            return seed
+        }
+        sleep = { try await Task.sleep(for: $0) }
+        ensuresPermanentFolders = false
+        #else
         loadLibrary = RecipeStore.fetchLibrary
         fetchRecipe = RecipeStore.fetchRecipe
         sleep = { try await Task.sleep(for: $0) }
         ensuresPermanentFolders = true
+        #endif
     }
 
     init(
@@ -337,7 +349,11 @@ final class RecipeStore {
     }
 
     func importRecipe(from url: String) async throws -> ImportedRecipe {
+        #if UNI_PR_FIXTURE
+        return try await PRImportFixture.shared.importedRecipe(from: url)
+        #else
         try await apiClient.importRecipe(from: url)
+        #endif
     }
 
     func importRecipe(text: String, sourceURL: String?) async throws -> ImportedRecipe {

@@ -14,6 +14,9 @@ struct AppView: View {
     @State private var launchTarget: CGRect?
 
     var body: some View {
+        #if UNI_PR_FIXTURE
+        MainTabView()
+        #else
         Group {
             if isAuthenticated {
                 MainTabView()
@@ -53,5 +56,6 @@ struct AppView: View {
                 }
             }
         }
+        #endif
     }
 }

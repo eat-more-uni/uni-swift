@@ -144,6 +144,7 @@ struct LibraryView: View {
                 .frame(maxWidth: isSearching ? .infinity : nil)
                 .frame(width: isSearching ? nil : 36)
             UniIconButton("New recipe", systemImage: "plus", action: onNewRecipe)
+                .accessibilityIdentifier("library-new-recipe")
         }
         .frame(height: UniTopBarMetrics.height)
         .padding(.horizontal, UniSpace.s4)
