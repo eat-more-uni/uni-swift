@@ -1,0 +1,161 @@
+"""Exercise Cloud configuration in disposable directories; no native XCTest."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+
+UNI = Path(__file__).resolve().parents[2]
+SCRIPTS = UNI / "ci_scripts"
+PRE_BUILD = SCRIPTS / "ci_pre_xcodebuild.sh"
+SCHEMES = UNI / "Uni.xcodeproj/xcshareddata/xcschemes"
+APP_CONFIG = {
+    "SUPABASE_URL": "https://control.invalid",
+    "SUPABASE_PUBLISHABLE_KEY": "synthetic-control-key",
+    "API_BASE_URL": "https://api.control.invalid",
+}
+CONFIG_INPUTS = (*APP_CONFIG, "LOCAL_API_BASE_URL", "LOCAL_SUPABASE_URL", "LOCAL_SUPABASE_PUBLISHABLE_KEY")
+EXPECTED_CONFIG = (
+    "SUPABASE_URL = https:/$()/control.invalid\n"
+    "SUPABASE_PUBLISHABLE_KEY = synthetic-control-key\n"
+    "API_BASE_URL = https:/$()/api.control.invalid\n"
+)
+
+
+class XcodeCloudTests(unittest.TestCase):
+    def run_hook(self, values, *, existing=None):
+        with tempfile.TemporaryDirectory(prefix="uni-cloud-config-") as directory:
+            root = Path(directory)
+            script_dir = root / "ci_scripts"
+            script_dir.mkdir()
+            script = script_dir / PRE_BUILD.name
+            shutil.copy2(PRE_BUILD, script)
+            config = root / "Secrets.xcconfig"
+            if existing is not None:
+                config.write_text(existing)
+            result = subprocess.run([script], env={"PATH": os.defpath, **values}, cwd=script_dir,
+                                    text=True, capture_output=True, check=False, timeout=10)
+            for value in (values.get(name) for name in CONFIG_INPUTS):
+                if value:
+                    self.assertFalse(value in result.stdout + result.stderr, "Hook printed a config value")
+            written = config.read_text() if config.exists() else None
+            mode = stat.S_IMODE(config.stat().st_mode) if config.exists() else None
+            return result, written, mode
+
+    def test_hook_is_executable_and_no_post_clone_guard_remains(self):
+        self.assertTrue(PRE_BUILD.stat().st_mode & stat.S_IXUSR)
+        self.assertFalse((SCRIPTS / "ci_post_clone.sh").exists())
+
+    def test_test_phases_need_only_apple_action_metadata_and_write_nothing(self):
+        for action in ("build-for-testing", "test-without-building"):
+            with self.subTest(action=action):
+                result, config, _ = self.run_hook({"CI_XCODEBUILD_ACTION": action})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIsNone(config)
+
+    def test_no_scheme_workflow_start_or_legacy_fixture_coupling(self):
+        for start in ("manual", "pull_request", "branch_push", ""):
+            with self.subTest(start=start):
+                result, config, _ = self.run_hook({
+                    "CI_XCODEBUILD_ACTION": "build-for-testing",
+                    "CI_WORKFLOW": "Renamed workflow", "CI_START_CONDITION": start,
+                    "CI_XCODE_SCHEME": "", "UNI_PR_FIXTURE": "old-setting",
+                })
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIsNone(config)
+
+    def test_test_phase_does_not_overwrite_existing_archive_configuration(self):
+        result, config, _ = self.run_hook({"CI_XCODEBUILD_ACTION": "build-for-testing"},
+                                          existing=EXPECTED_CONFIG)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(config, EXPECTED_CONFIG)
+
+    def test_inherited_service_values_fail_without_writing_config(self):
+        for action in ("build-for-testing", "test-without-building"):
+            for name in CONFIG_INPUTS:
+                with self.subTest(action=action, name=name):
+                    result, config, _ = self.run_hook({
+                        "CI_XCODEBUILD_ACTION": action, name: "synthetic-inherited-value",
+                    })
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Remove app service configuration", result.stderr)
+                    self.assertIsNone(config)
+
+    def test_main_testflight_archive_keeps_original_config_output(self):
+        result, config, mode = self.run_hook({
+            "CI_WORKFLOW": "Main TestFlight", "CI_XCODEBUILD_ACTION": "archive", **APP_CONFIG,
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(config, EXPECTED_CONFIG)
+        self.assertEqual(mode, 0o600)
+
+    def test_missing_archive_configuration_fails_before_writing(self):
+        for name in APP_CONFIG:
+            with self.subTest(name=name):
+                values = {**APP_CONFIG, "CI_XCODEBUILD_ACTION": "archive"}
+                del values[name]
+                result, config, _ = self.run_hook(values)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"Set {name}", result.stderr)
+                self.assertIsNone(config)
+
+    def test_build_and_analyze_keep_config_setup(self):
+        for action in ("build", "analyze"):
+            with self.subTest(action=action):
+                result, config, _ = self.run_hook({"CI_XCODEBUILD_ACTION": action, **APP_CONFIG})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(config, EXPECTED_CONFIG)
+
+    def test_unset_empty_or_unknown_action_fails_closed(self):
+        for action in ({}, {"CI_XCODEBUILD_ACTION": ""}, {"CI_XCODEBUILD_ACTION": "unrecognized"}):
+            for inputs in ({}, APP_CONFIG):
+                with self.subTest(action=action, configured=bool(inputs)):
+                    result, config, _ = self.run_hook({**action, **inputs})
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Missing or unsupported CI_XCODEBUILD_ACTION", result.stderr)
+                    self.assertIsNone(config)
+
+    def test_shared_debug_scheme_selects_only_the_journey_class_via_test_plan(self):
+        scheme = ET.parse(SCHEMES / "Uni PR Verification.xcscheme")
+        action = scheme.find("TestAction")
+        assert action is not None
+        self.assertEqual(action.attrib["buildConfiguration"], "Debug")
+        self.assertEqual(action.attrib["shouldUseLaunchSchemeArgsEnv"], "NO")
+        self.assertIsNone(action.find("EnvironmentVariables"))
+        self.assertIsNone(scheme.find("ArchiveAction"))
+        reference, = action.findall("TestPlans/TestPlanReference")
+        self.assertEqual(reference.attrib["default"], "YES")
+        plan = json.loads((UNI / reference.attrib["reference"].removeprefix("container:")).read_text())
+        self.assertEqual(plan["version"], 1)
+        self.assertEqual(len(plan["configurations"]), 1)
+        self.assertEqual(plan["configurations"][0]["options"], {})
+        self.assertEqual(plan["defaultOptions"], {})
+        target, = plan["testTargets"]
+        self.assertEqual(target["selectedTests"], ["PRImportJourneyTests"])
+        self.assertFalse(target["parallelizable"])
+        ordinary = ET.parse(SCHEMES / "Uni.xcscheme")
+        ui_reference, = ordinary.findall(".//TestableReference/BuildableReference[@BlueprintName='UniUITests']")
+        self.assertEqual(target["target"], {
+            "name": "UniUITests", "containerPath": "container:Uni.xcodeproj",
+            "identifier": ui_reference.attrib["BlueprintIdentifier"],
+        })
+        self.assertEqual([item.attrib["Identifier"] for item in ordinary.findall(
+            ".//TestableReference/SkippedTests/Test"
+        )], ["PRImportJourneyTests"])
+        tests = (UNI / "UniUITests/PRImportJourneyTests.swift").read_text()
+        self.assertCountEqual(re.findall(r"func (test\w+)\(", tests), [
+            "testEnterDismissReopenHasOneImportRoute",
+            "testCancelImportLeavesSeededLibraryUnchanged",
+            "testSuccessOpensExactlyOneEditableUnpublishedDraft",
+        ])
+        self.assertNotIn("XCTSkip", tests)
+
+
+if __name__ == "__main__":
+    unittest.main()

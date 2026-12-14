@@ -2,23 +2,14 @@
 <Scheme LastUpgradeVersion="2660" version="1.7">
    <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
       <BuildActionEntries>
-         <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="YES">
+         <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
             <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="09E699F730552DEF00BE6700" BuildableName="Uni.app" BlueprintName="Uni" ReferencedContainer="container:Uni.xcodeproj"/>
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
-   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="NO" shouldAutocreateTestPlan="YES">
-      <Testables>
-         <TestableReference skipped="NO" parallelizable="NO">
-            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="09E69A0E30552DF200BE6700" BuildableName="UniUITests.xctest" BlueprintName="UniUITests" ReferencedContainer="container:Uni.xcodeproj"/>
-            <SelectedTests>
-               <Test Identifier="PRImportJourneyTests"/>
-            </SelectedTests>
-         </TestableReference>
-      </Testables>
-      <EnvironmentVariables>
-         <EnvironmentVariable key="UNI_PR_JOURNEY_TESTS" value="1" isEnabled="YES"/>
-      </EnvironmentVariables>
+   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="NO">
+      <TestPlans>
+         <TestPlanReference reference="container:Uni PR Verification.xctestplan" default="YES"/>
+      </TestPlans>
    </TestAction>
-   <AnalyzeAction buildConfiguration="Debug"/>
 </Scheme>

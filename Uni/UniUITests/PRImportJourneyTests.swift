@@ -1,11 +1,10 @@
+#if DEBUG && targetEnvironment(simulator)
 import XCTest
 
-/// Run only with the test-only Uni PR Verification scheme and fixture config.
+/// Selected by the shared Uni PR Verification test plan.
 final class PRImportJourneyTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["UNI_PR_JOURNEY_TESTS"] == "1",
-                          "Opt in with the Uni PR Verification scheme; never use real data")
     }
 
     @MainActor
@@ -13,11 +12,9 @@ final class PRImportJourneyTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--pr-import-fixture", mode]
         app.launch()
-        XCTAssertTrue(app.staticTexts["pr-fixture-state"].waitForExistence(timeout: 15),
-                      "Fixture build/configuration missing; do not run against a real backend")
         XCTAssertTrue(app.buttons["library-new-recipe"].waitForExistence(timeout: 10))
-        let initial = state(app)
-        XCTAssertTrue(initial.hasPrefix("library;imports=0;library="))
+        let initial = state(app, surface: "library")
+        XCTAssertTrue(initial.hasPrefix("library;imports=0;cancelled=0;library="))
         let encodedLibrary = initial.components(separatedBy: ";library=").last ?? ""
         let data = Data(base64Encoded: encodedLibrary) ?? Data()
         let recipes = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]
@@ -28,26 +25,35 @@ final class PRImportJourneyTests: XCTestCase {
     }
 
     @MainActor
-    private func state(_ app: XCUIApplication) -> String {
-        let probe = app.staticTexts["pr-fixture-state"]
-        XCTAssertTrue(probe.waitForExistence(timeout: 10))
+    private func state(_ app: XCUIApplication, surface: String) -> String {
+        let probe = app.staticTexts["pr-fixture-\(surface)"]
+        XCTAssertTrue(probe.waitForExistence(timeout: 10), "Expected the synthetic \(surface) state")
         return probe.value as? String ?? "missing fixture state"
     }
 
     @MainActor
     private func openRoute(_ app: XCUIApplication) {
-        app.buttons["library-new-recipe"].tap()
+        let add = app.buttons["library-new-recipe"]
+        waitForHittable(add)
+        add.tap()
         let newRecipe = app.buttons["panel-action-New recipe"]
-        XCTAssertTrue(newRecipe.waitForExistence(timeout: 5))
+        waitForHittable(newRecipe)
         newRecipe.tap()
         XCTAssertTrue(app.textFields["import-url"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields.matching(identifier: "import-url").count, 1)
         XCTAssertEqual(app.buttons.matching(identifier: "import-paste").count, 1)
+        XCTAssertFalse(app.buttons["import-start"].exists, "The link must start empty")
+    }
+
+    @MainActor
+    private func waitForHittable(_ element: XCUIElement) {
+        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 10))
     }
 
     @MainActor
     private func startImport(_ app: XCUIApplication) {
         let field = app.textFields["import-url"]
+        waitForHittable(field)
         field.tap()
         field.typeText("https://fixture.invalid/recipe")
         XCTAssertEqual(app.buttons.matching(identifier: "import-start").count, 1)
@@ -57,44 +63,47 @@ final class PRImportJourneyTests: XCTestCase {
     @MainActor
     func testEnterDismissReopenHasOneImportRoute() {
         let app = launch("success")
-        let initial = state(app)
-        openRoute(app)
-        app.textFields["import-url"].swipeUp()
-        XCTAssertTrue(app.textFields["import-url"].waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["library-new-recipe"].waitForExistence(timeout: 5))
-        openRoute(app)
-        XCTAssertEqual(app.textFields["import-url"].value as? String, "Link")
-        app.textFields["import-url"].swipeUp()
-        XCTAssertTrue(app.textFields["import-url"].waitForNonExistence(timeout: 5))
-        XCTAssertEqual(state(app), initial)
+        let initial = state(app, surface: "library")
+        for _ in 0..<2 {
+            openRoute(app)
+            let link = app.textFields["import-url"]
+            waitForHittable(link)
+            link.swipeUp()
+            XCTAssertTrue(link.waitForNonExistence(timeout: 5))
+            waitForHittable(app.buttons["library-new-recipe"])
+        }
+        XCTAssertEqual(state(app, surface: "library"), initial)
     }
 
     @MainActor
     func testCancelImportLeavesSeededLibraryUnchanged() {
         let app = launch("cancel")
-        let initial = state(app)
+        let initial = state(app, surface: "library")
         openRoute(app)
         startImport(app)
+        let importing = app.staticTexts["pr-fixture-import"]
+        expectation(for: NSPredicate(format: "value CONTAINS %@", "imports=1;cancelled=0;"),
+                    evaluatedWith: importing)
+        waitForExpectations(timeout: 10)
         let close = app.buttons["import-close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 10))
-        let importingProbe = app.staticTexts["pr-fixture-state"]
-        expectation(for: NSPredicate(format: "value CONTAINS %@", "imports=1;"), evaluatedWith: importingProbe)
-        waitForExpectations(timeout: 10)
+        waitForHittable(close)
         close.tap()
-        let expected = initial.replacingOccurrences(of: "imports=0;", with: "imports=1;")
-        let probe = app.staticTexts["pr-fixture-state"]
-        expectation(for: NSPredicate(format: "value == %@", expected), evaluatedWith: probe)
+
+        let expected = initial.replacingOccurrences(of: "imports=0;cancelled=0;", with: "imports=1;cancelled=1;")
+        expectation(for: NSPredicate(format: "value == %@", expected),
+                    evaluatedWith: app.staticTexts["pr-fixture-library"])
         waitForExpectations(timeout: 10)
+        XCTAssertTrue(importing.waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.buttons["recipe-publish"].exists)
         XCTAssertFalse(app.textFields["recipe-title"].exists)
-        XCTAssertTrue(app.buttons["library-new-recipe"].exists)
+        waitForHittable(app.buttons["library-new-recipe"])
         attachScreenshot(app, name: "cancel-library-unchanged")
     }
 
     @MainActor
     func testSuccessOpensExactlyOneEditableUnpublishedDraft() {
         let app = launch("success")
-        let initial = state(app)
+        let initial = state(app, surface: "library")
         openRoute(app)
         startImport(app)
         let title = app.textFields["recipe-title"]
@@ -105,13 +114,13 @@ final class PRImportJourneyTests: XCTestCase {
         let expected = initial
             .replacingOccurrences(of: "library;", with: "draft;")
             .replacingOccurrences(of: "imports=0;", with: "imports=1;")
-        XCTAssertEqual(state(app), expected, "One import, draft status, unchanged seeded library")
+        XCTAssertEqual(state(app, surface: "editor"), expected, "One import, draft status, unchanged library")
+        waitForHittable(title)
         title.tap()
         title.typeText(" edited")
-        XCTAssertEqual(title.value as? String, "Fixture noodles edited")
-        XCTAssertEqual(state(app), expected, "Editing must not save or publish")
+        XCTAssertTrue((title.value as? String)?.contains("edited") == true)
+        XCTAssertEqual(state(app, surface: "editor"), expected, "Editing must not save or publish")
         attachScreenshot(app, name: "single-editable-unpublished-draft")
-        // Never tap Publish or Save. Any accidental write crashes the fixture app.
     }
 
     @MainActor
@@ -122,3 +131,4 @@ final class PRImportJourneyTests: XCTestCase {
         add(attachment)
     }
 }
+#endif

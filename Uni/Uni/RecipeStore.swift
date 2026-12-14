@@ -23,6 +23,7 @@ final class RecipeStore {
     private let apiClient: APIClient
     private let loadLibrary: () async throws -> ([Recipe], [Folder])
     private let fetchRecipe: (UUID) async throws -> Recipe
+    private let importURL: ((String) async throws -> ImportedRecipe)?
     private let sleep: (Duration) async throws -> Void
     private let ensuresPermanentFolders: Bool
     private var offlineCache: OfflineRecipeCache?
@@ -33,22 +34,11 @@ final class RecipeStore {
 
     init() {
         apiClient = APIClient(baseURL: Secrets.apiBaseURL)
-        #if UNI_PR_FIXTURE
-        let seed = PRImportFixture.shared.seed
-        recipes = [seed]
-        loadLibrary = { ([seed], []) }
-        fetchRecipe = { id in
-            precondition(id == seed.id)
-            return seed
-        }
-        sleep = { try await Task.sleep(for: $0) }
-        ensuresPermanentFolders = false
-        #else
         loadLibrary = RecipeStore.fetchLibrary
         fetchRecipe = RecipeStore.fetchRecipe
+        importURL = nil
         sleep = { try await Task.sleep(for: $0) }
         ensuresPermanentFolders = true
-        #endif
     }
 
     init(
@@ -57,7 +47,8 @@ final class RecipeStore {
         folders: [Folder] = [],
         loadLibrary: @escaping () async throws -> ([Recipe], [Folder]) = RecipeStore.fetchLibrary,
         fetchRecipe: @escaping (UUID) async throws -> Recipe = RecipeStore.fetchRecipe,
-        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        importURL: ((String) async throws -> ImportedRecipe)? = nil
     ) {
         self.apiClient = apiClient
         self.recipes = recipes
@@ -65,6 +56,7 @@ final class RecipeStore {
         self.loadLibrary = loadLibrary
         self.fetchRecipe = fetchRecipe
         self.sleep = sleep
+        self.importURL = importURL
         ensuresPermanentFolders = false
     }
 
@@ -349,11 +341,8 @@ final class RecipeStore {
     }
 
     func importRecipe(from url: String) async throws -> ImportedRecipe {
-        #if UNI_PR_FIXTURE
-        return try await PRImportFixture.shared.importedRecipe(from: url)
-        #else
-        try await apiClient.importRecipe(from: url)
-        #endif
+        if let importURL { return try await importURL(url) }
+        return try await apiClient.importRecipe(from: url)
     }
 
     func importRecipe(text: String, sourceURL: String?) async throws -> ImportedRecipe {

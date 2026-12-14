@@ -12,7 +12,7 @@ struct MainTabView: View {
     @State private var showsFolderPrompt = false
     @State private var folderName = ""
     @State private var folderError: String?
-    @State private var store = RecipeStore()
+    @State private var store: RecipeStore
     @State private var dockScroll = DockScrollState()
     @State private var dockOverride = UniDockOverride()
     @State private var cookMode = CookMode()
@@ -27,6 +27,10 @@ struct MainTabView: View {
 
     /// Height the dock occupies, so lists can scroll clear of it.
     private let dockInset: CGFloat = 54
+
+    init(store: RecipeStore = RecipeStore()) {
+        _store = State(initialValue: store)
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -122,6 +126,9 @@ struct MainTabView: View {
             }
         }
         .onOpenURL { url in
+            #if DEBUG && targetEnvironment(simulator)
+            guard PRImportFixture.current == nil else { return }
+            #endif
             guard url.scheme == "uni", url.host() == "recipe",
                   let id = UUID(uuidString: url.lastPathComponent)
             else { return }
@@ -131,34 +138,38 @@ struct MainTabView: View {
             }
         }
         .task {
+            #if DEBUG && targetEnvironment(simulator)
+            guard PRImportFixture.current == nil else { return }
+            #endif
             showSavedRecipeIfNeeded()
             showNextSharedImport()
-            #if !UNI_PR_FIXTURE
             guard let metadata = try? await supabase.auth.session.user.userMetadata else { return }
             profilePhoto = ProfilePhoto.url(
                 avatarURL: metadata["avatar_url"]?.stringValue,
                 picture: metadata["picture"]?.stringValue
             )
-            #endif
         }
-        #if UNI_PR_FIXTURE
-        .overlay(alignment: .top) { PRFixtureProbe(store: store) }
+        #if DEBUG && targetEnvironment(simulator)
+        .overlay(alignment: .top) { PRFixtureProbe(store: store, surface: "library") }
         #endif
     }
 
     private func showNextSharedImport() {
-        #if !UNI_PR_FIXTURE
+        #if DEBUG && targetEnvironment(simulator)
+        guard PRImportFixture.current == nil else { return }
+        #endif
         guard !showsNewSheet, sharedImport == nil, activeSharedImport == nil,
               savedRecipe == nil, !openingSavedRecipe,
               let entry = SharedImportInbox.next()
         else { return }
         activeSharedImport = entry
         sharedImport = entry
-        #endif
     }
 
     private func showSavedRecipeIfNeeded() {
-        #if !UNI_PR_FIXTURE
+        #if DEBUG && targetEnvironment(simulator)
+        guard PRImportFixture.current == nil else { return }
+        #endif
         guard !openingSavedRecipe, savedRecipe == nil,
               let saved = SharedImportInbox.savedRecipe()
         else { return }
@@ -176,7 +187,6 @@ struct MainTabView: View {
             savedRecipe = try? await store.recipe(id: saved.recipeID)
             if savedRecipe != nil { SharedImportInbox.clearSavedRecipe() }
         }
-        #endif
     }
 
     private func sharedImportDismissed() {

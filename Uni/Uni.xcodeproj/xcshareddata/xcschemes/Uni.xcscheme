@@ -51,6 +51,9 @@
                BlueprintName = "UniUITests"
                ReferencedContainer = "container:Uni.xcodeproj">
             </BuildableReference>
+            <SkippedTests>
+               <Test Identifier = "PRImportJourneyTests"/>
+            </SkippedTests>
          </TestableReference>
       </Testables>
    </TestAction>

@@ -294,9 +294,9 @@ struct RecipeImportView: View {
             importTask?.cancel()
             importer.cancel()
         }
-        #if UNI_PR_FIXTURE
+        #if DEBUG && targetEnvironment(simulator)
         .overlay(alignment: .top) {
-            if !showsEditor { PRFixtureProbe(store: store, status: "importing") }
+            if !showsEditor { PRFixtureProbe(store: store, surface: "import") }
         }
         #endif
     }

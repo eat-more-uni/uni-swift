@@ -23,18 +23,17 @@ enum Secrets {
   }
 }
 
-#if UNI_PR_FIXTURE
 let supabase: SupabaseClient = {
-  fatalError("Supabase is forbidden in the PR fixture build")
-}()
-#else
-let supabase = SupabaseClient(
-  supabaseURL: URL(string: Secrets.supabaseURL)!,
-  supabaseKey: Secrets.supabasePublishableKey,
-  options: SupabaseClientOptions(
-    auth: .init(emitLocalSessionAsInitialSession: true)
+  #if DEBUG && targetEnvironment(simulator)
+  precondition(PRImportFixture.current == nil, "Supabase is unavailable in the PR import journey")
+  #endif
+  return SupabaseClient(
+    supabaseURL: URL(string: Secrets.supabaseURL)!,
+    supabaseKey: Secrets.supabasePublishableKey,
+    options: SupabaseClientOptions(
+      auth: .init(emitLocalSessionAsInitialSession: true)
+    )
   )
-)
-#endif
+}()
 
 // APIClient will send supabase.auth.session.accessToken as a bearer token.
