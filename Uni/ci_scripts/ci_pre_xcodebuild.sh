@@ -10,6 +10,15 @@ case "${CI_XCODEBUILD_ACTION:-}" in
             printf '%s\n' 'Remove app service configuration from the Xcode Cloud Test workflow' >&2
             exit 1
         fi
+        # Source is needed only in the first Test phase. Don't allow an
+        # existing optional xcconfig to embed credentials in test products.
+        if [ "$CI_XCODEBUILD_ACTION" = build-for-testing ]; then
+            script_directory=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+            if [ -e "$script_directory/../Secrets.xcconfig" ] || [ -e "$script_directory/../Local.xcconfig" ]; then
+                printf '%s\n' 'Use a clean checkout without Secrets.xcconfig or Local.xcconfig for Xcode Cloud Test' >&2
+                exit 1
+            fi
+        fi
         exit 0
         ;;
     archive|build|analyze) ;;

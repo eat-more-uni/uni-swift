@@ -8,9 +8,9 @@ suite; the three fixture journeys are selected separately by the new plan.
 
 ## What the tests verify
 
-- `testEnterDismissReopenHasOneImportRoute`: go through + → New recipe, swipe the
-  panel away, reopen, and check that there is one empty link/paste route, zero
-  imports, and an unchanged seeded library.
+- `testEnterDismissReopenHasOneImportRoute`: go through + → New recipe, pull the
+  bottom sheet down by its header, check for zero imports and an unchanged
+  seeded library, then reopen and check for one empty link/paste route.
 - `testCancelImportLeavesSeededLibraryUnchanged`: submit a link through the
   same panel, close the in-flight import, and check that the task observed
   cancellation, no editor remains, and the library snapshot is unchanged.
@@ -55,26 +55,30 @@ extraction, the share extension, auth, persistence, or the launch animation.
 [Apple's actions reference][actions] documents Test as source-side
 `build-for-testing` followed by `test-without-building` against the built
 products. [Custom scripts][scripts] distinguishes post-clone from
-pre-xcodebuild; [the environment reference][env] describes
-`CI_XCODEBUILD_ACTION` for the upcoming invocation and notes that variables
-may be absent. There is no post-clone gate. At pre-xcodebuild the two recognized
-Test commands don't write or replace app configuration and reject inherited
-app-service values without printing them. `archive` (including Main TestFlight),
-`build`, and `analyze` still require the three existing service values and
-produce the same `Secrets.xcconfig` format. Missing or unknown action metadata
-fails closed rather than masquerading as Test. The workflow name, scheme
-metadata and start condition do not control the hook. Local XCTest does not
-run Cloud hooks; [XCTest launch arguments][args] select the same fixture in both.
+pre-xcodebuild; [the environment reference][env] documents the five values
+of `CI_XCODEBUILD_ACTION` for the upcoming invocation. There is no post-clone
+gate. At pre-xcodebuild the two recognized Test commands don't write or replace
+app configuration and reject inherited app-service values without printing
+them. `build-for-testing` also refuses preexisting `Secrets.xcconfig` or
+`Local.xcconfig`, so an optional include cannot embed service configuration in
+the test products. `test-without-building` does not require the source checkout.
+`archive` (including Main TestFlight), `build`, and `analyze` still require the
+three existing service values and produce the same `Secrets.xcconfig` format.
+If action metadata is absent, empty, or unknown, the hook fails closed rather
+than masquerading as Test. Workflow name, scheme metadata and start condition
+do not control the hook. Local XCTest does not run Cloud hooks; [XCTest launch
+arguments][args] select the same fixture in both.
 
 ## Native dependency and simulator checks
 
 Build 27 reported both a missing fixture variable and an out-of-date SwiftPM
-resolved file. A subsequent attempt failed at the old scheme guard before
-XCTest. Both script errors reproduce on the old head with synthetic inputs.
-The later catalog error has not been attributed to the lockfile, to an asset
-catalog or to the new scheme. First distinguish package resolution from the
-first failing native build operation; if a catalog error persists after
-resolution, capture its actual command, path and first diagnostic separately.
+resolved file under locked resolution; its diagnostic named the added
+`swift-issue-reporting` dependency. A subsequent attempt failed at the old
+scheme guard before XCTest. Both script errors reproduce on the old head with
+synthetic inputs. The later catalog error has not been attributed to the
+lockfile, to an asset catalog or to the new scheme. First distinguish package
+resolution from the first failing native build operation; if a catalog error
+persists after resolution, capture its actual command, path and first diagnostic.
 No dependency pin, project package setting or catalog was changed on Linux.
 
 Use an authorized Mac and a clean checkout without `Uni/Secrets.xcconfig` or
@@ -126,7 +130,7 @@ XCTest:
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s Uni/ci_scripts/tests -v
 sh -n Uni/ci_scripts/ci_pre_xcodebuild.sh
-git diff --check
+git diff c46396a5322fbef0787f95c2d3c774f4120ad4e2...HEAD --check
 ```
 
 This PR stacks on #124 (`bugbash/import-navigation`) because it exercises that

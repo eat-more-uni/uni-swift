@@ -29,14 +29,14 @@ EXPECTED_CONFIG = (
 
 
 class XcodeCloudTests(unittest.TestCase):
-    def run_hook(self, values, *, existing=None):
+    def run_hook(self, values, *, existing=None, config_filename="Secrets.xcconfig"):
         with tempfile.TemporaryDirectory(prefix="uni-cloud-config-") as directory:
             root = Path(directory)
             script_dir = root / "ci_scripts"
             script_dir.mkdir()
             script = script_dir / PRE_BUILD.name
             shutil.copy2(PRE_BUILD, script)
-            config = root / "Secrets.xcconfig"
+            config = root / config_filename
             if existing is not None:
                 config.write_text(existing)
             result = subprocess.run([script], env={"PATH": os.defpath, **values}, cwd=script_dir,
@@ -44,6 +44,8 @@ class XcodeCloudTests(unittest.TestCase):
             for value in (values.get(name) for name in CONFIG_INPUTS):
                 if value:
                     self.assertFalse(value in result.stdout + result.stderr, "Hook printed a config value")
+            if config_filename != "Secrets.xcconfig":
+                self.assertFalse((root / "Secrets.xcconfig").exists())
             written = config.read_text() if config.exists() else None
             mode = stat.S_IMODE(config.stat().st_mode) if config.exists() else None
             return result, written, mode
@@ -60,7 +62,7 @@ class XcodeCloudTests(unittest.TestCase):
                 self.assertIsNone(config)
 
     def test_no_scheme_workflow_start_or_legacy_fixture_coupling(self):
-        for start in ("manual", "pull_request", "branch_push", ""):
+        for start in ("manual", "pr_open", "push", ""):
             with self.subTest(start=start):
                 result, config, _ = self.run_hook({
                     "CI_XCODEBUILD_ACTION": "build-for-testing",
@@ -70,11 +72,16 @@ class XcodeCloudTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIsNone(config)
 
-    def test_test_phase_does_not_overwrite_existing_archive_configuration(self):
-        result, config, _ = self.run_hook({"CI_XCODEBUILD_ACTION": "build-for-testing"},
-                                          existing=EXPECTED_CONFIG)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(config, EXPECTED_CONFIG)
+    def test_test_build_rejects_existing_config_without_touching_it(self):
+        for filename in ("Secrets.xcconfig", "Local.xcconfig"):
+            with self.subTest(filename=filename):
+                result, config, _ = self.run_hook({"CI_XCODEBUILD_ACTION": "build-for-testing"},
+                                                  existing=EXPECTED_CONFIG, config_filename=filename)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Use a clean checkout", result.stderr)
+                self.assertFalse(any(line.partition(" = ")[2] in result.stdout + result.stderr
+                                     for line in EXPECTED_CONFIG.splitlines()), "Hook printed a config value")
+                self.assertEqual(config, EXPECTED_CONFIG)
 
     def test_inherited_service_values_fail_without_writing_config(self):
         for action in ("build-for-testing", "test-without-building"):

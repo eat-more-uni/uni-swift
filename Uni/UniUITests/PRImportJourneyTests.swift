@@ -1,4 +1,6 @@
 #if DEBUG && targetEnvironment(simulator)
+import CoreGraphics
+import Foundation
 import XCTest
 
 /// Selected by the shared Uni PR Verification test plan.
@@ -64,15 +66,19 @@ final class PRImportJourneyTests: XCTestCase {
     func testEnterDismissReopenHasOneImportRoute() {
         let app = launch("success")
         let initial = state(app, surface: "library")
-        for _ in 0..<2 {
-            openRoute(app)
-            let link = app.textFields["import-url"]
-            waitForHittable(link)
-            link.swipeUp()
-            XCTAssertTrue(link.waitForNonExistence(timeout: 5))
-            waitForHittable(app.buttons["library-new-recipe"])
-        }
+        openRoute(app)
+        let link = app.textFields["import-url"]
+        waitForHittable(link)
+        // The New panel is a bottom sheet. Pull its header down, clear of the
+        // navigation content, instead of swiping up inside the text field.
+        let header = app.staticTexts["New"]
+        waitForHittable(header)
+        let start = header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.94))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        XCTAssertTrue(link.waitForNonExistence(timeout: 5))
         XCTAssertEqual(state(app, surface: "library"), initial)
+        openRoute(app)
     }
 
     @MainActor
