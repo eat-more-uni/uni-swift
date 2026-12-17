@@ -2,7 +2,7 @@
 """Execute the production import model with Linux-only dependency doubles.
 
 Requires Swift 6.2+. This does not compile SwiftUI/UIKit, decode real covers,
-exercise URLSession or build the app/extension. See docs/import-reliability.md.
+exercise URLSession or build the app/extension.
 """
 import argparse
 import os

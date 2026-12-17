@@ -1,6 +1,9 @@
 var RecipePagePreprocessor = function () {};
 RecipePagePreprocessor.prototype = {
     run: function (extensionContext) {
+        var ingredientBudget = 3200;
+        var instructionBudget = 3700;
+
         function clean(value) {
             return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
         }
@@ -18,16 +21,14 @@ RecipePagePreprocessor.prototype = {
             return result;
         }
 
-        function recipeIn(value) {
-            if (!value || typeof value !== "object") return null;
+        function* recipesIn(value) {
+            if (!value || typeof value !== "object") return;
             var kind = value["@type"];
-            if (kind === "Recipe" || (Array.isArray(kind) && kind.indexOf("Recipe") !== -1)) return value;
+            if (kind === "Recipe" || (Array.isArray(kind) && kind.indexOf("Recipe") !== -1)) yield value;
             var children = Array.isArray(value) ? value : (value["@graph"] || []);
             for (var i = 0; i < children.length; i++) {
-                var found = recipeIn(children[i]);
-                if (found) return found;
+                yield* recipesIn(children[i]);
             }
-            return null;
         }
 
         function steps(value) {
@@ -44,6 +45,26 @@ RecipePagePreprocessor.prototype = {
             });
         }
 
+        function structuredRecipe(scripts, pageTitle) {
+            var partial;
+            for (var i = 0; i < scripts.length; i++) {
+                try {
+                    for (var recipe of recipesIn(JSON.parse(scripts[i].textContent))) {
+                        var ingredients = bounded(Array.isArray(recipe.recipeIngredient)
+                            ? recipe.recipeIngredient : [recipe.recipeIngredient], ingredientBudget);
+                        var instructions = bounded(steps(recipe.recipeInstructions), instructionBudget);
+                        if (!ingredients.length && !instructions.length) continue;
+                        var candidate = { recipe: recipe, ingredients: ingredients, instructions: instructions };
+                        if (ingredients.length && instructions.length) return candidate;
+                        if (!partial && pageTitle && clean(recipe.name).toLowerCase() === pageTitle.toLowerCase()) {
+                            partial = candidate;
+                        }
+                    }
+                } catch (_) {}
+            }
+            return partial;
+        }
+
         function absoluteImage(value) {
             if (Array.isArray(value)) return absoluteImage(value[0]);
             if (value && typeof value === "object") return absoluteImage(value.url || value.contentUrl);
@@ -54,48 +75,46 @@ RecipePagePreprocessor.prototype = {
             } catch (_) { return ""; }
         }
 
-        var title = clean(document.querySelector("h1")?.innerText || document.title).slice(0, 180);
-        var ingredients = [];
-        var instructions = [];
+        var pageTitle = clean(document.querySelector("h1")?.innerText || document.title);
+        var title = pageTitle.slice(0, 180);
         var notes = [];
         var imageURL = "";
-        var scripts = document.querySelectorAll('script[type="application/ld+json"]');
-        for (var i = 0; i < scripts.length; i++) {
-            try {
-                var recipe = recipeIn(JSON.parse(scripts[i].textContent));
-                if (recipe && (recipe.recipeIngredient || recipe.recipeInstructions)) {
-                    title = clean(recipe.name || title).slice(0, 180);
-                    ingredients = Array.isArray(recipe.recipeIngredient)
-                        ? recipe.recipeIngredient : (recipe.recipeIngredient ? [recipe.recipeIngredient] : []);
-                    instructions = steps(recipe.recipeInstructions);
-                    if (recipe.description) notes = [recipe.description];
-                    imageURL = absoluteImage(recipe.image);
-                    break;
-                }
-            } catch (_) {}
+        var structured = structuredRecipe(document.querySelectorAll('script[type="application/ld+json"]'), pageTitle);
+        var ingredients = structured?.ingredients || [];
+        var instructions = structured?.instructions || [];
+
+        if (!ingredients.length || !instructions.length) {
+            var visibleIngredients = bounded(visible('[itemprop="recipeIngredient"], .wprm-recipe-ingredient, .tasty-recipes-ingredients li'), ingredientBudget);
+            var visibleInstructions = bounded(visible('[itemprop="recipeInstructions"], .wprm-recipe-instruction-text, .tasty-recipes-instructions li'), instructionBudget);
+            if (visibleIngredients.length && visibleInstructions.length) {
+                // A complete card is better evidence than mixing two sources.
+                structured = undefined;
+                ingredients = visibleIngredients;
+                instructions = visibleInstructions;
+            } else {
+                if (!ingredients.length) ingredients = visibleIngredients;
+                if (!instructions.length) instructions = visibleInstructions;
+            }
         }
 
-        // Fill only the missing half: replacing both discards usable JSON-LD
-        // on pages whose other half is available only in visible markup.
-        if (!ingredients.length) {
-            ingredients = visible('[itemprop="recipeIngredient"], .wprm-recipe-ingredient, .tasty-recipes-ingredients li');
-        }
-        if (!instructions.length) {
-            instructions = visible('[itemprop="recipeInstructions"], .wprm-recipe-instruction-text, .tasty-recipes-instructions li');
+        var hasRecipe = ingredients.length > 0 && instructions.length > 0;
+        // Metadata follows the extracted recipe, not an unusable structured record.
+        if (structured && hasRecipe) {
+            title = clean(structured.recipe.name || title).slice(0, 180);
+            if (structured.recipe.description) notes = [structured.recipe.description];
+            imageURL = absoluteImage(structured.recipe.image);
         }
 
         if (!notes.length) {
             notes = visible('.wprm-recipe-notes, .tasty-recipes-notes, .recipe-notes');
         }
-        ingredients = bounded(ingredients, 3200);
-        instructions = bounded(instructions, 3700);
         notes = bounded(notes, 450);
         var postImage = document.querySelector('.post-body img, .entry-content img, article img');
         var ogImage = document.querySelector('meta[property="og:image"]');
         imageURL = imageURL || absoluteImage(postImage && (
             postImage.getAttribute("data-original") || postImage.currentSrc || postImage.src
         )) || absoluteImage(ogImage && ogImage.content);
-        var text = ingredients.length && instructions.length
+        var text = hasRecipe
             ? [title, "Ingredients", ingredients.join("\n"), "Instructions", instructions.join("\n")]
                 .concat(notes.length ? ["Notes", notes.join("\n")] : []).join("\n")
             : "";

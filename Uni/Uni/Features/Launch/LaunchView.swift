@@ -21,9 +21,21 @@ struct LaunchMascotFrameKey: PreferenceKey {
 extension View {
     /// Marks this mascot as where the launch animation's mascot lands.
     func launchMascotTarget() -> some View {
-        background {
-            GeometryReader { proxy in
-                Color.clear.preference(key: LaunchMascotFrameKey.self, value: proxy.frame(in: .global))
+        modifier(LaunchMascotTarget())
+    }
+}
+
+/// Reports its frame only while the launch covers the app, so the
+/// preference stops costing layout passes once the launch is gone.
+private struct LaunchMascotTarget: ViewModifier {
+    @Environment(\.isLaunching) private var isLaunching
+
+    func body(content: Content) -> some View {
+        content.background {
+            if isLaunching {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: LaunchMascotFrameKey.self, value: proxy.frame(in: .global))
+                }
             }
         }
     }
@@ -31,16 +43,22 @@ extension View {
 
 /// Covers the app on a cold start with the `launch` artboard: the wordmark
 /// writes itself, the view dives into the i's dot, and the dot pops into the
-/// mascot. As the mascot starts to wave, the canvas fades to reveal the screen
+/// mascot. Partway through the wave, the canvas fades to reveal the screen
 /// beneath and the mascot glides onto `target`, or, with no target, shrinks
 /// away. Once the wave ends, the screen's own mascot takes over. A tap while
 /// the wordmark writes jumps ahead to the dot. If the app isn't ready when
 /// the wave is due, the mascot holds in the center, loading, until it is.
+/// The animation waits on its first frame until the screen beneath has
+/// built, since that first build stalls the main thread and would freeze
+/// the writing partway.
 struct LaunchCover: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var rig: LaunchRig?
     @State private var isRevealing = false
     @State private var startedAt = Date.now
+    @State private var hasStarted = false
+    /// `isReady`, kept where the start task can see it change.
+    @State private var screenIsReady = false
     @State private var hasSkipped = false
     @State private var isDue = false
     @State private var hasHeldTooLong = false
@@ -75,12 +93,16 @@ struct LaunchCover: View {
             let rig = rig ?? LaunchRig()
             self.rig = rig
             rig.setInk(ink)
-            startedAt = .now
         }
+        .onChange(of: isReady, initial: true) { screenIsReady = isReady }
+        .task { await start() }
         .onChange(of: colorScheme) { rig?.setInk(ink) }
         // A skip restarts the countdown from the dot.
-        .task(id: hasSkipped) {
-            try? await Task.sleep(for: hasSkipped ? LaunchLayout.revealDelayFromDot : LaunchLayout.revealDelay)
+        .task(id: [hasStarted, hasSkipped]) {
+            guard hasStarted else { return }
+            try? await Task.sleep(
+                for: (hasSkipped ? LaunchLayout.revealDelayFromDot : LaunchLayout.revealDelay) + LaunchLayout.waveHold
+            )
             guard !Task.isCancelled else { return }
             isDue = true
             try? await Task.sleep(for: LaunchLayout.maxHold)
@@ -93,6 +115,24 @@ struct LaunchCover: View {
         .onChange(of: canReveal) {
             if canReveal { reveal() }
         }
+    }
+
+    /// Plays once the screen beneath is ready and the main thread has run a
+    /// few frames on time, so its first layout is done; or once a slow
+    /// session check has kept the cover still long enough.
+    private func start() async {
+        let deadline = ContinuousClock.now + LaunchLayout.maxStartWait
+        var framesOnTime = 0
+        while framesOnTime < LaunchLayout.calmFrames, ContinuousClock.now < deadline {
+            let asked = ContinuousClock.now
+            try? await Task.sleep(for: .milliseconds(16))
+            let isOnTime = ContinuousClock.now - asked < .milliseconds(40)
+            framesOnTime = screenIsReady && isOnTime ? framesOnTime + 1 : 0
+        }
+        guard !Task.isCancelled else { return }
+        rig?.play()
+        startedAt = .now
+        hasStarted = true
     }
 
     private var canReveal: Bool {
@@ -108,7 +148,7 @@ struct LaunchCover: View {
         rig?.setLoading(false)
         withAnimation(Self.reveal) { isRevealing = true }
         Task {
-            try? await Task.sleep(for: wasHeld ? LaunchLayout.moveDuration : LaunchLayout.waveDuration)
+            try? await Task.sleep(for: wasHeld ? LaunchLayout.moveDuration : LaunchLayout.waveRemainder)
             finish()
         }
     }
@@ -120,7 +160,7 @@ struct LaunchCover: View {
     }
 
     private func skip() {
-        guard !hasSkipped, Date.now.timeIntervalSince(startedAt) < LaunchLayout.writeSeconds else { return }
+        guard hasStarted, !hasSkipped, Date.now.timeIntervalSince(startedAt) < LaunchLayout.writeSeconds else { return }
         rig?.skipToDot()
         hasSkipped = true
     }
@@ -165,10 +205,19 @@ nonisolated enum LaunchLayout {
     static let revealDelayFromDot = Duration.seconds(waveFrame / framesPerSecond)
     /// The rig's `wave` timeline.
     static let waveDuration = Duration.seconds(1.2)
+    /// How long the mascot waves in the center before the app fades in.
+    static let waveHold = Duration.milliseconds(700)
+    /// The rest of the wave once the reveal starts, but never less than the
+    /// move onto the target.
+    static let waveRemainder = max(waveDuration - waveHold, moveDuration)
     /// How long the mascot takes to settle onto its target.
     static let moveDuration = Duration.milliseconds(600)
     /// The longest the mascot holds for an app that isn't ready.
     static let maxHold = Duration.seconds(3)
+    /// The longest the first frame waits for the screen beneath.
+    static let maxStartWait = Duration.milliseconds(800)
+    /// Frames the main thread must keep up with before the animation plays.
+    static let calmFrames = 4
 
     /// The mascot's frame once the artboard is fitted, centered, into
     /// `bounds`.
@@ -206,6 +255,7 @@ private final class LaunchRig {
             stateMachineName: "State Machine 1",
             fit: .contain,
             alignment: .center,
+            autoPlay: false,
             artboardName: "launch"
         )
         model.enableAutoBind { [weak self] instance in
@@ -213,8 +263,20 @@ private final class LaunchRig {
         }
     }
 
+    /// Capped at 60 fps: the artboard fills the screen, so redrawing it at
+    /// ProMotion's 120 fps doubles the GPU work for no visible gain.
     var view: AnyView? {
-        rive.map { AnyView($0.view()) }
+        rive.map { rive in
+            AnyView(rive.view().onAppear {
+                rive.setPreferredFramesPerSecond(preferredFramesPerSecond: Self.framesPerSecond)
+            })
+        }
+    }
+
+    private static let framesPerSecond = 60
+
+    func play() {
+        rive?.play()
     }
 
     func setInk(_ color: UIColor) {

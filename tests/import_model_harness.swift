@@ -53,6 +53,27 @@ struct ImportModelHarness {
             print("\(value ? "PASS" : "FAIL"): \(label)")
             if !value { failures += 1 }
         }
+        do {
+            let gate = Gate()
+            let store = RecipeStore()
+            var extractions = 0
+            store.extract = {
+                extractions += 1
+                return ImportedRecipe(title: "Cancelled before start")
+            }
+            let model = RecipeImportViewModel()
+            model.url = "https://example.com/recipe"
+            let task = Task {
+                await gate.wait()
+                await model.start(using: store)
+            }
+            await gate.waitUntilEntered()
+            task.cancel()
+            gate.release()
+            await task.value
+            check(extractions == 0 && !model.isImporting && model.result == nil,
+                  "already-cancelled task does not start extraction")
+        }
         // Cancellation of the Task alone used to leave isImporting stuck true.
         do {
             let gate = Gate()

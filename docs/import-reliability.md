@@ -6,6 +6,13 @@ This branch is based on PR [#124](https://github.com/eat-more-uni/uni-swift/pull
 (`bugbash/import-navigation`, inspected head
 `c46396a5322fbef0787f95c2d3c774f4120ad4e2`). It does not modify the old stack.
 
+The Safari parser and in-app cancellation fixes already landed independently in
+[#138](https://github.com/eat-more-uni/uni-swift/pull/138) and
+[#139](https://github.com/eat-more-uni/uni-swift/pull/139). This branch includes
+those exact implementations and fixtures from `main` rather than restoring
+older versions. Its outstanding change is the draft-only Share save and reopen
+handoff. The console evidence below is historical, not current fixture totals.
+
 **The owner-reported crash remains unresolved.** No failing public URL,
 symbolicated crash/jetsam report, device reproduction, or Xcode runner was
 available. The synthetic failures below demonstrate state/content reliability

@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 Authenticated = Annotated[tuple[Client, str], Depends(current_user)]
 limiter = RateLimiter()
 image_limiter = RateLimiter()
+# Social sites whose caption import has been checked against a live public post.
+SOCIAL_PLATFORMS = frozenset({"instagram", "tiktok", "youtube"})
 
 
 class ImportRequest(BaseModel):
@@ -88,8 +90,7 @@ def import_recipe(
 ) -> dict[str, Any]:
     platform = social_platform(request.url)
     if platform:
-        enabled = {value.strip() for value in os.getenv("SOCIAL_ENABLED_PLATFORMS", "").split(",")}
-        if os.getenv("SOCIAL_EGRESS_VERIFIED") != "1" or platform not in enabled:
+        if os.getenv("SOCIAL_EGRESS_VERIFIED") != "1" or platform not in SOCIAL_PLATFORMS:
             raise RecipeAPIError(
                 "social_unavailable",
                 "Import from this social site is not available yet. Create manually.",
