@@ -1,6 +1,9 @@
 var RecipePagePreprocessor = function () {};
 RecipePagePreprocessor.prototype = {
     run: function (extensionContext) {
+        var ingredientBudget = 3200;
+        var instructionBudget = 3700;
+
         function clean(value) {
             return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
         }
@@ -18,16 +21,14 @@ RecipePagePreprocessor.prototype = {
             return result;
         }
 
-        function recipeIn(value) {
-            if (!value || typeof value !== "object") return null;
+        function* recipesIn(value) {
+            if (!value || typeof value !== "object") return;
             var kind = value["@type"];
-            if (kind === "Recipe" || (Array.isArray(kind) && kind.indexOf("Recipe") !== -1)) return value;
+            if (kind === "Recipe" || (Array.isArray(kind) && kind.indexOf("Recipe") !== -1)) yield value;
             var children = Array.isArray(value) ? value : (value["@graph"] || []);
             for (var i = 0; i < children.length; i++) {
-                var found = recipeIn(children[i]);
-                if (found) return found;
+                yield* recipesIn(children[i]);
             }
-            return null;
         }
 
         function steps(value) {
@@ -42,6 +43,24 @@ RecipePagePreprocessor.prototype = {
             return Array.prototype.map.call(document.querySelectorAll(selector), function (node) {
                 return node.innerText || "";
             });
+        }
+
+        function structuredRecipe(scripts) {
+            var partial;
+            for (var i = 0; i < scripts.length; i++) {
+                try {
+                    for (var recipe of recipesIn(JSON.parse(scripts[i].textContent))) {
+                        var ingredients = bounded(Array.isArray(recipe.recipeIngredient)
+                            ? recipe.recipeIngredient : [recipe.recipeIngredient], ingredientBudget);
+                        var instructions = bounded(steps(recipe.recipeInstructions), instructionBudget);
+                        if (!ingredients.length && !instructions.length) continue;
+                        var candidate = { recipe: recipe, ingredients: ingredients, instructions: instructions };
+                        if (ingredients.length && instructions.length) return candidate;
+                        if (!partial) partial = candidate;
+                    }
+                } catch (_) {}
+            }
+            return partial;
         }
 
         function absoluteImage(value) {
@@ -59,32 +78,25 @@ RecipePagePreprocessor.prototype = {
         var instructions = [];
         var notes = [];
         var imageURL = "";
-        var scripts = document.querySelectorAll('script[type="application/ld+json"]');
-        for (var i = 0; i < scripts.length; i++) {
-            try {
-                var recipe = recipeIn(JSON.parse(scripts[i].textContent));
-                if (recipe && recipe.recipeIngredient && recipe.recipeInstructions) {
-                    title = clean(recipe.name || title).slice(0, 180);
-                    ingredients = Array.isArray(recipe.recipeIngredient)
-                        ? recipe.recipeIngredient : [recipe.recipeIngredient];
-                    instructions = steps(recipe.recipeInstructions);
-                    if (recipe.description) notes = [recipe.description];
-                    imageURL = absoluteImage(recipe.image);
-                    break;
-                }
-            } catch (_) {}
+        var structured = structuredRecipe(document.querySelectorAll('script[type="application/ld+json"]'));
+        if (structured) {
+            title = clean(structured.recipe.name || title).slice(0, 180);
+            ingredients = structured.ingredients;
+            instructions = structured.instructions;
+            if (structured.recipe.description) notes = [structured.recipe.description];
+            imageURL = absoluteImage(structured.recipe.image);
         }
 
-        if (!ingredients.length || !instructions.length) {
-            ingredients = visible('[itemprop="recipeIngredient"], .wprm-recipe-ingredient, .tasty-recipes-ingredients li');
-            instructions = visible('[itemprop="recipeInstructions"], .wprm-recipe-instruction-text, .tasty-recipes-instructions li');
+        if (!ingredients.length) {
+            ingredients = bounded(visible('[itemprop="recipeIngredient"], .wprm-recipe-ingredient, .tasty-recipes-ingredients li'), ingredientBudget);
+        }
+        if (!instructions.length) {
+            instructions = bounded(visible('[itemprop="recipeInstructions"], .wprm-recipe-instruction-text, .tasty-recipes-instructions li'), instructionBudget);
         }
 
         if (!notes.length) {
             notes = visible('.wprm-recipe-notes, .tasty-recipes-notes, .recipe-notes');
         }
-        ingredients = bounded(ingredients, 3200);
-        instructions = bounded(instructions, 3700);
         notes = bounded(notes, 450);
         var postImage = document.querySelector('.post-body img, .entry-content img, article img');
         var ogImage = document.querySelector('meta[property="og:image"]');
