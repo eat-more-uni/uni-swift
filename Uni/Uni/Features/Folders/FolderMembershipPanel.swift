@@ -64,16 +64,16 @@ struct FolderMembershipPanel: View {
 
     /// Shows the change at once and undoes it if the save fails.
     private func toggle(_ folder: Folder) async {
-        let before = folderIDs
-        let assigned = !before.contains(folder.id)
-        folderIDs = FolderMembership.toggling(folder.id, in: before)
-        pending.insert(folder.id)
+        guard pending.insert(folder.id).inserted else { return }
         defer { pending.remove(folder.id) }
+        let assigned = !folderIDs.contains(folder.id)
+        folderIDs = FolderMembership.setting(folder.id, assigned: assigned, in: folderIDs)
         do {
             try await store.setFolder(folder.id, for: recipeID, assigned: assigned)
             errorMessage = nil
         } catch {
-            folderIDs = before
+            // Other folder writes can finish while this one is in flight.
+            folderIDs = FolderMembership.setting(folder.id, assigned: !assigned, in: folderIDs)
             errorMessage = "Couldn’t update \(folder.name). Try again."
         }
     }
@@ -106,7 +106,10 @@ nonisolated enum FolderMembership {
         return folders.first { $0.permanentKind == .saved }?.id
     }
 
-    static func toggling(_ folderID: UUID, in folderIDs: [UUID]) -> [UUID] {
-        folderIDs.contains(folderID) ? folderIDs.filter { $0 != folderID } : folderIDs + [folderID]
+    static func setting(_ folderID: UUID, assigned: Bool, in folderIDs: [UUID]) -> [UUID] {
+        if assigned {
+            return folderIDs.contains(folderID) ? folderIDs : folderIDs + [folderID]
+        }
+        return folderIDs.filter { $0 != folderID }
     }
 }
