@@ -137,7 +137,8 @@ final class RecipeImportViewModel {
     func start(using store: RecipeStore) async {
         let requestURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
         let requestText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard importingText ? !requestText.isEmpty : !requestURL.isEmpty else { return }
+        guard !Task.isCancelled,
+              importingText ? !requestText.isEmpty : !requestURL.isEmpty else { return }
 
         let requestID = UUID()
         activeRequestID = requestID
@@ -146,6 +147,13 @@ final class RecipeImportViewModel {
         coverWarning = nil
         failure = nil
         isImporting = true
+        // Every exit releases only its own request, including cancellation.
+        defer {
+            if activeRequestID == requestID {
+                activeRequestID = nil
+                isImporting = false
+            }
+        }
 
         do {
             let imported: ImportedRecipe
@@ -158,15 +166,18 @@ final class RecipeImportViewModel {
                 imported = try await store.importRecipe(from: requestURL)
             }
             guard activeRequestID == requestID, !Task.isCancelled else { return }
+            var preparedCover: Data?
+            var preparedCoverWarning: String?
             if let imageURL = imported.imageURL {
                 do {
                     let cover = try await store.importCover(from: imageURL)
+                    guard activeRequestID == requestID, !Task.isCancelled else { return }
                     let mimeType = cover.contentType.split(separator: ";", maxSplits: 1)
                         .first.map(String.init) ?? ""
                     guard let contentType = UTType(mimeType: mimeType) else {
                         throw CoverError.notImage
                     }
-                    coverData = try CoverUpload.prepareImportedCover(
+                    preparedCover = try CoverUpload.prepareImportedCover(
                         data: cover.data,
                         contentTypes: [contentType],
                         sourceURL: imported.sourceURL
@@ -174,10 +185,13 @@ final class RecipeImportViewModel {
                 } catch is CancellationError {
                     return
                 } catch {
-                    coverWarning = "Cover image"
+                    preparedCoverWarning = "Cover image"
                 }
             }
             guard activeRequestID == requestID, !Task.isCancelled else { return }
+            // Superseded cover requests cannot overwrite the next import.
+            coverData = preparedCover
+            coverWarning = preparedCoverWarning
             result = imported
         } catch {
             guard activeRequestID == requestID, !Task.isCancelled else { return }
@@ -190,10 +204,6 @@ final class RecipeImportViewModel {
                 )
             }
         }
-
-        guard activeRequestID == requestID else { return }
-        activeRequestID = nil
-        isImporting = false
     }
 
     func cancel() {
@@ -449,6 +459,7 @@ struct RecipeImportView: View {
         importTask?.cancel()
         importTask = Task {
             await importer.start(using: store)
+            guard !Task.isCancelled else { return }
             if let result = importer.result {
                 revealedResult = result
                 buildEditor(
