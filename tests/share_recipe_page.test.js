@@ -96,10 +96,12 @@ test("returns only the URL when no recipe evidence is present", () => {
 test("keeps structured ingredients when instructions are only in the visible card", () => {
     const result = preprocess({
         "@type": "Recipe", name: "Partial Toast", recipeIngredient: ["1 slice bread"],
+        image: "/toast.jpg", description: "Serve warm.",
     }, {
         [instructionSelector]: [{ innerText: "Toast the bread." }],
     });
-    assert.equal(result.text, "Partial Toast\nIngredients\n1 slice bread\nInstructions\nToast the bread.");
+    assert.equal(result.text, "Partial Toast\nIngredients\n1 slice bread\nInstructions\nToast the bread.\nNotes\nServe warm.");
+    assert.equal(result.imageURL, "https://example.com/toast.jpg");
 });
 
 test("keeps structured instructions when structured ingredients are blank", () => {
@@ -136,4 +138,14 @@ test("does not combine ingredients and instructions from different structured re
         "@type": "Recipe", name: "Another suggestion", recipeInstructions: "Roast the broccoli.",
     }] });
     assert.equal(result.text, "");
+    assert.equal(result.imageURL, "");
+});
+
+test("keeps the page title and cover when an incomplete record falls back to article text", () => {
+    const result = preprocess(partialRecipe, {
+        article: [{ innerText: "Ingredients\n1 slice bread\nInstructions\nToast the bread." }],
+        'meta[property="og:image"]': [{ content: "/toast.jpg" }],
+    });
+    assert.equal(result.text, "Toast\nIngredients\n1 slice bread\nInstructions\nToast the bread.");
+    assert.equal(result.imageURL, "https://example.com/toast.jpg");
 });

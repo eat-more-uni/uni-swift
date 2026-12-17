@@ -74,24 +74,25 @@ RecipePagePreprocessor.prototype = {
         }
 
         var title = clean(document.querySelector("h1")?.innerText || document.title).slice(0, 180);
-        var ingredients = [];
-        var instructions = [];
         var notes = [];
         var imageURL = "";
         var structured = structuredRecipe(document.querySelectorAll('script[type="application/ld+json"]'));
-        if (structured) {
-            title = clean(structured.recipe.name || title).slice(0, 180);
-            ingredients = structured.ingredients;
-            instructions = structured.instructions;
-            if (structured.recipe.description) notes = [structured.recipe.description];
-            imageURL = absoluteImage(structured.recipe.image);
-        }
+        var ingredients = structured?.ingredients || [];
+        var instructions = structured?.instructions || [];
 
         if (!ingredients.length) {
             ingredients = bounded(visible('[itemprop="recipeIngredient"], .wprm-recipe-ingredient, .tasty-recipes-ingredients li'), ingredientBudget);
         }
         if (!instructions.length) {
             instructions = bounded(visible('[itemprop="recipeInstructions"], .wprm-recipe-instruction-text, .tasty-recipes-instructions li'), instructionBudget);
+        }
+
+        var hasRecipe = ingredients.length > 0 && instructions.length > 0;
+        // Metadata follows the extracted recipe, not an unusable structured record.
+        if (structured && hasRecipe) {
+            title = clean(structured.recipe.name || title).slice(0, 180);
+            if (structured.recipe.description) notes = [structured.recipe.description];
+            imageURL = absoluteImage(structured.recipe.image);
         }
 
         if (!notes.length) {
@@ -103,7 +104,7 @@ RecipePagePreprocessor.prototype = {
         imageURL = imageURL || absoluteImage(postImage && (
             postImage.getAttribute("data-original") || postImage.currentSrc || postImage.src
         )) || absoluteImage(ogImage && ogImage.content);
-        var text = ingredients.length && instructions.length
+        var text = hasRecipe
             ? [title, "Ingredients", ingredients.join("\n"), "Instructions", instructions.join("\n")]
                 .concat(notes.length ? ["Notes", notes.join("\n")] : []).join("\n")
             : "";
