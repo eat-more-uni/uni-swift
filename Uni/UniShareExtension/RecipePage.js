@@ -45,7 +45,7 @@ RecipePagePreprocessor.prototype = {
             });
         }
 
-        function structuredRecipe(scripts) {
+        function structuredRecipe(scripts, pageTitle) {
             var partial;
             for (var i = 0; i < scripts.length; i++) {
                 try {
@@ -56,7 +56,9 @@ RecipePagePreprocessor.prototype = {
                         if (!ingredients.length && !instructions.length) continue;
                         var candidate = { recipe: recipe, ingredients: ingredients, instructions: instructions };
                         if (ingredients.length && instructions.length) return candidate;
-                        if (!partial) partial = candidate;
+                        if (!partial && pageTitle && clean(recipe.name).toLowerCase() === pageTitle.toLowerCase()) {
+                            partial = candidate;
+                        }
                     }
                 } catch (_) {}
             }
@@ -73,18 +75,26 @@ RecipePagePreprocessor.prototype = {
             } catch (_) { return ""; }
         }
 
-        var title = clean(document.querySelector("h1")?.innerText || document.title).slice(0, 180);
+        var pageTitle = clean(document.querySelector("h1")?.innerText || document.title);
+        var title = pageTitle.slice(0, 180);
         var notes = [];
         var imageURL = "";
-        var structured = structuredRecipe(document.querySelectorAll('script[type="application/ld+json"]'));
+        var structured = structuredRecipe(document.querySelectorAll('script[type="application/ld+json"]'), pageTitle);
         var ingredients = structured?.ingredients || [];
         var instructions = structured?.instructions || [];
 
-        if (!ingredients.length) {
-            ingredients = bounded(visible('[itemprop="recipeIngredient"], .wprm-recipe-ingredient, .tasty-recipes-ingredients li'), ingredientBudget);
-        }
-        if (!instructions.length) {
-            instructions = bounded(visible('[itemprop="recipeInstructions"], .wprm-recipe-instruction-text, .tasty-recipes-instructions li'), instructionBudget);
+        if (!ingredients.length || !instructions.length) {
+            var visibleIngredients = bounded(visible('[itemprop="recipeIngredient"], .wprm-recipe-ingredient, .tasty-recipes-ingredients li'), ingredientBudget);
+            var visibleInstructions = bounded(visible('[itemprop="recipeInstructions"], .wprm-recipe-instruction-text, .tasty-recipes-instructions li'), instructionBudget);
+            if (visibleIngredients.length && visibleInstructions.length) {
+                // A complete card is better evidence than mixing two sources.
+                structured = undefined;
+                ingredients = visibleIngredients;
+                instructions = visibleInstructions;
+            } else {
+                if (!ingredients.length) ingredients = visibleIngredients;
+                if (!instructions.length) instructions = visibleInstructions;
+            }
         }
 
         var hasRecipe = ingredients.length > 0 && instructions.length > 0;

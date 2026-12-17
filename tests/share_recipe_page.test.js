@@ -95,23 +95,23 @@ test("returns only the URL when no recipe evidence is present", () => {
 
 test("keeps structured ingredients when instructions are only in the visible card", () => {
     const result = preprocess({
-        "@type": "Recipe", name: "Partial Toast", recipeIngredient: ["1 slice bread"],
+        "@type": "Recipe", name: "TOAST", recipeIngredient: ["1 slice bread"],
         image: "/toast.jpg", description: "Serve warm.",
     }, {
         [instructionSelector]: [{ innerText: "Toast the bread." }],
     });
-    assert.equal(result.text, "Partial Toast\nIngredients\n1 slice bread\nInstructions\nToast the bread.\nNotes\nServe warm.");
+    assert.equal(result.text, "TOAST\nIngredients\n1 slice bread\nInstructions\nToast the bread.\nNotes\nServe warm.");
     assert.equal(result.imageURL, "https://example.com/toast.jpg");
 });
 
 test("keeps structured instructions when structured ingredients are blank", () => {
     const result = preprocess({
-        "@type": "Recipe", name: "Partial Toast", recipeIngredient: ["  "],
+        "@type": "Recipe", name: "Toast", recipeIngredient: ["  "],
         recipeInstructions: [{ text: "Toast the bread." }],
     }, {
         [ingredientSelector]: [{ innerText: "1 slice bread" }],
     });
-    assert.equal(result.text, "Partial Toast\nIngredients\n1 slice bread\nInstructions\nToast the bread.");
+    assert.equal(result.text, "Toast\nIngredients\n1 slice bread\nInstructions\nToast the bread.");
 });
 
 const partialRecipe = {
@@ -148,4 +148,28 @@ test("keeps the page title and cover when an incomplete record falls back to art
     });
     assert.equal(result.text, "Toast\nIngredients\n1 slice bread\nInstructions\nToast the bread.");
     assert.equal(result.imageURL, "https://example.com/toast.jpg");
+});
+
+test("prefers a complete visible card to a partial structured record even if their titles match", () => {
+    const result = preprocess({ ...partialRecipe, name: "Toast" }, {
+        [ingredientSelector]: [{ innerText: "1 slice bread" }],
+        [instructionSelector]: [{ innerText: "Toast the bread." }],
+        'meta[property="og:image"]': [{ content: "/toast.jpg" }],
+    });
+    assert.equal(result.text, "Toast\nIngredients\n1 slice bread\nInstructions\nToast the bread.");
+    assert.equal(result.imageURL, "https://example.com/toast.jpg");
+});
+
+test("does not combine an unrelated partial recipe with the visible instructions", () => {
+    const result = preprocess(partialRecipe, {
+        [instructionSelector]: [{ innerText: "Toast the bread." }],
+    });
+    assert.equal(result.text, "");
+    assert.equal(result.imageURL, "");
+});
+
+test("does not use a matching partial record's cover without a complete recipe", () => {
+    const result = preprocess({ ...partialRecipe, name: "Toast" });
+    assert.equal(result.text, "");
+    assert.equal(result.imageURL, "");
 });
