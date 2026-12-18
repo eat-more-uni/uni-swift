@@ -7,7 +7,7 @@ struct SocialMealFeedView: View {
 
     var body: some View {
         UniScreen(cook?.displayName ?? "Feed", showsBack: cook != nil) {
-            SocialRemote(load: { try await SocialFeedClient.meals(profileID: cook?.id) }) { meals in
+            SocialRemote(load: { try await SocialFeedClient.meals(profileID: cook?.id) }, keepsOfflineContent: true) { meals in
                 let sections = SocialFeedSection(meals: meals)
                 ScrollView {
                     VStack(alignment: .leading, spacing: UniSpace.s6) {
@@ -216,13 +216,14 @@ private struct RecipeBookmarkButton: View {
     let id: UUID
     @State private var saved: Bool?
     @State private var isSaving = false
+    @State private var isChecking = false
     @State private var message: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s1) {
             if let saved {
-                Button(saved ? "Remove from Saved" : "Save to Kitchen", systemImage: saved ? "bookmark.fill" : "bookmark") {
-                    guard !isSaving else { return }
+                Button(saved ? "Remove from Saved" : "Save", systemImage: saved ? "bookmark.fill" : "bookmark") {
+                    guard !isSaving, !isChecking else { return }
                     isSaving = true
                     Task {
                         defer { isSaving = false }
@@ -231,24 +232,38 @@ private struct RecipeBookmarkButton: View {
                             try await SocialFeedClient.setBookmark(id, saved: !saved)
                             self.saved = !saved
                         } catch {
-                            message = "Couldn’t change Saved. Try again or check your invite."
+                            message = "Couldn’t change Saved. Try again."
                         }
                     }
                 }
-                .disabled(isSaving)
+                .disabled(isSaving || isChecking)
             }
             if let message {
                 Text(message).uniText(UniFont.meta).foregroundStyle(UniColor.ink3)
+                if saved == nil {
+                    Button("Retry loading Saved") { Task { await loadBookmark() } }
+                }
             }
         }
-        .task(id: id) {
-            do {
-                let current = try await SocialFeedClient.isBookmarked(id)
-                guard !Task.isCancelled else { return }
-                saved = current
-            } catch {
-                if !Task.isCancelled { message = "Couldn’t check Saved." }
-            }
+        .task(id: id) { await loadBookmark() }
+    }
+
+    private func loadBookmark() async {
+        guard !isSaving, !isChecking else { return }
+        isChecking = true
+        defer { isChecking = false }
+        message = nil
+        do {
+            let profile = try await SocialFeedClient.ownProfile()
+            guard !Task.isCancelled else { return }
+            guard profile != nil else { saved = nil; return }
+            let current = try await SocialFeedClient.isBookmarked(id)
+            guard !Task.isCancelled else { return }
+            saved = current
+        } catch {
+            guard !Task.isCancelled else { return }
+            saved = nil
+            message = "Couldn’t check Saved."
         }
     }
 }
@@ -256,6 +271,7 @@ private struct RecipeBookmarkButton: View {
 private struct SocialRemote<Value: Sendable, Content: View>: View {
     let load: () async throws -> Value
     var pendingTitle: String? = nil
+    var keepsOfflineContent = false
     @ViewBuilder let content: (Value) -> Content
     @State private var result: Result<Value, Error>?
     @State private var isLoading = false
@@ -298,7 +314,10 @@ private struct SocialRemote<Value: Sendable, Content: View>: View {
             guard !Task.isCancelled else { return }
             result = .success(value)
         } catch {
-            if !Task.isCancelled { result = .failure(error) }
+            guard !Task.isCancelled else { return }
+            if keepsOfflineContent, case .success = result,
+               SocialRefreshFailure.keepsPreviousContent(error) { return }
+            result = .failure(error)
         }
     }
 }

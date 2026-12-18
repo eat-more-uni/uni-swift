@@ -10,8 +10,8 @@ enum SocialFeedClient {
 
     static func meals(profileID: UUID? = nil) async throws -> [SocialMeal] {
         let query = supabase.from("social_meals").select(mealColumns)
-        if let profileID { _ = query.eq("profile_id", value: profileID.uuidString) }
-        return try await query
+        let scoped = profileID.map { query.eq("profile_id", value: $0.uuidString) } ?? query
+        return try await scoped
             .order("posted_at", ascending: false)
             .order("id", ascending: false)
             .limit(24)

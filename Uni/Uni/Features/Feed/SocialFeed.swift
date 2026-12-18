@@ -39,8 +39,8 @@ nonisolated struct SocialMeal: Decodable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// Chronological posts remain in order. The small shelf uses one recent meal
-/// per recipe, without pretending the first release has personalized ranking.
+/// Chronological posts remain in order. The shelf gives a first look at recipes
+/// that weren't already shown above it, without claiming personalized ranking.
 nonisolated struct SocialFeedSection: Sendable {
     let leadingMeals: [SocialMeal]
     let recommendations: [SocialMeal]
@@ -54,21 +54,32 @@ nonisolated struct SocialFeedSection: Sendable {
             remainingMeals = []
             return
         }
-        var seen = Set<UUID>()
+        let leading = meals.prefix(shelfPosition)
+        let remaining = meals.dropFirst(shelfPosition)
+        var seen = Set(leading.map(\.recipe.id))
         var candidates: [SocialMeal] = []
-        for meal in meals where seen.insert(meal.recipe.id).inserted {
+        for meal in remaining where seen.insert(meal.recipe.id).inserted {
             candidates.append(meal)
             if candidates.count == 6 { break }
         }
         let shelfCount = candidates.count >= 6 ? 6 : candidates.count >= 3 ? 3 : 0
         if shelfCount > 0 {
-            leadingMeals = Array(meals.prefix(shelfPosition))
+            leadingMeals = Array(leading)
             recommendations = Array(candidates.prefix(shelfCount))
-            remainingMeals = Array(meals.dropFirst(shelfPosition))
+            remainingMeals = Array(remaining)
         } else {
             leadingMeals = meals
             recommendations = []
             remainingMeals = []
         }
+    }
+}
+
+/// Public galleries can keep what they already showed if the network drops.
+/// An authoritative response (including withdrawal) is never treated as offline.
+nonisolated enum SocialRefreshFailure {
+    static func keepsPreviousContent(_ error: Error) -> Bool {
+        guard let error = error as? URLError else { return false }
+        return [.notConnectedToInternet, .networkConnectionLost, .timedOut].contains(error.code)
     }
 }

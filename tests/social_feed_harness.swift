@@ -35,15 +35,20 @@ struct SocialFeedHarness {
         expect(tooFew.recommendations.isEmpty && tooFew.leadingMeals == repeated,
                "many posts of too few distinct recipes do not fill a shelf with duplicates")
 
-        let rows = try (1...11).map { try meal($0, for: $0 % 4) }
+        let candidates = try [meal(9, for: 1)] + (10...13).map { try meal($0, for: $0) }
+        let rows = early + candidates
         let oneRow = SocialFeedSection(meals: rows)
-        expect(oneRow.recommendations == Array(rows.prefix(3)), "four distinct recipes produce one sparse row")
+        expect(oneRow.recommendations == Array(candidates[1...3]), "a sparse row skips recipes already shown above it")
         expect(oneRow.leadingMeals + oneRow.remainingMeals == rows && oneRow.leadingMeals.count == 8,
                "a shelf is inserted without reordering or removing posts")
 
-        let moreRows = try (1...13).map { try meal($0, for: ($0 - 1) / 2) }
-        let twoRows = SocialFeedSection(meals: moreRows)
-        expect(twoRows.recommendations == [0, 2, 4, 6, 8, 10].map { moreRows[$0] },
+        let later = try (9...22).map { try meal($0, for: 9 + ($0 - 9) / 2) }
+        let twoRows = SocialFeedSection(meals: early + later)
+        expect(twoRows.recommendations == [0, 2, 4, 6, 8, 10].map { later[$0] },
                "a full shelf uses six distinct originals and their newest photo")
+        expect(SocialRefreshFailure.keepsPreviousContent(URLError(.notConnectedToInternet)),
+               "an interrupted refresh can keep an already-loaded gallery")
+        expect(!SocialRefreshFailure.keepsPreviousContent(URLError(.badServerResponse)),
+               "a server rejection is not treated as offline content")
     }
 }
