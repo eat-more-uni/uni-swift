@@ -58,13 +58,29 @@ select is((select count(*) from public.social_recipes), 0::bigint, 'failed meal 
 select is(pg_temp.post_meal(1,31,null,21,' Lunch today '), pg_temp.meal_test_id(31), 'a cook can explicitly share a recipe with a meal');
 select is(pg_temp.post_meal(1,31,null,21,'Lunch today'), pg_temp.meal_test_id(31), 'a repeated request returns the original meal ID');
 select throws_ok($$select pg_temp.post_meal(1,31,null,21,'Lunch today',preview => '{}')$$,
-  '23514', 'The public recipe preview changed; review it again', 'a retry cannot confirm a different preview');
+  '23505', null, 'a retry cannot confirm a different preview');
 select throws_ok('select pg_temp.post_meal(1,31,null,21,''Changed'')', '23505', null, 'changed submission cannot reuse an existing meal ID');
 select throws_ok('select pg_temp.post_meal(2,31,null,22)', '23505', null, 'another cook cannot reuse an existing meal ID');
+select throws_ok($$select public.publish_social_meal(pg_temp.meal_test_id(1), pg_temp.meal_test_id(31),
+  (select id from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21)),
+  null, 'Lunch today', 1, null)$$, '23505', null, 'a retry cannot switch from Kitchen confirmation to linking');
+update public.social_recipes set title = 'Lunch updated' where source_recipe_id = pg_temp.meal_test_id(21);
+select lives_ok('select pg_temp.post_meal(1,31,null,21,''Lunch today'')',
+  'a lost response can be retried after the public recipe changes');
+select throws_ok($$select pg_temp.post_meal(1,31,null,21,'Lunch today',preview =>
+  '{"title":"Lunch updated","ingredients":["Bread","Tomatoes"],"instructions":["Toast.","Serve."]}')$$,
+  '23505', null, 'a retry cannot replace the original confirmation with the edited public recipe');
+update public.social_recipes set title = 'Lunch' where source_recipe_id = pg_temp.meal_test_id(21);
 select throws_ok('select pg_temp.post_meal(2,32,21,null)', '23503', null, 'a private ID is not a shared recipe ID');
 select is(public.publish_social_meal(pg_temp.meal_test_id(2), pg_temp.meal_test_id(32),
   (select id from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21)),
   null, ' ', 0.75, null), pg_temp.meal_test_id(32), 'another cook can link the shared original');
+select is(public.publish_social_meal(pg_temp.meal_test_id(2), pg_temp.meal_test_id(32),
+  (select id from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21)),
+  null, null, 0.75, null), pg_temp.meal_test_id(32), 'linking a shared recipe can also be retried');
+select throws_ok($$select public.publish_social_meal(pg_temp.meal_test_id(2), pg_temp.meal_test_id(32),
+  (select id from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21)),
+  null, null, 1, null)$$, '23505', null, 'a retry cannot change photo geometry');
 select throws_ok($$select pg_temp.post_meal(1,33,null,21,preview =>
   '{"title":"A newer version","ingredients":["Bread","Tomatoes"],"instructions":["Toast.","Serve."]}')$$,
   '23514', 'The public recipe preview changed; review it again', 'existing shared original cannot silently replace a different confirmed preview');
@@ -73,12 +89,24 @@ select is((select count(*) from public.social_recipes), 1::bigint, 'linking and 
 reset role;
 
 set local role anon;
+select throws_ok('select request_digest from public.social_meal_submissions', '42501', null,
+  'anonymous readers cannot access submission metadata');
 select results_eq('select title, ingredients, instructions from public.social_recipes',
   $$values ('Lunch'::text, array['Bread','Tomatoes'], array['Toast.','Serve.'])$$,
   'public snapshot includes only valid, ordered lines owned by the original cook');
 select is((select caption from public.social_meals where id = pg_temp.meal_test_id(32)), null::text, 'caption is optional, not the recipe');
 select is((select count(*) from public.social_meals), 3::bigint, 'retry did not create a second post');
 select is((select count(*) from storage.objects where bucket_id = 'social-meals'), 3::bigint, 'only posted meal photos become public');
+reset role;
+set local role authenticated;
+select throws_ok('select request_digest from public.social_meal_submissions', '42501', null,
+  'the cook cannot access submission metadata through the app');
+reset role;
+
+delete from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21);
+set local role service_role;
+select throws_ok('select pg_temp.post_meal(1,31,null,21,''Lunch today'')', '23505', null,
+  'a replay does not republish a meal after its recipe is withdrawn');
 reset role;
 
 select * from finish();
