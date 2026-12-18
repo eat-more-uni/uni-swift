@@ -18,6 +18,8 @@ struct InternalPrototypeHarness {
         check(!InternalPrototypeDraft.parse(" \n Ingredients:\n Steps:\n").hasContent, "headings and whitespace alone cannot create a draft")
         let headingFirst = InternalPrototypeDraft.parse("Steps:\nBring water to a boil.\n")
         check(headingFirst.title.isEmpty && headingFirst.instructions == "Bring water to a boil.", "missing title stays missing")
+        let inlineSteps = InternalPrototypeDraft.parse("Tea\nSteps: Boil water.")
+        check(inlineSteps.title == "Tea" && inlineSteps.instructions == "Boil water.", "plain text with inline steps keeps title and steps")
         let structuredPhoto = "Toast\nIngredients: 1 slice bread\nDirections: Toast the bread."
         let photoDraft = InternalPrototypeDraft.fromMediaText(structuredPhoto, kind: .photo)
         check(photoDraft?.title == "Toast" && photoDraft?.ingredients == "1 slice bread" && photoDraft?.instructions == "Toast the bread.", "photo prefill maps labeled fields including inline content")

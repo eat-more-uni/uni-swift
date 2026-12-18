@@ -5,13 +5,14 @@ import Speech
 @available(iOS 26.0, *)
 nonisolated enum PrototypeSpeechReader {
     enum Failure: LocalizedError {
-        case unavailable, duration, fileSize, noAudio, unsupportedVideo, noSpeech
+        case unavailable, languageDownload, duration, fileSize, noAudio, unsupportedVideo, noSpeech
 
         var errorDescription: String? {
             switch self {
             case .unavailable: "On-device transcription isn’t available for your device or language. You can paste a transcript instead."
+            case .languageDownload: "Couldn’t download Apple’s speech files. Check your connection and try again, or paste a transcript."
             case .duration: "Choose a recording or clip no longer than two minutes."
-            case .fileSize: "Choose a file smaller than 100 MB."
+            case .fileSize: "Choose a readable file smaller than 100 MB."
             case .noAudio: "This file has no readable audio track. Try a clip with spoken instructions."
             case .unsupportedVideo: "Couldn’t read this video’s audio track. Try another file."
             case .noSpeech: "No clear speech found. Try a quieter recording, or paste a transcript."
@@ -35,8 +36,14 @@ nonisolated enum PrototypeSpeechReader {
         else { throw Failure.unavailable }
 
         let transcriber = SpeechTranscriber(locale: locale, preset: .offlineTranscription)
-        if let installation = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-            try await installation.downloadAndInstall()
+        do {
+            if let installation = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+                try Task.checkCancellation()
+                try await installation.downloadAndInstall()
+            }
+        } catch {
+            try Task.checkCancellation()
+            throw Failure.languageDownload
         }
         try Task.checkCancellation()
         // Only video needs conversion. The working audio copy is private to this request.
@@ -58,21 +65,20 @@ nonisolated enum PrototypeSpeechReader {
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         async let transcript: String = collect(transcriber)
         do {
-            if let lastSample = try await analyzer.analyzeSequence(from: audio) {
-                try await analyzer.finalizeAndFinish(through: lastSample)
-            } else {
-                await analyzer.cancelAndFinishNow()
-                throw Failure.noSpeech
-            }
+            let lastSample = try await analyzer.analyzeSequence(from: audio)
             try Task.checkCancellation()
-            guard let draft = InternalPrototypeDraft.fromMediaText(try await transcript, kind: isVideo ? .video : .audio) else {
-                throw Failure.noSpeech
-            }
-            return draft
+            guard let lastSample else { throw Failure.noSpeech }
+            try await analyzer.finalizeAndFinish(through: lastSample)
         } catch {
             await analyzer.cancelAndFinishNow()
             throw error
         }
+        let words = try await transcript
+        try Task.checkCancellation()
+        guard let draft = InternalPrototypeDraft.fromMediaText(words, kind: isVideo ? .video : .audio) else {
+            throw Failure.noSpeech
+        }
+        return draft
     }
 
     @concurrent private static func collect(_ transcriber: SpeechTranscriber) async throws -> String {

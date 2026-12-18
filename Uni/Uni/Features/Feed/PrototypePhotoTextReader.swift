@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import Vision
 
 /// Local-only adapter. The picker owns access to the original; only recognized text returns to the editor.
-enum PrototypePhotoTextReader {
+nonisolated enum PrototypePhotoTextReader {
     @concurrent static func read(_ data: Data, contentTypes: [UTType]) async throws -> String {
         try Task.checkCancellation()
         let prepared = try CoverUpload.prepare(data: data, contentTypes: contentTypes)

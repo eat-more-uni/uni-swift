@@ -218,10 +218,9 @@ private struct PrototypeImportEditor: View {
                         }
                         .disabled(isReadingMedia)
                     }
-                    if photoItem != nil {
-                        ProgressView("Reading recipe photo")
-                    } else if mediaURL != nil {
-                        ProgressView("Preparing transcript")
+                    if isReadingMedia {
+                        ProgressView(photoItem != nil ? "Reading recipe photo" : "Preparing transcript")
+                        Button("Cancel reading", action: cancelReading)
                     } else if let mediaError {
                         Text(mediaError).foregroundStyle(UniColor.destructive)
                     }
@@ -278,6 +277,12 @@ private struct PrototypeImportEditor: View {
                 }
             }
         }
+    }
+
+    private func cancelReading() {
+        photoItem = nil
+        mediaURL = nil
+        mediaError = nil
     }
 
     private func readRecipePhoto(_ selection: PhotosPickerItem) async {
