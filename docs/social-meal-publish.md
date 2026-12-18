@@ -1,0 +1,14 @@
+# Meal publication transaction
+
+This migration adds a service-only PostgreSQL operation. It is not a client-write API, and there is no in-app publisher in this slice. Each new post requires a meal photo and exactly one recipe selection:
+
+- **Choose a shared recipe:** supply its public `social_recipes.id`. It remains attributed to the original cook.
+- **Share from Kitchen:** after explicit confirmation of the public fields, supply the caller’s private recipe ID. The transaction publishes only title and ordered ingredient and instruction text, using the existing public identity if already shared. Private notes, links, cover paths, annotations, and existing Kitchen edits do not flow through this operation. A separate recipe editor can create the private recipe before this path. Nothing in this migration changes the private recipe.
+
+The service must derive `actor_id` from verified authentication, never from request data. Before invoking `publish_social_meal`, it must validate the image, strip metadata by producing a fresh bounded JPEG, use a meal ID scoped to that actor and submission, and upload with overwrite disabled. Clients must never control the upload path directly or receive the service key. The RPC confirms invitation and photo existence, then commits the shared recipe and meal together. A same-ID retry with the same caption, ratio and recipe returns the existing result; a changed submission requires a new ID. The outer service must handle photo identity on retry and coordinate orphan cleanup with outstanding submissions. It must not remove the photo on an ambiguous RPC failure or allow an upload to replace media already attached to a public meal.
+
+## Verify before enabling the publisher
+
+1. Run `supabase test db` on the disposable Supabase stack. `social_meal_publish.test.sql` verifies the service-only grant, invite, original ownership, recipe and photo requirements, rollback, replay and public projections. The embedded PostgreSQL run uses substitute Auth and Storage schemas; it does not verify PostgREST, actual Storage bytes or production role grants.
+2. On staging, exercise actual Storage upload/download and the RPC using synthetic accounts. Test interruption after upload and after the database commits, response loss, retry, wrong account, and withdrawal; pending or orphan photos must never be publicly readable. Confirm publisher and cleanup cannot race over the same ID. Keep the service disabled outside staging while the composer, moderation and account/photo cleanup are unfinished.
+3. With an invited cook on the candidate’s iOS build, choose a shared recipe, then create a private recipe and confirm sharing in a separate post. Verify both meals appear under the cook’s Profile and Feed; neither creates a meal in Kitchen. A cook browsing without an invitation can see public content but cannot publish.
