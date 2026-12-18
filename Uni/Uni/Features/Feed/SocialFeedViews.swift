@@ -192,7 +192,7 @@ private struct SharedRecipeView: View {
                         } label: {
                             Text("By \(recipe.cook.displayName)").uniText(UniFont.body)
                         }
-                        RecipeBookmarkButton(id: recipe.id)
+                        SharedRecipeActions(recipe: recipe)
                             .id(recipe.id)
                         lines("Ingredients", recipe.ingredients)
                         lines("Instructions", recipe.instructions)
@@ -215,8 +215,10 @@ private struct SharedRecipeView: View {
     }
 }
 
-private struct RecipeBookmarkButton: View {
-    let id: UUID
+private struct SharedRecipeActions: View {
+    @Environment(RecipeStore.self) private var store
+    let recipe: SharedRecipe
+    @State private var isInvited = false
     @State private var saved: Bool?
     @State private var isSaving = false
     @State private var isChecking = false
@@ -233,7 +235,7 @@ private struct RecipeBookmarkButton: View {
                         defer { isSaving = false }
                         message = nil
                         do {
-                            try await SocialFeedClient.setBookmark(id, saved: !saved)
+                            try await SocialFeedClient.setBookmark(recipe.id, saved: !saved)
                             self.saved = !saved
                         } catch {
                             message = "Couldn’t change Saved. Try again."
@@ -241,6 +243,14 @@ private struct RecipeBookmarkButton: View {
                     }
                 }
                 .disabled(isSaving || isChecking)
+            }
+            if isInvited {
+                NavigationLink {
+                    RecipeEditorView(store: store, draft: recipe.makeKitchenDraft())
+                } label: {
+                    Label("Make a copy", systemImage: "plus.square.on.square")
+                }
+                .accessibilityHint("Opens an editable Kitchen draft without changing the original")
             }
             if let message {
                 Text(message).uniText(UniFont.meta).foregroundStyle(UniColor.ink3)
@@ -261,8 +271,9 @@ private struct RecipeBookmarkButton: View {
         do {
             let profile = try await SocialFeedClient.ownProfile()
             guard !Task.isCancelled else { return }
-            guard profile != nil else { saved = nil; return }
-            let current = try await SocialFeedClient.isBookmarked(id)
+            isInvited = profile != nil
+            guard isInvited else { saved = nil; return }
+            let current = try await SocialFeedClient.isBookmarked(recipe.id)
             guard !Task.isCancelled else { return }
             saved = current
         } catch {

@@ -30,6 +30,18 @@ nonisolated struct UniChipSpan: Equatable {
     let range: NSRange
 }
 
+extension InstructionAnnotation {
+    /// The chip that stands in for the annotation's text. `detail` is what
+    /// VoiceOver reads after it, like the ingredient's amount.
+    nonisolated func span(detail: String? = nil) -> UniChipSpan {
+        let kind: UniChip.Kind = switch self {
+        case .ingredient: .ingredient
+        case .timer: .timer
+        }
+        return UniChipSpan(chip: UniChip(id: id, kind: kind, title: surfaceText, detail: detail), range: range)
+    }
+}
+
 /// How chips are sized and drawn.
 enum UniChipStyle {
     static let horizontalPadding: CGFloat = 6
