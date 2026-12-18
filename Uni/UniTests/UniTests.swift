@@ -343,6 +343,12 @@ struct RecipeStoreTests {
 
         #expect(result.width == 2_048)
         #expect(result.height == 1_024)
+
+        let feedPhoto = try CoverUpload.prepare(data: source, contentTypes: [.jpeg], maxPixels: 768)
+        let feedSource = try #require(CGImageSourceCreateWithData(feedPhoto as CFData, nil))
+        let feedImage = try #require(CGImageSourceCreateImageAtIndex(feedSource, 0, nil))
+        #expect(feedImage.width == 768)
+        #expect(feedImage.height == 384)
     }
 
 
