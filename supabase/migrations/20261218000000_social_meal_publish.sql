@@ -7,17 +7,22 @@ create function public.publish_social_meal(
   shared_recipe_id uuid,
   kitchen_recipe_id uuid,
   meal_caption text,
-  photo_aspect_ratio real
+  photo_aspect_ratio real,
+  confirmed_recipe jsonb
 ) returns uuid
 language plpgsql security invoker set search_path = '' as $$
 declare
   cook_id uuid;
   recipe_id_to_use uuid := shared_recipe_id;
   existing_meal public.social_meals%rowtype;
+  published_fields jsonb;
   clean_caption text := nullif(btrim(meal_caption), '');
 begin
   if meal_id is null or (shared_recipe_id is null) = (kitchen_recipe_id is null) then
     raise invalid_parameter_value using message = 'A meal requires exactly one recipe';
+  end if;
+  if (confirmed_recipe is null) <> (kitchen_recipe_id is null) then
+    raise invalid_parameter_value using message = 'Confirm the public preview when sharing from Kitchen';
   end if;
 
   select id into cook_id from public.social_profiles where user_id = actor_id;
@@ -37,18 +42,17 @@ begin
          where sr.id = existing_meal.recipe_id and sr.source_recipe_id = kitchen_recipe_id
            and sr.user_id = actor_id
        )) then
-      return meal_id;
+      recipe_id_to_use := existing_meal.recipe_id;
+    else
+      raise unique_violation using message = 'This meal ID cannot be reused';
     end if;
-    raise unique_violation using message = 'This meal ID cannot be reused';
-  end if;
-
-  if not exists (
+  elsif not exists (
     select 1 from storage.objects where bucket_id = 'social-meals' and name = meal_id::text || '.jpg'
   ) then
     raise invalid_parameter_value using message = 'Upload a meal photo before publishing';
   end if;
 
-  if kitchen_recipe_id is not null then
+  if kitchen_recipe_id is not null and existing_meal.id is null then
     -- Only the owner can make a private recipe public. It is an explicit
     -- snapshot of title and ordered lines, not the full Kitchen record.
     insert into public.social_recipes (profile_id, user_id, source_recipe_id, title, ingredients, instructions)
@@ -68,13 +72,28 @@ begin
     end if;
   end if;
 
+  if kitchen_recipe_id is not null then
+    -- Check the actual public fields, not a parent version that may miss a
+    -- line edit. A mismatch rolls back a newly inserted snapshot as well.
+    select jsonb_build_object('title', sr.title, 'ingredients', sr.ingredients,
+      'instructions', sr.instructions) into published_fields
+      from public.social_recipes sr where sr.id = recipe_id_to_use for share;
+    if published_fields is distinct from confirmed_recipe then
+      raise check_violation using message = 'The public recipe preview changed; review it again';
+    end if;
+  end if;
+
+  if existing_meal.id is not null then
+    return meal_id;
+  end if;
+
   insert into public.social_meals (id, profile_id, recipe_id, caption, photo_ratio)
   values (meal_id, cook_id, recipe_id_to_use, clean_caption, photo_aspect_ratio);
   return meal_id;
 end;
 $$;
 
-revoke all on function public.publish_social_meal(uuid, uuid, uuid, uuid, text, real)
+revoke all on function public.publish_social_meal(uuid, uuid, uuid, uuid, text, real, jsonb)
   from public, anon, authenticated;
-grant execute on function public.publish_social_meal(uuid, uuid, uuid, uuid, text, real)
+grant execute on function public.publish_social_meal(uuid, uuid, uuid, uuid, text, real, jsonb)
   to service_role;

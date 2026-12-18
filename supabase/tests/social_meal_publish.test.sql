@@ -4,10 +4,12 @@ select no_plan();
 -- Small, readable IDs for this transaction's fixtures.
 create function pg_temp.meal_test_id(n int) returns uuid language sql immutable
 as $$ select ('10000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
-create function pg_temp.post_meal(actor int, meal int, shared int, kitchen int, caption text default null, ratio real default 1)
+create function pg_temp.post_meal(actor int, meal int, shared int, kitchen int, caption text default null,
+  ratio real default 1, preview jsonb default '{"title":"Lunch","ingredients":["Bread","Tomatoes"],"instructions":["Toast.","Serve."]}')
 returns uuid language sql as $$
   select public.publish_social_meal(pg_temp.meal_test_id(actor), pg_temp.meal_test_id(meal),
-    pg_temp.meal_test_id(shared), pg_temp.meal_test_id(kitchen), caption, ratio)
+    pg_temp.meal_test_id(shared), pg_temp.meal_test_id(kitchen), caption, ratio,
+    case when kitchen is not null then preview end)
 $$;
 
 insert into auth.users (id, email) values
@@ -44,19 +46,28 @@ set local role service_role;
 select throws_ok('select pg_temp.post_meal(3,31,null,21)', '42501', null, 'trusted caller still needs an invited actor');
 select throws_ok('select pg_temp.post_meal(1,31,null,null)', '22023', null, 'cannot publish without a recipe');
 select throws_ok('select pg_temp.post_meal(1,31,41,21)', '22023', null, 'cannot supply two recipes');
+select throws_ok('select pg_temp.post_meal(1,31,null,21,preview => null)', '22023', null, 'a private recipe requires explicit preview confirmation');
 select throws_ok('select pg_temp.post_meal(1,36,null,21)', '22023', null, 'cannot publish without a staged photo');
 select throws_ok('select pg_temp.post_meal(2,31,null,21)', 'P0002', null, 'an invite cannot publish another private recipe');
 select throws_ok('select pg_temp.post_meal(1,31,null,23)', '23514', null, 'an incomplete recipe cannot be shared');
 select throws_ok('select pg_temp.post_meal(1,31,null,21,null,10)', '23514', null, 'invalid photo geometry fails the whole write');
+select throws_ok($$select pg_temp.post_meal(1,34,null,21,preview =>
+  '{"title":"Lunch","ingredients":["Bread"],"instructions":["Toast.","Serve."]}')$$,
+  '23514', 'The public recipe preview changed; review it again', 'an unconfirmed ingredient change blocks publication');
 select is((select count(*) from public.social_recipes), 0::bigint, 'failed meal did not publish a private recipe');
 select is(pg_temp.post_meal(1,31,null,21,' Lunch today '), pg_temp.meal_test_id(31), 'a cook can explicitly share a recipe with a meal');
 select is(pg_temp.post_meal(1,31,null,21,'Lunch today'), pg_temp.meal_test_id(31), 'a repeated request returns the original meal ID');
+select throws_ok($$select pg_temp.post_meal(1,31,null,21,'Lunch today',preview => '{}')$$,
+  '23514', 'The public recipe preview changed; review it again', 'a retry cannot confirm a different preview');
 select throws_ok('select pg_temp.post_meal(1,31,null,21,''Changed'')', '23505', null, 'changed submission cannot reuse an existing meal ID');
 select throws_ok('select pg_temp.post_meal(2,31,null,22)', '23505', null, 'another cook cannot reuse an existing meal ID');
 select throws_ok('select pg_temp.post_meal(2,32,21,null)', '23503', null, 'a private ID is not a shared recipe ID');
 select is(public.publish_social_meal(pg_temp.meal_test_id(2), pg_temp.meal_test_id(32),
   (select id from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21)),
-  null, ' ', 0.75), pg_temp.meal_test_id(32), 'another cook can link the shared original');
+  null, ' ', 0.75, null), pg_temp.meal_test_id(32), 'another cook can link the shared original');
+select throws_ok($$select pg_temp.post_meal(1,33,null,21,preview =>
+  '{"title":"A newer version","ingredients":["Bread","Tomatoes"],"instructions":["Toast.","Serve."]}')$$,
+  '23514', 'The public recipe preview changed; review it again', 'existing shared original cannot silently replace a different confirmed preview');
 select is(pg_temp.post_meal(1,33,null,21), pg_temp.meal_test_id(33), 'another meal can reuse the same original');
 select is((select count(*) from public.social_recipes), 1::bigint, 'linking and reposting did not create copies');
 reset role;
