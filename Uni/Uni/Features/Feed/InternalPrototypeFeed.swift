@@ -73,7 +73,7 @@ struct InternalPrototypeFeed: View {
             }
             .disabled(!session.canAddPhoto)
             if !session.canAddPhoto {
-                Text("This preview holds six photos per session.").uniText(UniFont.bodySmall)
+                Text("This preview holds \(InternalPrototypeSession<UIImage>.photoLimit) photos per session.").uniText(UniFont.bodySmall)
             }
             Button {
                 sheet = .recipe
@@ -166,6 +166,12 @@ private struct PrototypeImportEditor: View {
     @State private var text = ""
     @State private var draft: InternalPrototypeDraft
     @State private var editing: Bool
+    @State private var photoItem: PhotosPickerItem?
+    @State private var mediaURL: URL?
+    @State private var showsFiles = false
+    @State private var mediaError: String?
+
+    private var isReadingMedia: Bool { photoItem != nil || mediaURL != nil }
 
     init(saved: InternalPrototypeDraft?, keep: @escaping (InternalPrototypeDraft) -> Bool) {
         self.keep = keep
@@ -185,8 +191,49 @@ private struct PrototypeImportEditor: View {
                 } footer: {
                     Text("Keeping this draft replaces the previous preview draft. It won’t save to your library or publish anything.")
                 }
-                Button("Try other recipe text") { editing = false }
+                if let source = draft.evidence {
+                    Section {
+                        Text(source.text).textSelection(.enabled)
+                        if source.kind != .photo && draft.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button("Use transcript as instructions") { draft.instructions = source.text }
+                        }
+                    } header: {
+                        Text(evidenceTitle(source.kind))
+                    } footer: {
+                        Text("Check quantities and steps against the original before keeping this draft.")
+                    }
+                }
+                Button("Import another recipe") { editing = false }
             } else {
+                Section {
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        Label("Choose recipe photo", systemImage: "text.viewfinder")
+                    }
+                    .disabled(isReadingMedia)
+                    if #available(iOS 26.0, *) {
+                        Button {
+                            showsFiles = true
+                        } label: {
+                            Label("Choose audio or video from Files", systemImage: "waveform")
+                        }
+                        .disabled(isReadingMedia)
+                    }
+                    if photoItem != nil {
+                        ProgressView("Reading recipe photo")
+                    } else if mediaURL != nil {
+                        ProgressView("Preparing transcript")
+                    } else if let mediaError {
+                        Text(mediaError).foregroundStyle(UniColor.destructive)
+                    }
+                } header: {
+                    Text("Recipe media")
+                } footer: {
+                    if #available(iOS 26.0, *) {
+                        Text("Use a photo with readable writing, or up to two minutes of spoken instructions. Uni processes the media on-device. Your first transcript may need an Apple language download.")
+                    } else {
+                        Text("Uni reads photo text on-device. Audio and video transcription needs iOS 26 or later.")
+                    }
+                }
                 Section {
                     TextEditor(text: $text)
                         .frame(minHeight: 142)
@@ -200,12 +247,26 @@ private struct PrototypeImportEditor: View {
                 } header: {
                     Text("Recipe text")
                 } footer: {
-                    Text("Paste the title, then use Ingredients and Instructions headings. Links, video and audio aren’t read by this preview.")
+                    Text("Paste a recipe with Ingredients and Instructions headings.")
                 }
+                .disabled(isReadingMedia)
             }
         }
         .navigationTitle("Import preview")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: photoItem) { [photoItem] in
+            if let photoItem { await readRecipePhoto(photoItem) }
+        }
+        .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.audio, .movie]) { result in
+            guard !isReadingMedia else { return }
+            switch result {
+            case .success(let url): mediaURL = url
+            case .failure: mediaError = "Couldn’t open this file. Try another from Files."
+            }
+        }
+        .task(id: mediaURL) { [mediaURL] in
+            if #available(iOS 26.0, *), let mediaURL { await transcribe(mediaURL) }
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             if editing {
@@ -216,6 +277,56 @@ private struct PrototypeImportEditor: View {
                     .disabled(!draft.hasContent)
                 }
             }
+        }
+    }
+
+    private func readRecipePhoto(_ selection: PhotosPickerItem) async {
+        guard !Task.isCancelled, photoItem == selection else { return }
+        mediaError = nil
+        do {
+            guard let data = try await selection.loadTransferable(type: Data.self) else { throw CoverError.notImage }
+            let source = try await PrototypePhotoTextReader.read(data, contentTypes: selection.supportedContentTypes)
+            guard !Task.isCancelled, photoItem == selection else { return }
+            if let preview = InternalPrototypeDraft.fromMediaText(source, kind: .photo) {
+                showPreview(preview)
+            } else {
+                mediaError = "No readable text found. Try a closer photo, or paste the recipe below."
+            }
+            photoItem = nil
+        } catch {
+            guard !Task.isCancelled, photoItem == selection else { return }
+            mediaError = "Couldn’t read this photo. Try a smaller image, or paste the recipe below."
+            photoItem = nil
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private func transcribe(_ url: URL) async {
+        guard !Task.isCancelled, mediaURL == url else { return }
+        mediaError = nil
+        do {
+            let preview = try await PrototypeSpeechReader.read(url)
+            guard !Task.isCancelled, mediaURL == url else { return }
+            showPreview(preview)
+            mediaURL = nil
+        } catch {
+            guard !Task.isCancelled, mediaURL == url else { return }
+            mediaError = (error as? PrototypeSpeechReader.Failure)?.errorDescription
+                ?? "Couldn’t transcribe this file. Try another recording, or paste the recipe below."
+            mediaURL = nil
+        }
+    }
+
+    private func showPreview(_ preview: InternalPrototypeDraft) {
+        draft = preview
+        editing = true
+    }
+
+    private func evidenceTitle(_ kind: InternalPrototypeDraft.Evidence.Kind) -> String {
+        switch kind {
+        case .photo: "Text read from photo"
+        case .audio: "Audio transcript"
+        case .video: "Video audio transcript"
         }
     }
 }

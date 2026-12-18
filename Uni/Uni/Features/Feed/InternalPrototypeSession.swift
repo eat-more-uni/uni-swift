@@ -1,9 +1,16 @@
 import Foundation
 
 nonisolated struct InternalPrototypeDraft: Equatable {
+    struct Evidence: Equatable {
+        enum Kind: Equatable { case photo, audio, video }
+        let kind: Kind
+        let text: String
+    }
+
     var title = ""
     var ingredients = ""
     var instructions = ""
+    var evidence: Evidence?
 
     var hasContent: Bool {
         [title, ingredients, instructions].contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -22,6 +29,18 @@ nonisolated struct InternalPrototypeDraft: Equatable {
 
     /// Simple, local text intake for the preview. Never invent missing fields.
     static func parse(_ text: String) -> Self {
+        parse(text, evidence: nil)
+    }
+
+    static func fromMediaText(_ text: String, kind: Evidence.Kind) -> Self? {
+        let source = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty else { return nil }
+        let evidence = Evidence(kind: kind, text: source)
+        // Spoken paragraphs are evidence, not reliably classified recipe fields.
+        return kind == .photo ? parse(source, evidence: evidence) : Self(evidence: evidence)
+    }
+
+    private static func parse(_ text: String, evidence: Evidence?) -> Self {
         enum Section { case title, ingredients, instructions }
         var section = Section.title
         var title: [String] = []
@@ -30,21 +49,35 @@ nonisolated struct InternalPrototypeDraft: Equatable {
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty else { continue }
-            switch line.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ": ")) {
-            case "ingredients": section = .ingredients
-            case "instructions", "directions", "steps": section = .instructions
+            let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            let heading = parts.first?.trimmingCharacters(in: .whitespaces).lowercased()
+            let next: Section
+            switch heading {
+            case "ingredients": next = .ingredients
+            case "instructions", "directions", "steps": next = .instructions
             default:
                 switch section {
                 case .title: title.append(line)
                 case .ingredients: ingredients.append(line)
                 case .instructions: instructions.append(line)
                 }
+                continue
+            }
+            section = next
+            if parts.count == 2 {
+                let inline = parts[1].trimmingCharacters(in: .whitespaces)
+                if !inline.isEmpty {
+                    if next == .ingredients { ingredients.append(inline) }
+                    else { instructions.append(inline) }
+                }
             }
         }
         return Self(
-            title: title.joined(separator: " "),
+            title: evidence != nil && (section == .title || title.count != 1)
+                ? "" : title.joined(separator: " "),
             ingredients: ingredients.joined(separator: "\n"),
-            instructions: instructions.joined(separator: "\n")
+            instructions: instructions.joined(separator: "\n"),
+            evidence: evidence
         )
     }
 }

@@ -3,14 +3,16 @@
 Audience: Anlon, testing the installed iPhone build. This reversible spike uses Uni's existing Feed tab and design system. It does not implement the shared-feed privacy model or change the production recipe import, share extension, or databases.
 
 - **Feed:** choose a test meal photo, add an optional caption, and add it to a private, newest-first feed. Photo and caption stay in this app session; relaunch clears them. No sharing, publishing, or uploads.
-- **Import:** load a sample or paste recipe text with `Ingredients` and `Instructions` headings. Preview and edit the title, ingredients, and steps, explicitly keep a session draft, then reopen it. Incomplete input stays editable rather than inventing content. Ordinary Link/Text import remains where it is in Kitchen. This is not a live social platform extractor, OCR, video or audio transcription.
-- **Risk and rollback:** off by default for normal builds. Use an explicit internal build setting (see below). No external access, schema changes, new dependencies, or shared/persistent data. Remove the flag at next build to return the tab to its existing placeholder.
+- **Import:** pick a photo of a recipe from Photos, select a spoken recording or clip from Files, or paste recipe text. Photo OCR fills reliably labeled fields and keeps the raw text visible. On compatible iOS 26 devices, speech analysis transcribes the selected audio or the video's audio track. The user edits the draft and explicitly keeps it. Ordinary Link/Text import in Kitchen is unchanged.
+- **Limits:** Speech uses the device's supported language and may need an Apple language asset download. The prototype accepts media files under 100 MB, up to two minutes; there is no remote speech fallback. Video frames and silent videos are not interpreted, and there is no social-link extraction. For a video in Photos, save it to Files first. Source files never enter the recipe store. Video conversion may make a private temporary audio copy for that request, removed on normal completion, error, or cancellation.
+- **Risk and rollback:** off by default for normal builds. Use an explicit internal build setting (see below). No media uploads, schema changes, new third-party dependencies, or shared recipe data. Omit the override at the next build to return the tab to its existing placeholder.
 
 | ID | On an enabled iPhone build | Host proof |
 | --- | --- | --- |
 | P1 | Add two distinct test photos; newest is first, captions match, and both stay in the tab during navigation. The view says they are session-only. | Chronology, capacity, and caption tests for the session model. |
-| P2 | Load sample or paste structured text, change the title and one step, keep a draft, reopen and see those edits. Nothing is sent, and relaunch resets the prototype. | Parser tests, no invented fields, round-trip edited draft and no state before explicit action. |
+| P2 | Pick a readable screenshot, edit the prefilled fields against the visible source, keep a draft and reopen. Try a blank photo, an image without headings, Cancel and retry. Paste/sample remains available. | Labeled and unstructured evidence, provenance, blank input, and draft preservation. Vision and PhotosPicker require a phone. |
 | P3 | Ordinary release still shows the old Coming soon screen. Existing Kitchen import remains untouched. | Inspect flag defaults, Info.plist and diff; verify enabled/disabled native builds separately. |
+| P4 | On supported iOS 26, select a short spoken `.m4a` and `.mov` from Files. Check correct labels and transcript; **Use transcript as instructions**, edit a quantity, keep and reopen. Try a silent clip, a clip above the limit, cancel while processing, and retry. Try missing/unsupported language assets and confirm paste is still available. | Test transcript handoff and explicit edits with text fixtures. Speech, file access, clip conversion, locale/asset behavior, and actual accuracy require Xcode and a phone. |
 
 ## Direction contract
 
@@ -24,7 +26,7 @@ Audience: Anlon, testing the installed iPhone build. This reversible spike uses 
 
 **FORM:** seed: none (unavailable). Existing Feed tab, single newest-first stream; use operational actions from the existing Uni design system rather than redesigning tabs.
 
-**FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance". This scoped extension adds no bundled raster and preserves the existing design document.
+**Implementation split:** The native pickers select sources. Vision and Speech adapters emit text; the isolated session model owns provenance, preview and explicit keep. We chose on-device frameworks over a server upload/extraction path to avoid sending clips, introducing service cost, or holding recipe data on a backend. Older devices retain text and photo import; adding cloud extraction or requiring a newer OS across the whole app is separate scope. No bundled raster assets are introduced.
 
 ## Internal build handoff
 
@@ -40,7 +42,7 @@ xcodebuild -project Uni/Uni.xcodeproj -scheme 'Uni TestFlight' -configuration Re
   "$archive/Products/Applications/Uni.app/Info.plist"
 ```
 
-On a verified internal TestFlight build, run P1/P2 on a phone, include VoiceOver and large text, and check that reopening the app after a deliberate force-quit returns to an empty prototype. Try an unusable photo, empty import, ingredients without steps, and Cancel without saving. Record the build number in the TestFlight Kanban checklist; a GitHub commit or an archive alone is not a tester build.
+Run P3 in an ordinary build and P1/P2/P4 in the enabled build. On a supported phone, use synthetic recipe media, include VoiceOver and large text, and confirm deliberate force-quit resets the prototype. Check the temporary directory after successful and cancelled video imports. Record the build number in the TestFlight Kanban checklist; a GitHub commit or an archive alone is not a tester build.
 
 ## Fast local proof
 
@@ -54,4 +56,4 @@ swiftc -swift-version 5 -default-isolation MainActor \
 "$out/prototype-check"
 ```
 
-This runs the production parser and session state, not the SwiftUI or PhotosPicker integration.
+This runs the production parser and session state, not SwiftUI, Vision, PhotosPicker, Speech, or AVFoundation.
