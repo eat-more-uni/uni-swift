@@ -42,8 +42,10 @@ begin
 
   -- Gate even retries on current membership and use one writer per submission.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('social-meal:' || meal_id::text, 0));
+  -- Hash the stored float's bytes, not session-dependent decimal formatting.
   submission_digest := pg_catalog.sha256(pg_catalog.convert_to(
-    jsonb_build_array(shared_recipe_id, kitchen_recipe_id, clean_caption, photo_aspect_ratio, confirmed_recipe)::text,
+    jsonb_build_array(shared_recipe_id, kitchen_recipe_id, clean_caption,
+                      pg_catalog.encode(pg_catalog.float4send(photo_aspect_ratio), 'hex'), confirmed_recipe)::text,
     'UTF8'));
   select * into existing_meal from public.social_meals where id = meal_id;
   if found then

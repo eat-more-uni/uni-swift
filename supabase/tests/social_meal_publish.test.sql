@@ -72,12 +72,18 @@ select throws_ok($$select pg_temp.post_meal(1,31,null,21,'Lunch today',preview =
   '23505', null, 'a retry cannot replace the original confirmation with the edited public recipe');
 update public.social_recipes set title = 'Lunch' where source_recipe_id = pg_temp.meal_test_id(21);
 select throws_ok('select pg_temp.post_meal(2,32,21,null)', '23503', null, 'a private ID is not a shared recipe ID');
+set local extra_float_digits = 3;
 select is(public.publish_social_meal(pg_temp.meal_test_id(2), pg_temp.meal_test_id(32),
   (select id from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21)),
-  null, ' ', 0.75, null), pg_temp.meal_test_id(32), 'another cook can link the shared original');
+  null, ' ', 0.75342167, null), pg_temp.meal_test_id(32), 'another cook can link the shared original');
+set local extra_float_digits = 0;
 select is(public.publish_social_meal(pg_temp.meal_test_id(2), pg_temp.meal_test_id(32),
   (select id from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21)),
-  null, null, 0.75, null), pg_temp.meal_test_id(32), 'linking a shared recipe can also be retried');
+  null, null, 0.75342167, null), pg_temp.meal_test_id(32), 'replay is independent of session float formatting');
+reset extra_float_digits;
+select throws_ok($$select public.publish_social_meal(pg_temp.meal_test_id(1), pg_temp.meal_test_id(32),
+  (select id from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21)),
+  null, null, 0.75342167, null)$$, '23505', null, 'identical replay inputs cannot be reused by a different cook');
 select throws_ok($$select public.publish_social_meal(pg_temp.meal_test_id(2), pg_temp.meal_test_id(32),
   (select id from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21)),
   null, null, 1, null)$$, '23505', null, 'a retry cannot change photo geometry');
