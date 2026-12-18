@@ -1,0 +1,83 @@
+import Foundation
+import Supabase
+
+/// Reads the social publication, never a private RecipeStore row. Bookmarks
+/// are the only client writes, scoped by RLS and unique per cook and recipe.
+enum SocialFeedClient {
+    private static let cookColumns = "id,handle,display_name"
+    private static let mealColumns = "id,caption,photo_path,photo_ratio,"
+        + "cook:social_profiles(\(cookColumns)),recipe:social_recipes!inner(id,title)"
+
+    static func meals(profileID: UUID? = nil) async throws -> [SocialMeal] {
+        let query = supabase.from("social_meals").select(mealColumns)
+        if let profileID { _ = query.eq("profile_id", value: profileID.uuidString) }
+        return try await query
+            .order("posted_at", ascending: false)
+            .order("id", ascending: false)
+            .limit(24)
+            .execute().value
+    }
+
+    static func recipe(id: UUID) async throws -> SharedRecipe {
+        try await supabase.from("social_recipes")
+            .select("id,title,ingredients,instructions,cook:social_profiles!social_recipes_profile_id_fkey(\(cookColumns))")
+            .eq("id", value: id.uuidString)
+            .single().execute().value
+    }
+
+    static func photo(path: String) async throws -> Data {
+        try await supabase.storage.from("social-meals").download(path: path)
+    }
+
+    static func ownProfile() async throws -> SocialCook? {
+        let rows: [SocialCook] = try await supabase.from("my_social_profile")
+            .select(cookColumns).limit(1).execute().value
+        return rows.first
+    }
+
+    static func bookmarkedRecipes() async throws -> [SharedRecipeSummary] {
+        let rows: [BookmarkSummary] = try await supabase.from("social_bookmarks")
+            .select("recipe:social_recipes(id,title)")
+            .order("saved_at", ascending: false)
+            .order("recipe_id", ascending: false)
+            .execute().value
+        return rows.map(\.recipe)
+    }
+
+    static func isBookmarked(_ id: UUID) async throws -> Bool {
+        let rows: [BookmarkID] = try await supabase.from("social_bookmarks")
+            .select("recipe_id").eq("recipe_id", value: id.uuidString)
+            .limit(1).execute().value
+        return !rows.isEmpty
+    }
+
+    static func setBookmark(_ id: UUID, saved: Bool) async throws {
+        let userID = try await supabase.auth.session.user.id
+        if saved {
+            _ = try await supabase.from("social_bookmarks")
+                .upsert(["user_id": userID.uuidString, "recipe_id": id.uuidString],
+                        onConflict: "user_id,recipe_id", returning: .minimal, ignoreDuplicates: true)
+                .execute()
+        } else {
+            _ = try await supabase.from("social_bookmarks").delete(returning: .minimal)
+                .eq("user_id", value: userID.uuidString).eq("recipe_id", value: id.uuidString)
+                .execute()
+        }
+    }
+
+    private nonisolated struct BookmarkSummary: Decodable, Sendable {
+        let recipe: SharedRecipeSummary
+    }
+
+    private nonisolated struct BookmarkID: Decodable, Sendable {
+        let recipe_id: UUID
+    }
+}
+
+/// Off in all builds unless explicitly enabled for a database that has the
+/// migration and appropriate test data. Separate from the old prototype flag.
+enum SocialFeedAvailability {
+    static var isEnabled: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "UNI_SOCIAL_FEED") as? String == "YES"
+    }
+}

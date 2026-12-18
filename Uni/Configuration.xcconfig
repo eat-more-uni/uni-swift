@@ -1,3 +1,4 @@
+UNI_SOCIAL_FEED = NO
 #include? "Secrets.xcconfig"
 #include? "Local.xcconfig"
 SHARE_IMPORT_DEMO = NO

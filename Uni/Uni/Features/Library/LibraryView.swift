@@ -373,6 +373,16 @@ struct LibraryView: View {
             HStack(alignment: .firstTextBaseline) {
                 sectionHeading("Folders")
                 Spacer()
+                if SocialFeedAvailability.isEnabled {
+                    NavigationLink {
+                        SavedSocialRecipesView()
+                    } label: {
+                        Label("Saved", systemImage: "bookmark")
+                            .uniText(UniFont.label)
+                            .padding(.vertical, UniSpace.s2)
+                    }
+                    .buttonStyle(.plain)
+                }
                 NavigationLink(value: FolderListRoute()) {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 17, weight: .semibold))

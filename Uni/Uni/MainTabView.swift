@@ -251,11 +251,15 @@ struct MainTabView: View {
         ZStack {
             destination(.feed) {
                 NavigationStack {
-                    ComingSoonView(
-                        title: "Feed",
-                        systemImage: "square.stack",
-                        goal: "Recipes from everyone else."
-                    )
+                    if SocialFeedAvailability.isEnabled {
+                        SocialMealFeedView()
+                    } else {
+                        ComingSoonView(
+                            title: "Feed",
+                            systemImage: "square.stack",
+                            goal: "Recipes from everyone else."
+                        )
+                    }
                 }
             }
 
@@ -368,6 +372,19 @@ private struct ProfileView: View {
             UniScreen("Profile", swipesBetweenTabs: true) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: UniSpace.s6) {
+                        if SocialFeedAvailability.isEnabled {
+                            NavigationLink {
+                                OwnSocialMealsView()
+                            } label: {
+                                Label("Meals", systemImage: "photo.on.rectangle")
+                                    .uniText(UniFont.body)
+                                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                                    .padding(.horizontal, UniSpace.s4)
+                                    .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
+                            }
+                            .buttonStyle(.plain)
+                        }
+
                         VStack(alignment: .leading, spacing: UniSpace.s3) {
                             Text("Recipe layout")
                                 .uniText(UniFont.section)
