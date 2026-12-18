@@ -33,6 +33,7 @@ struct SocialMealFeedView: View {
                 .dockScrollTracking()
                 .uniEmptyState(UniEmptyState(title: "No meals yet", systemImage: "photo.on.rectangle"), when: meals.isEmpty)
             }
+            .id(cook?.id)
         }
     }
 
@@ -192,6 +193,7 @@ private struct SharedRecipeView: View {
                             Text("By \(recipe.cook.displayName)").uniText(UniFont.body)
                         }
                         RecipeBookmarkButton(id: recipe.id)
+                            .id(recipe.id)
                         lines("Ingredients", recipe.ingredients)
                         lines("Instructions", recipe.instructions)
                     }
@@ -199,6 +201,7 @@ private struct SharedRecipeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .id(summary.id)
         }
     }
 
@@ -218,6 +221,7 @@ private struct RecipeBookmarkButton: View {
     @State private var isSaving = false
     @State private var isChecking = false
     @State private var message: String?
+    @State private var retry = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s1) {
@@ -241,15 +245,16 @@ private struct RecipeBookmarkButton: View {
             if let message {
                 Text(message).uniText(UniFont.meta).foregroundStyle(UniColor.ink3)
                 if saved == nil {
-                    Button("Retry loading Saved") { Task { await loadBookmark() } }
+                    Button("Retry loading Saved") { retry = UUID() }
+                        .disabled(isChecking)
                 }
             }
         }
-        .task(id: id) { await loadBookmark() }
+        .task(id: retry) { await loadBookmark() }
     }
 
     private func loadBookmark() async {
-        guard !isSaving, !isChecking else { return }
+        guard !isSaving, !Task.isCancelled else { return }
         isChecking = true
         defer { isChecking = false }
         message = nil

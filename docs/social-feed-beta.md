@@ -12,8 +12,8 @@ This draft is the browse-and-save slice. It does not issue invitations or publis
 
 1. Scroll Feed: meal photos use Kitchen’s masonry layout, fixed at two columns. A sparse “Recipes to try” shelf is inserted in the same scroll and is absent on a short feed. Tap a meal or recommendation to open the linked recipe.
 2. Open the cook on a meal. Their Profile → Meals shows that cook’s posts, never their Kitchen. Check that the recipe's author is still credited if another cook posted the photo.
-3. With an invited account, save a recipe and reopen it. It shows “Remove from Saved,” and Kitchen → Folders → Saved has one read-only entry, not an editable copy. Remove it, then refresh the folder. Make a copy is not part of this slice.
-4. With an uninvited account, browse and verify Save is not shown. Check that the app still opens with the flag off. Enable airplane mode after loading Feed and refresh: the already-loaded gallery remains with an offline message. Try offline first launch, a slow connection, VoiceOver and large text.
+3. With an invited account, save a recipe and reopen it. It shows “Remove from Saved,” and Kitchen → Folders → Saved has one read-only entry, not an editable copy. On a slow connection, open a saved recipe, go back before its status loads, and open an unsaved recipe. Check that the second button shows “Save.” Remove the first entry, then refresh the folder. Make a copy is not part of this slice.
+4. With an uninvited account, browse and verify Save is not shown. Check that the app still opens with the flag off. Enable airplane mode after loading Feed and refresh: the already-loaded gallery remains. Try offline first launch (which should offer Retry), a slow connection, VoiceOver and large text.
 5. On staging, withdraw a recipe. Its reference disappears from Saved and linked meals and photos stop being available to new reads. A cook’s linked meal is retained privately for a future relink workflow. This does not revoke content people already downloaded.
 
 ## Still required before release
