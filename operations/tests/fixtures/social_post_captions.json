@@ -1,0 +1,35 @@
+[
+  {
+    "platform": "TikTok",
+    "url": "https://m.tiktok.com/@uni_fixture/video/9000000000000000001?share_context=synthetic#caption",
+    "caption": "Lemon beans\n\nIngredients:\n• 200 g white beans\n• ½ lemon\n\nInstructions:\n1. Warm the beans.\n2. Squeeze over the lemon.\n\nNotes:\nServe while warm.\n\n#fictionalrecipe",
+    "recipe": {
+      "source_url": "https://www.tiktok.com/@uni_fixture/video/9000000000000000001",
+      "source_name": "TikTok · @uni_fixture",
+      "title": "Lemon beans",
+      "ingredients": [
+        {"text": "white beans", "quantity": "200", "unit": "g"},
+        {"text": "lemon", "quantity": "½"}
+      ],
+      "instructions": ["Warm the beans.", "Squeeze over the lemon."],
+      "notes": "Serve while warm.",
+      "warnings": ["missing_image", "missing_yield"]
+    }
+  },
+  {
+    "platform": "Instagram",
+    "url": "https://instagram.com/reel/UniFixture_01/?igsh=synthetic",
+    "caption": "Miso rice\nIngredients\n- 1 cup cooked rice\n- 1 tsp miso\n\nMethod\n1) Warm the rice.\n2) Stir in the miso.\n\nFollow for more.\n#fictionalrecipe",
+    "recipe": {
+      "source_url": "https://www.instagram.com/reel/UniFixture_01/",
+      "source_name": "Instagram",
+      "title": "Miso rice",
+      "ingredients": [
+        {"text": "cooked rice", "quantity": "1", "unit": "cup"},
+        {"text": "miso", "quantity": "1", "unit": "tsp"}
+      ],
+      "instructions": ["Warm the rice.", "Stir in the miso."],
+      "warnings": ["missing_image", "missing_yield"]
+    }
+  }
+]

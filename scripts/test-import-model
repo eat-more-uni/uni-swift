@@ -12,32 +12,39 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = "Uni/Uni/Features/Import/RecipeImportView.swift"
+FIXTURES = "operations/tests/fixtures/social_post_captions.json"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--swiftc", default="swiftc")
-    parser.add_argument("--revision", help="read production model from this Git revision")
+    parser.add_argument("--revision", help="read production model, fixtures, and harness from this Git revision")
     parser.add_argument("--output-dir", type=Path)
     args = parser.parse_args()
-    source = (subprocess.check_output(["git", "show", f"{args.revision}:{MODEL}"], cwd=ROOT, text=True)
-              if args.revision else (ROOT / MODEL).read_text())
-    start = source.index("@MainActor\n@Observable\nfinal class RecipeImportViewModel")
+    def contents(path):
+        if args.revision:
+            return subprocess.check_output(["git", "show", f"{args.revision}:{path}"], cwd=ROOT, text=True)
+        return (ROOT / path).read_text()
+
+    source = contents(MODEL)
+    start = source.index("nonisolated struct ImportedIngredient")
     end = source.index("\nstruct RecipeImportView: View", start)
     # SwiftUI observation is not under test. Keep all model method bodies exact;
     # omit only the UI observation macro to avoid linking the Linux runtime.
     model = source[start:end].replace("@Observable\n", "", 1)
-    harness = (ROOT / "tests/import_model_harness.swift").read_text()
+    harness = contents("tests/import_model_harness.swift")
     assert harness.count("// PRODUCTION_MODEL") == 1
     output = args.output_dir or Path(tempfile.mkdtemp(prefix="uni-import-model-", dir=os.environ.get("TMPDIR")))
     output.mkdir(parents=True, exist_ok=True)
     generated = output / "ImportModel.swift"
     generated.write_text(harness.replace("// PRODUCTION_MODEL", model))
+    fixtures = output / "social_post_captions.json"
+    fixtures.write_text(contents(FIXTURES))
     binary = output / "import-model-tests"
     try:
         subprocess.run([args.swiftc, "-parse-as-library", str(generated), "-o", str(binary)], check=True, timeout=120)
         print(f"Production model methods: {args.revision or 'working tree'}; no Observation macro; dependency doubles; NOT an iOS build", flush=True)
-        result = subprocess.run([str(binary)], timeout=30)
+        result = subprocess.run([str(binary), str(fixtures)], timeout=30)
         return result.returncode
     except (FileNotFoundError, subprocess.TimeoutExpired) as error:
         print(f"BLOCKED: {error}")

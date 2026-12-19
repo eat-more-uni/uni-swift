@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from threading import Lock
 from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 
+from .social_post import DIRECT_POST_MESSAGE, caption_platform
+
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -66,6 +68,12 @@ class SiteBlocked(FetchError):
     code = "site_blocked"
     status_code = 502
     message = "Uni was blocked from reading this site. Try importing via text or sharing directly to Uni."
+
+
+class SocialPostLinkRequired(FetchError):
+    code = "unsupported_social_link"
+    status_code = 422
+    message = DIRECT_POST_MESSAGE
 
 
 @dataclass(frozen=True)
@@ -316,6 +324,9 @@ def _fetch(
 
     for redirect_count in range(MAX_REDIRECTS + 1):
         parsed, port = _parsed_url(current_url)
+        # Ordinary website redirects must not fetch TikTok or Instagram pages.
+        if "text/html" in accepted_content_types and caption_platform(parsed.hostname or ""):
+            raise SocialPostLinkRequired
         normalized = parsed.geturl()
         if normalized in seen:
             raise FetchFailed
