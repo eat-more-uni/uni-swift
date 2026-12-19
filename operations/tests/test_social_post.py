@@ -79,6 +79,17 @@ def test_partial_captions_never_fill_missing_fields(fixture, text, present, warn
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
+def test_detached_unmarked_recipe_text_is_omitted_with_warning(fixture):
+    text = "Toast\nIngredients:\nBread\n#breakfast\nButter\nSteps:\nToast the bread.\n\nSpread the butter."
+    result = post("import/text", {"source_url": fixture["url"], "text": text})
+    assert result.status_code == 200
+    recipe = result.json()
+    assert recipe["ingredients"] == [{"text": "Bread"}]
+    assert recipe["instructions"] == ["Toast the bread."]
+    assert "caption_text_omitted" in recipe["warnings"]
+
+
+@pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
 @pytest.mark.parametrize(("text", "code", "status"), [
     ("  \n", "no_recipe_found", 422),
     ("Full recipe in the video! #dinner", "no_recipe_found", 422),

@@ -2,7 +2,7 @@
 
 ## What this slice supports
 
-In Uni, paste a direct public post link. Uni opens its existing Text import form for the cook to paste the written recipe portion of the caption. Use `Ingredients` and `Instructions` headings, with one item or step per line; `Method`, `Directions`, and `Steps` also work for instructions. An optional single title line before the first heading and a `Notes` section can be copied. A blank line after section content ends that section. The cook can edit and correct the resulting **unsaved** recipe in the existing editor. An ingredients-only or instructions-only recipe opens with the relevant missing-fields warnings. Blank or unstructured text is not converted into a recipe; edit the caption or create manually.
+In Uni, paste a direct public post link. Uni opens its existing Text import form for the cook to paste the written recipe portion of the caption. Use `Ingredients` and `Instructions` headings, with one item or step per line; `Method`, `Directions`, and `Steps` also work for instructions. An optional single title line before the first heading and a `Notes` section can be copied. A bullet or numbered step can continue a section after a blank line or tag; unmarked text in that position is left out with a warning. The cook can compare and edit the resulting **unsaved** recipe in the existing editor. An ingredients-only or instructions-only recipe opens with the relevant missing-fields warnings. Blank or unstructured text is not converted into a recipe; edit the caption or create manually.
 
 | Platform | Direct HTTPS links | Source shown in the editor |
 | --- | --- | --- |

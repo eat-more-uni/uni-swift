@@ -285,6 +285,9 @@ struct ImportModelHarness {
                     && draft?.instructions.map(\.text) == fixture.recipe.instructions
                     && model.coverData == nil && !model.isImporting,
                   "\(fixture.platform) model maps the exact recipe into the existing unsaved draft")
+            let omissionNotice = "Some caption lines (compare with the original)"
+            check(model.result?.warningMessages.contains(omissionNotice) == (fixture.platform == "Instagram"),
+                  "\(fixture.platform) import summary flags only ambiguous caption text")
             model.reset()
             check(!model.isSocialCaption && model.socialPostLink == nil && model.url.isEmpty && model.result == nil,
                   "\(fixture.platform) start over clears caption and attribution")
@@ -299,6 +302,20 @@ struct ImportModelHarness {
             await cancelled.value
             check(!model.isSocialCaption && model.failure == nil && model.result == nil,
                   "\(fixture.platform) cancellation ignores late caption request")
+
+            let resetGate = Gate()
+            store.extract = { throw needsCaption }
+            await model.start(using: store)
+            model.text = fixture.caption
+            store.extract = { await resetGate.wait(); return fixture.recipe }
+            let resetRequest = Task { await model.start(using: store) }
+            await resetGate.waitUntilEntered()
+            model.reset()
+            resetGate.release()
+            await resetRequest.value
+            check(!model.isSocialCaption && !model.isImporting && model.result == nil
+                    && model.failure == nil && model.url.isEmpty && model.text.isEmpty,
+                  "\(fixture.platform) reset cannot be overwritten by a late caption result")
         }
         print("RESULT: \(failures) failed assertions")
         if failures != 0 { exit(1) }

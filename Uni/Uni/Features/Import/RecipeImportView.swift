@@ -104,6 +104,7 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
             case "missing_instructions": "Instructions"
             case "missing_image": "Image"
             case "missing_yield": "Yield"
+            case "caption_text_omitted": "Some caption lines (compare with the original)"
             default: $0.replacingOccurrences(of: "_", with: " ").capitalized
             }
         }
@@ -324,7 +325,7 @@ struct RecipeImportView: View {
                         UniCloseButton(action: closeImport)
                             .accessibilityIdentifier("import-close")
                     }
-                    if importer.failure != nil || importer.isSocialCaption {
+                    if importTask == nil, !showsEditor, importer.failure != nil || importer.isSocialCaption {
                         UniToolbarItem(placement: .primaryAction) {
                             UniTextButton("Start over") { importer.reset() }
                         }
@@ -429,7 +430,7 @@ struct RecipeImportView: View {
                     Text(importer.isSocialCaption ? "Recipe caption" : "Recipe text")
                 } footer: {
                     if importer.isSocialCaption {
-                        Text("Use Ingredients and Instructions headings. Put one item or step per line, with no blank lines inside a section. Review the draft before saving.")
+                        Text("Use Ingredients and Instructions headings, with one item or step per line. Compare the draft with the caption before saving.")
                     } else {
                         Text("Paste the recipe title, ingredients, and instructions. Nothing is saved until you tap Save or Publish.")
                     }
@@ -457,7 +458,7 @@ struct RecipeImportView: View {
                 } header: {
                     Text("Recipe URL")
                 } footer: {
-                    Text("Paste a public recipe URL. For TikTok or Instagram, you'll also need the written caption.")
+                    Text("Paste a public recipe URL. For TikTok or Instagram, you'll also need the written caption. Nothing is saved until you tap Save or Publish.")
                 }
             }
 
