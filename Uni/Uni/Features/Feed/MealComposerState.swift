@@ -17,6 +17,11 @@ nonisolated enum MealRecipeSelection: Equatable, Sendable {
     }
 }
 
+nonisolated struct MealPublishResponse: Decodable {
+    let mealID: UUID
+    enum CodingKeys: String, CodingKey { case mealID = "meal_id" }
+}
+
 nonisolated struct MealSubmission: Encodable, Equatable, Sendable {
     let submissionID: UUID
     let photo: Data
@@ -54,14 +59,16 @@ struct MealComposerState {
     private(set) var previewTicket: UUID?
     private(set) var submission: MealSubmission?
     private(set) var isSubmitting = false
+    private(set) var isBlocked = false
+    private(set) var hasUncertainResult = false
     private(set) var posted = false
     var caption = ""
 
     init(shared: MealRecipeSelection? = nil) { recipe = shared }
 
-    var canEdit: Bool { submission == nil && !posted }
+    var canEdit: Bool { submission == nil && !isBlocked && !posted }
     var canSubmit: Bool {
-        !isSubmitting && !posted && (submission != nil || (
+        !isSubmitting && !isBlocked && !posted && (submission != nil || (
             photo != nil && recipe != nil && caption.unicodeScalars.count <= 500
         ))
     }
@@ -111,21 +118,34 @@ struct MealComposerState {
         return submission
     }
 
-    enum Outcome { case posted, uncertain, rejected, recipeChanged }
+    enum Outcome { case posted, uncertain, rejected, recipeChanged, recipeMissing, unavailable }
 
     mutating func finishSubmission(_ id: UUID, outcome: Outcome) {
         guard isSubmitting, id == submission?.submissionID else { return }
         isSubmitting = false
         switch outcome {
         case .posted:
+            hasUncertainResult = false
             posted = true
         case .uncertain:
-            break
+            hasUncertainResult = true
         case .rejected:
+            hasUncertainResult = false
             submission = nil
         case .recipeChanged:
+            hasUncertainResult = false
             submission = nil
             recipe = nil
+        case .recipeMissing:
+            hasUncertainResult = false
+            submission = nil
+            recipe = nil
+            kitchenID = nil
+        case .unavailable:
+            // A gate failure is terminal for this composer but does not say
+            // whether an earlier uncertain attempt committed.
+            isBlocked = true
+            submission = nil
         }
     }
 }

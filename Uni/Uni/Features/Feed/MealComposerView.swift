@@ -28,7 +28,8 @@ struct MealPostingButton: View {
 
     var body: some View {
         if SocialFeedAvailability.canShowPublisher {
-            Group {
+            ZStack {
+                Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
                 if let actorID {
                     Button { action(actorID) } label: {
                         if iconOnly {
@@ -137,10 +138,12 @@ struct MealComposerView: View {
 
                 Section {
                     if let postError { feedback(postError) }
-                    Button(state.submission == nil ? "Post to Feed" : "Retry Same Post", action: submit)
-                        .disabled(!state.canSubmit)
-                        .frame(minHeight: 44, alignment: .leading)
-                        .accessibilityIdentifier("confirm-meal-post")
+                    if !state.isBlocked {
+                        Button(state.submission == nil ? "Post to Feed" : "Retry Same Post", action: submit)
+                            .disabled(!state.canSubmit)
+                            .frame(minHeight: 44, alignment: .leading)
+                            .accessibilityIdentifier("confirm-meal-post")
+                    }
                     if state.isSubmitting { ProgressView("Posting meal") }
                 } footer: {
                     Text("Posting makes the photo, caption and the recipe shown here public. Kitchen notes, links and covers stay private.")
@@ -151,7 +154,7 @@ struct MealComposerView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
-                        if state.submission != nil { confirmsLeaving = true } else { dismiss() }
+                        if state.hasUncertainResult { confirmsLeaving = true } else { dismiss() }
                     }
                     .disabled(state.isSubmitting)
                 }
@@ -175,7 +178,7 @@ struct MealComposerView: View {
                 }
             }
         }
-        .interactiveDismissDisabled(state.submission != nil)
+        .interactiveDismissDisabled(state.isSubmitting || state.hasUncertainResult)
         .task(id: state.photoTicket) {
             guard let ticket = state.photoTicket, let item = photoSelection else { return }
             do {
@@ -289,9 +292,13 @@ struct MealComposerView: View {
                 postError = "The recipe changed. Review the new preview before tapping Post again."
             } catch {
                 let outcome: MealComposerState.Outcome
-                if case RecipeError.mealPublish(let code, _) = error,
-                   ["meal_photo", "meal_invalid"].contains(code) {
-                    outcome = .rejected
+                if case RecipeError.mealPublish(let code, _) = error {
+                    outcome = switch code {
+                    case "meal_photo", "meal_invalid": state.hasUncertainResult ? .unavailable : .rejected
+                    case "meal_recipe_missing": .recipeMissing
+                    case "meal_invite", "meal_disabled": .unavailable
+                    default: .uncertain
+                    }
                 } else {
                     outcome = .uncertain
                 }

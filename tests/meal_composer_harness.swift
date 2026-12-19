@@ -37,6 +37,14 @@ import Foundation
         model.caption = "Changed on an obsolete binding"
         let retry = model.beginSubmission()!
         precondition(retry == request, "lost or cancelled response must retry the identical payload")
+        var revoked = model
+        revoked.finishSubmission(retry.submissionID, outcome: .unavailable)
+        precondition(revoked.hasUncertainResult && !revoked.canSubmit && !revoked.canEdit,
+                     "membership revoked after loss: stop retry but still warn that a meal may exist")
+        var missing = model
+        missing.finishSubmission(retry.submissionID, outcome: .recipeMissing)
+        precondition(!missing.hasUncertainResult && missing.canEdit && missing.recipe == nil && missing.kitchenID == nil,
+                     "a missing recipe must allow a new choice")
         model.finishSubmission(retry.submissionID, outcome: .recipeChanged)
         precondition(model.submission == nil && model.beginSubmission() == nil, "a new public preview needs fresh confirmation")
         let refreshedRecipe = model.beginKitchenPreview(b)!
@@ -59,6 +67,8 @@ import Foundation
         shared.finishPhotoLoad(sharedPhoto, data: photo)
         let linked = try JSONSerialization.jsonObject(with: encoder.encode(shared.beginSubmission()!)) as! [String: Any]
         precondition(Set(linked.keys) == ["submission_id", "shared_recipe_id", "photo"])
+        let response = try JSONDecoder().decode(MealPublishResponse.self, from: Data("{\"meal_id\":\"\(a)\"}".utf8))
+        precondition(response.mealID == a, "decode the API success response without key conversion")
         print("Meal composer: cancellation, stale completions, explicit confirmation, duplicate taps, immutable retry, and both wire formats passed")
     }
 }

@@ -186,6 +186,7 @@ struct APIClient {
     }
 
     func publishMeal(_ submission: MealSubmission) async throws -> UUID {
+        // send decodes with plain JSONDecoder so the explicit meal_id key matches.
         let result: MealPublishResponse = try await send(method: "POST", path: "v1/social/meals", body: submission)
         return result.mealID
     }
@@ -245,12 +246,6 @@ struct APIClient {
 }
 
 nonisolated private struct EmptyRequest: Encodable {}
-
-nonisolated private struct MealPublishResponse: Decodable {
-    let mealID: UUID
-
-    enum CodingKeys: String, CodingKey { case mealID = "meal_id" }
-}
 
 nonisolated struct ImportedCover {
     let data: Data
