@@ -14,6 +14,7 @@ struct MainTabView: View {
     @State private var folderName = ""
     @State private var folderError: String?
     @State private var store = RecipeStore()
+    @State private var mealFeedRefresh = MealFeedRefresh()
     @State private var dockScroll = DockScrollState()
     @State private var dockOverride = UniDockOverride()
     @State private var cookMode = CookMode()
@@ -37,6 +38,7 @@ struct MainTabView: View {
                 .environment(dockScroll)
                 .environment(dockOverride)
                 .environment(cookMode)
+                .environment(mealFeedRefresh)
                 .environment(\.dockStep, stepDock)
 
             if !dockOverride.isHidden {
@@ -252,7 +254,7 @@ struct MainTabView: View {
             destination(.feed) {
                 NavigationStack {
                     if SocialFeedAvailability.isEnabled {
-                        SocialMealFeedView()
+                        SocialMealFeedView(kitchen: store)
                     } else {
                         ComingSoonView(
                             title: "Feed",

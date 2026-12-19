@@ -36,13 +36,22 @@ from generate_series(31, 35) n;
 set local role anon;
 select is((select count(*) from storage.objects where bucket_id = 'social-meals'), 0::bigint, 'pending photos are not public');
 select throws_ok('select pg_temp.post_meal(1,31,null,21)', '42501', null, 'anonymous caller cannot invoke publisher');
+select throws_ok('select public.social_meal_recipe_preview(pg_temp.meal_test_id(1), pg_temp.meal_test_id(21))',
+  '42501', null, 'anonymous caller cannot run the private projection');
 reset role;
 set local role authenticated;
 set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
 select throws_ok('select pg_temp.post_meal(1,31,null,21)', '42501', null, 'authenticated app cannot invoke the service publisher');
+select throws_ok('select public.social_meal_recipe_preview(pg_temp.meal_test_id(1), pg_temp.meal_test_id(21))',
+  '42501', null, 'authenticated client cannot run the service projection');
 reset role;
 
 set local role service_role;
+select is(public.social_meal_recipe_preview(pg_temp.meal_test_id(1), pg_temp.meal_test_id(21)),
+  '{"title":"Lunch","ingredients":["Bread","Tomatoes"],"instructions":["Toast.","Serve."]}'::jsonb,
+  'preview contains only the owner’s trim-normalized ordered public fields');
+select is(public.social_meal_recipe_preview(pg_temp.meal_test_id(2), pg_temp.meal_test_id(21)),
+  null::jsonb, 'preview cannot read someone else’s Kitchen');
 select throws_ok('select pg_temp.post_meal(3,31,null,21)', '42501', null, 'trusted caller still needs an invited actor');
 select throws_ok('select pg_temp.post_meal(1,31,null,null)', '22023', null, 'cannot publish without a recipe');
 select throws_ok('select pg_temp.post_meal(1,31,41,21)', '22023', null, 'cannot supply two recipes');
@@ -65,6 +74,9 @@ select throws_ok($$select public.publish_social_meal(pg_temp.meal_test_id(1), pg
   (select id from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21)),
   null, 'Lunch today', 1, null)$$, '23505', null, 'a retry cannot switch from Kitchen confirmation to linking');
 update public.social_recipes set title = 'Lunch updated' where source_recipe_id = pg_temp.meal_test_id(21);
+select is(public.social_meal_recipe_preview(pg_temp.meal_test_id(1), pg_temp.meal_test_id(21)),
+  '{"title":"Lunch updated","ingredients":["Bread","Tomatoes"],"instructions":["Toast.","Serve."]}'::jsonb,
+  'an already-shared Kitchen recipe previews the current public snapshot, not the private original');
 select lives_ok('select pg_temp.post_meal(1,31,null,21,''Lunch today'')',
   'a lost response can be retried after the public recipe changes');
 select throws_ok($$select pg_temp.post_meal(1,31,null,21,'Lunch today',preview =>

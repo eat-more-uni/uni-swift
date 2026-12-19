@@ -7,6 +7,27 @@ alter table public.social_meal_submissions enable row level security;
 revoke all on public.social_meal_submissions from public, anon, authenticated, service_role;
 grant select, insert on public.social_meal_submissions to service_role;
 
+-- The sole Kitchen-to-public projection. Once a recipe is shared, show the
+-- existing public snapshot, not subsequent edits to the private original.
+create function public.social_meal_recipe_preview(actor_id uuid, kitchen_recipe_id uuid)
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  select case when sr.id is not null then
+    jsonb_build_object('title', sr.title, 'ingredients', sr.ingredients, 'instructions', sr.instructions)
+  else
+    jsonb_build_object('title', btrim(r.title),
+      'ingredients', array(select btrim(i.text) from public.recipe_ingredients i
+        where i.recipe_id = r.id and i.user_id = r.user_id and btrim(i.text) <> '' order by i.position, i.id),
+      'instructions', array(select btrim(s.text) from public.recipe_instructions s
+        where s.recipe_id = r.id and s.user_id = r.user_id and btrim(s.text) <> '' order by s.position, s.id))
+  end
+  from public.recipes r
+  left join public.social_recipes sr on sr.source_recipe_id = r.id and sr.user_id = r.user_id
+  where r.id = kitchen_recipe_id and r.user_id = actor_id
+    and exists (select 1 from public.social_profiles where user_id = actor_id);
+$$;
+revoke all on function public.social_meal_recipe_preview(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.social_meal_recipe_preview(uuid, uuid) to service_role;
+
 -- Only the trusted operations service may call this after authenticating the
 -- actor, getting explicit consent to share, and uploading a prepared JPEG to
 -- social-meals/<meal ID>.jpg. Recipe and meal publication commit together.
@@ -63,28 +84,24 @@ begin
   end if;
 
   if kitchen_recipe_id is not null then
-    -- Only the owner can make a private recipe public. It is an explicit
-    -- snapshot of title and ordered lines, not the full Kitchen record.
-    insert into public.social_recipes (profile_id, user_id, source_recipe_id, title, ingredients, instructions)
-    select cook_id, actor_id, r.id, btrim(r.title),
-      array(select btrim(i.text) from public.recipe_ingredients i
-            where i.recipe_id = r.id and i.user_id = actor_id and btrim(i.text) <> '' order by i.position),
-      array(select btrim(s.text) from public.recipe_instructions s
-            where s.recipe_id = r.id and s.user_id = actor_id and btrim(s.text) <> '' order by s.position)
-    from public.recipes r where r.id = kitchen_recipe_id and r.user_id = actor_id
-      and not exists (select 1 from public.social_recipes where source_recipe_id = r.id)
-    on conflict (source_recipe_id) do nothing;
-
     select sr.id into recipe_id_to_use from public.social_recipes sr
-      where sr.source_recipe_id = kitchen_recipe_id and sr.user_id = actor_id;
+      where sr.source_recipe_id = kitchen_recipe_id and sr.user_id = actor_id for share;
     if recipe_id_to_use is null then
-      raise no_data_found using message = 'Kitchen recipe not found';
+      published_fields := public.social_meal_recipe_preview(actor_id, kitchen_recipe_id);
+      if published_fields is null then
+        raise no_data_found using message = 'Kitchen recipe not found';
+      end if;
+      insert into public.social_recipes (profile_id, user_id, source_recipe_id, title, ingredients, instructions)
+      values (cook_id, actor_id, kitchen_recipe_id, published_fields->>'title',
+        array(select jsonb_array_elements_text(published_fields->'ingredients')),
+        array(select jsonb_array_elements_text(published_fields->'instructions')))
+      on conflict (source_recipe_id) do nothing;
+      select sr.id into strict recipe_id_to_use from public.social_recipes sr
+        where sr.source_recipe_id = kitchen_recipe_id and sr.user_id = actor_id for share;
     end if;
     -- Check the actual public fields, not a parent version that may miss a
     -- line edit. A mismatch rolls back a newly inserted snapshot as well.
-    select jsonb_build_object('title', sr.title, 'ingredients', sr.ingredients,
-      'instructions', sr.instructions) into published_fields
-      from public.social_recipes sr where sr.id = recipe_id_to_use for share;
+    published_fields := public.social_meal_recipe_preview(actor_id, kitchen_recipe_id);
     if published_fields is distinct from confirmed_recipe then
       raise check_violation using message = 'The public recipe preview changed; review it again';
     end if;
