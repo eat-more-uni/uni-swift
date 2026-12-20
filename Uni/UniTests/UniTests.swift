@@ -617,7 +617,10 @@ struct RecipeStoreTests {
             apiClient: apiClient(protocolClass: IncompleteURLProtocol.self),
             recipes: [sampleRecipe()]
         )
-        let editor = RecipeEditorViewModel(recipe: sampleRecipe())
+        let editor = RecipeEditorViewModel(recipe: sampleRecipe(ingredients: ["Bread"]))
+        editor.instructions.append(.init())
+        editor.instructions[0].text = "Toast the bread."
+        #expect(editor.validate(status: .published))
 
         let saved = await editor.save(using: store, status: .published)
 
