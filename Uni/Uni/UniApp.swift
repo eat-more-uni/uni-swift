@@ -13,7 +13,7 @@ struct UniApp: App {
         WindowGroup {
             #if DEBUG && targetEnvironment(simulator)
             if let fixture = PRImportFixture.current {
-                MainTabView(store: fixture.store)
+                MainTabView(store: fixture.store, services: fixture.services)
             } else {
                 AppView()
             }

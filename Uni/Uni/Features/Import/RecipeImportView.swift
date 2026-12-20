@@ -293,12 +293,14 @@ struct RecipeImportView: View {
         .onDisappear {
             importTask?.cancel()
             importer.cancel()
+            // SwiftUI can disappear and reappear this screen while it is
+            // presented. The cancelled import must start again then, not
+            // leave the screen reading forever.
+            if importer.result == nil, importer.failure == nil {
+                startedInitialURL = false
+                importer.url = ""
+            }
         }
-        #if DEBUG && targetEnvironment(simulator)
-        .overlay(alignment: .top) {
-            if !showsEditor { PRFixtureProbe(store: store, surface: "import") }
-        }
-        #endif
     }
 
     /// The editor pops up from the bottom of the panel over the import.

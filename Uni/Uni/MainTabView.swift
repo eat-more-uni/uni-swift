@@ -28,8 +28,11 @@ struct MainTabView: View {
     /// Height the dock occupies, so lists can scroll clear of it.
     private let dockInset: CGFloat = 54
 
-    init(store: RecipeStore = RecipeStore()) {
-        _store = State(initialValue: store)
+    private let services: MainTabServices
+
+    init(store: RecipeStore? = nil, services: MainTabServices = .live) {
+        _store = State(initialValue: store ?? RecipeStore())
+        self.services = services
     }
 
     var body: some View {
@@ -126,52 +129,33 @@ struct MainTabView: View {
             }
         }
         .onOpenURL { url in
-            #if DEBUG && targetEnvironment(simulator)
-            guard PRImportFixture.current == nil else { return }
-            #endif
             guard url.scheme == "uni", url.host() == "recipe",
                   let id = UUID(uuidString: url.lastPathComponent)
             else { return }
             Task {
                 savedRecipe = try? await store.recipe(id: id)
-                if savedRecipe != nil { SharedImportInbox.clearSavedRecipe() }
+                if savedRecipe != nil { services.clearSavedRecipe() }
             }
         }
         .task {
-            #if DEBUG && targetEnvironment(simulator)
-            guard PRImportFixture.current == nil else { return }
-            #endif
             showSavedRecipeIfNeeded()
             showNextSharedImport()
-            guard let metadata = try? await supabase.auth.session.user.userMetadata else { return }
-            profilePhoto = ProfilePhoto.url(
-                avatarURL: metadata["avatar_url"]?.stringValue,
-                picture: metadata["picture"]?.stringValue
-            )
+            profilePhoto = await services.profilePhoto()
         }
-        #if DEBUG && targetEnvironment(simulator)
-        .overlay(alignment: .top) { PRFixtureProbe(store: store, surface: "library") }
-        #endif
     }
 
     private func showNextSharedImport() {
-        #if DEBUG && targetEnvironment(simulator)
-        guard PRImportFixture.current == nil else { return }
-        #endif
         guard !showsNewSheet, sharedImport == nil, activeSharedImport == nil,
               savedRecipe == nil, !openingSavedRecipe,
-              let entry = SharedImportInbox.next()
+              let entry = services.nextImport()
         else { return }
         activeSharedImport = entry
         sharedImport = entry
     }
 
     private func showSavedRecipeIfNeeded() {
-        #if DEBUG && targetEnvironment(simulator)
-        guard PRImportFixture.current == nil else { return }
-        #endif
         guard !openingSavedRecipe, savedRecipe == nil,
-              let saved = SharedImportInbox.savedRecipe()
+              let saved = services.savedRecipe()
         else { return }
         openingSavedRecipe = true
         Task {
@@ -179,19 +163,19 @@ struct MainTabView: View {
                 openingSavedRecipe = false
                 if savedRecipe == nil { showNextSharedImport() }
             }
-            guard let userID = try? await supabase.auth.session.user.id else { return }
+            guard let userID = await services.userID() else { return }
             guard userID == saved.userID else {
-                SharedImportInbox.clearSavedRecipe()
+                services.clearSavedRecipe()
                 return
             }
             savedRecipe = try? await store.recipe(id: saved.recipeID)
-            if savedRecipe != nil { SharedImportInbox.clearSavedRecipe() }
+            if savedRecipe != nil { services.clearSavedRecipe() }
         }
     }
 
     private func sharedImportDismissed() {
         if let entry = activeSharedImport {
-            SharedImportInbox.remove(entry)
+            services.removeImport(entry)
         }
         activeSharedImport = nil
         DispatchQueue.main.async { showNextSharedImport() }
@@ -346,6 +330,9 @@ private struct NewActionPanel: View {
                     }
                 }
         }
+        // BottomPanel measures its scroll content. Give the navigation stack
+        // a finite viewport instead of relying on its intrinsic height.
+        .frame(height: path.isEmpty ? 160 : 250)
     }
 
     private var menu: some View {
@@ -363,6 +350,32 @@ private struct NewActionPanel: View {
         .padding(.top, UniSpace.s5)
         .padding(.bottom, UniSpace.s6)
     }
+}
+
+/// Platform services used by the kitchen shell. Tests substitute dependencies,
+/// not screens or event handlers.
+struct MainTabServices {
+    let nextImport: @MainActor () -> SharedImportInbox.Entry?
+    let savedRecipe: @MainActor () -> SharedImportInbox.SavedRecipe?
+    let clearSavedRecipe: @MainActor () -> Void
+    let removeImport: @MainActor (SharedImportInbox.Entry) -> Void
+    let userID: @MainActor () async -> UUID?
+    let profilePhoto: @MainActor () async -> URL?
+
+    static let live = Self(
+        nextImport: { SharedImportInbox.next() },
+        savedRecipe: { SharedImportInbox.savedRecipe() },
+        clearSavedRecipe: { SharedImportInbox.clearSavedRecipe() },
+        removeImport: { SharedImportInbox.remove($0) },
+        userID: { try? await supabase.auth.session.user.id },
+        profilePhoto: {
+            guard let metadata = try? await supabase.auth.session.user.userMetadata else { return nil }
+            return ProfilePhoto.url(
+                avatarURL: metadata["avatar_url"]?.stringValue,
+                picture: metadata["picture"]?.stringValue
+            )
+        }
+    )
 }
 
 /// Where a cook's profile photo lives in their sign-in details. Google

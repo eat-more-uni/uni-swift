@@ -668,11 +668,6 @@ struct RecipeEditorView: View {
         }
         .animation(UniMotion.liquid, value: activeInstructionID)
         .task { await editor.load(using: store) }
-        #if DEBUG && targetEnvironment(simulator)
-        .overlay(alignment: .top) {
-            PRFixtureProbe(store: store, surface: "editor", status: editor.status.rawValue)
-        }
-        #endif
         .onChange(of: selectedPhoto) { _, item in
             guard let item else { return }
             Task { await loadCover(from: item) }
