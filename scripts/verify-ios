@@ -8,10 +8,23 @@
 #   scripts/verify-ios -only-testing:UniUITests/PRImportJourneyTests
 #
 # Set UNI_SIMULATOR_ID to choose a simulator; otherwise the first available
-# iPhone is used.
+# iPhone is used. The active Xcode must match .xcode-version, as in Xcode
+# Cloud; UNI_ALLOW_XCODE_MISMATCH=1 runs anyway, but the result then isn't
+# evidence for a PR.
 set -eu
 
 root=$(git rev-parse --show-toplevel)
+required=$(tr -d '[:space:]' < "$root/.xcode-version")
+actual=$(xcodebuild -version 2>/dev/null | sed -n '1s/^Xcode //p')
+if [ "$actual" != "$required" ]; then
+    message="Active Xcode is ${actual:-unknown}; .xcode-version pins $required (switch with xcode-select or xcodes)."
+    if [ "${UNI_ALLOW_XCODE_MISMATCH:-}" = 1 ]; then
+        echo "warning: $message Results are not PR evidence." >&2
+    else
+        echo "$message Set UNI_ALLOW_XCODE_MISMATCH=1 to run anyway." >&2
+        exit 1
+    fi
+fi
 output=${UNI_VERIFY_OUTPUT:-$root/.build/verify-ios}
 result="$output/Uni Tests.xcresult"
 

@@ -53,7 +53,21 @@ node --test tests/*.test.js
 
 `scripts/verify-ios` picks an available iPhone simulator (or
 `UNI_SIMULATOR_ID`) and leaves the result bundle and screenshots in
-`.build/verify-ios`.
+`.build/verify-ios`. It refuses to run unless the active Xcode matches
+`.xcode-version`, so a local pass means what a Cloud pass means.
+`UNI_ALLOW_XCODE_MISMATCH=1` runs it anyway, but that result isn't PR evidence.
+
+## Xcode version
+
+`.xcode-version` pins one Xcode for local runs and every Xcode Cloud workflow.
+Don't use "Latest Release" in a workflow: Apple moves it without a commit, and
+a newer Xcode can resolve packages differently and fail before any test runs.
+`Uni/ci_scripts/ci_pre_xcodebuild.sh` fails any Cloud build on another version.
+
+To upgrade, do it in its own PR: install the new Xcode, change
+`.xcode-version`, resolve packages and commit `Package.resolved`, run
+`scripts/verify-ios`, then set every workflow's Environment to the new version
+before merging.
 
 ## Merging
 
@@ -86,9 +100,9 @@ scheme that runs tests.
 The plan retries a failed test once. A test that needs the retry twice in two
 weeks gets a card and is fixed or quarantined with a reason.
 
-If Xcode Cloud reports a stale `Package.resolved`, resolve packages on a Mac
-with `xcodebuild -resolvePackageDependencies` and commit only that file's
-diff. Don't edit pins by hand or turn off [Cloud's lockfile check][deps].
+If Xcode Cloud reports a stale `Package.resolved`, first check that the
+workflow uses the pinned Xcode. Then resolve packages on a Mac with that Xcode
+(`xcodebuild -resolvePackageDependencies`) and commit only that file's diff. Don't edit pins by hand or turn off [Cloud's lockfile check][deps].
 
 [actions]: https://developer.apple.com/documentation/xcode/configuring-your-xcode-cloud-workflow-s-actions
 [deps]: https://developer.apple.com/documentation/xcode/making-dependencies-available-to-xcode-cloud

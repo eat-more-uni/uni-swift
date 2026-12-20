@@ -15,6 +15,8 @@ UNI = Path(__file__).resolve().parents[2]
 SCRIPTS = UNI / "ci_scripts"
 PRE_BUILD = SCRIPTS / "ci_pre_xcodebuild.sh"
 SCHEMES = UNI / "Uni.xcodeproj/xcshareddata/xcschemes"
+VERIFY_IOS = UNI.parent / "scripts/verify-ios"
+PINNED_XCODE = (UNI.parent / ".xcode-version").read_text().strip()
 APP_CONFIG = {
     "SUPABASE_URL": "https://control.invalid",
     "SUPABASE_PUBLISHABLE_KEY": "synthetic-control-key",
@@ -29,18 +31,31 @@ EXPECTED_CONFIG = (
 
 
 class XcodeCloudTests(unittest.TestCase):
-    def run_hook(self, values, *, existing=None, config_filename="Secrets.xcconfig"):
+    @staticmethod
+    def fake_xcode(directory, version):
+        """Put an xcodebuild that reports `version` first on PATH."""
+        bin_dir = Path(directory) / "bin"
+        bin_dir.mkdir()
+        tool = bin_dir / "xcodebuild"
+        tool.write_text(f"#!/bin/sh\nprintf 'Xcode {version}\\nBuild version 0\\n'\n")
+        tool.chmod(0o755)
+        return f"{bin_dir}{os.pathsep}{os.defpath}"
+
+    def run_hook(self, values, *, existing=None, config_filename="Secrets.xcconfig",
+                 xcode=PINNED_XCODE, pinned=PINNED_XCODE):
         with tempfile.TemporaryDirectory(prefix="uni-cloud-config-") as directory:
-            root = Path(directory)
+            if pinned is not None:
+                (Path(directory) / ".xcode-version").write_text(pinned + "\n")
+            root = Path(directory) / "Uni"
             script_dir = root / "ci_scripts"
-            script_dir.mkdir()
+            script_dir.mkdir(parents=True)
             script = script_dir / PRE_BUILD.name
             shutil.copy2(PRE_BUILD, script)
             config = root / config_filename
             if existing is not None:
                 config.write_text(existing)
-            result = subprocess.run([script], env={"PATH": os.defpath, **values}, cwd=script_dir,
-                                    text=True, capture_output=True, check=False, timeout=10)
+            result = subprocess.run([script], env={"PATH": self.fake_xcode(directory, xcode), **values},
+                                    cwd=script_dir, text=True, capture_output=True, check=False, timeout=10)
             for value in (values.get(name) for name in CONFIG_INPUTS):
                 if value:
                     self.assertFalse(value in result.stdout + result.stderr, "Hook printed a config value")
@@ -49,6 +64,40 @@ class XcodeCloudTests(unittest.TestCase):
             written = config.read_text() if config.exists() else None
             mode = stat.S_IMODE(config.stat().st_mode) if config.exists() else None
             return result, written, mode
+
+    def test_every_action_needs_the_pinned_xcode(self):
+        for action, inputs in (("build-for-testing", {}), ("test-without-building", {}),
+                               ("archive", APP_CONFIG)):
+            for xcode, pinned, message in (("27.0", PINNED_XCODE, "Set the workflow Environment to Xcode"),
+                                           (PINNED_XCODE, None, "Missing .xcode-version")):
+                with self.subTest(action=action, xcode=xcode, pinned=pinned):
+                    result, config, _ = self.run_hook({"CI_XCODEBUILD_ACTION": action, **inputs},
+                                                      xcode=xcode, pinned=pinned)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
+                    self.assertIsNone(config)
+
+    def test_pinned_xcode_is_a_plain_version(self):
+        self.assertRegex(PINNED_XCODE, r"^\d+\.\d+(\.\d+)?$")
+
+    def test_verify_ios_refuses_another_xcode_before_testing(self):
+        with tempfile.TemporaryDirectory(prefix="uni-verify-") as directory:
+            repo = Path(directory) / "repo"
+            (repo / "scripts").mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            (repo / ".xcode-version").write_text(PINNED_XCODE + "\n")
+            script = repo / "scripts/verify-ios"
+            shutil.copy2(VERIFY_IOS, script)
+            path = self.fake_xcode(directory, "27.0")
+            run = lambda extra: subprocess.run([script], env={"PATH": path, **extra}, cwd=repo,
+                                               text=True, capture_output=True, check=False, timeout=10)
+            refused = run({})
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn(f"pins {PINNED_XCODE}", refused.stderr)
+            # The override only gets past the check; the fake xcodebuild then
+            # has no simulators to list, so it still fails, but later.
+            allowed = run({"UNI_ALLOW_XCODE_MISMATCH": "1", "UNI_SIMULATOR_ID": "none"})
+            self.assertIn("not PR evidence", allowed.stderr)
 
     def test_hook_is_executable_and_no_post_clone_guard_remains(self):
         self.assertTrue(PRE_BUILD.stat().st_mode & stat.S_IXUSR)
