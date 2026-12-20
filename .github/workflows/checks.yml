@@ -37,4 +37,4 @@ jobs:
       - name: Xcode Cloud script and scheme tests
         run: python -m unittest discover -s Uni/ci_scripts/tests
       - name: Share extension page script tests
-        run: node --test tests/
+        run: node --test tests/*.test.js

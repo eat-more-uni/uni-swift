@@ -48,7 +48,7 @@ scripts/verify-ios                     # the fast suite, as Xcode Cloud runs it
 scripts/verify-ios -only-testing:UniUITests/PRImportJourneyTests
 python3 -m unittest discover -s Uni/ci_scripts/tests
 (cd operations && python3 -m pytest -q)
-node --test tests/
+node --test tests/*.test.js
 ```
 
 `scripts/verify-ios` picks an available iPhone simulator (or
