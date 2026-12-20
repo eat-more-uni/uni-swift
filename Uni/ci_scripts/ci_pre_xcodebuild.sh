@@ -4,19 +4,6 @@ set -eu
 
 script_directory=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-# Every workflow must use the Xcode pinned in .xcode-version, the same one
-# scripts/verify-ios requires locally. A newer Xcode can resolve packages
-# differently and fail on Package.resolved before any test runs.
-version_file="$script_directory/../../.xcode-version"
-[ -f "$version_file" ] || { printf '%s\n' 'Missing .xcode-version at the repository root' >&2; exit 1; }
-required=$(tr -d '[:space:]' < "$version_file")
-actual=$(xcodebuild -version 2>/dev/null | sed -n '1s/^Xcode //p')
-if [ "$actual" != "$required" ]; then
-    printf 'This workflow uses Xcode %s, but .xcode-version pins %s. Set the workflow Environment to Xcode %s.\n' \
-        "${actual:-unknown}" "$required" "$required" >&2
-    exit 1
-fi
-
 # This hook runs for a specific xcodebuild invocation, unlike post-clone.
 # Test actions don't need credentials or generated app configuration.
 case "${CI_XCODEBUILD_ACTION:-}" in

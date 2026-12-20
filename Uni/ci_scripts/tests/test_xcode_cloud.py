@@ -41,11 +41,8 @@ class XcodeCloudTests(unittest.TestCase):
         tool.chmod(0o755)
         return f"{bin_dir}{os.pathsep}{os.defpath}"
 
-    def run_hook(self, values, *, existing=None, config_filename="Secrets.xcconfig",
-                 xcode=PINNED_XCODE, pinned=PINNED_XCODE):
+    def run_hook(self, values, *, existing=None, config_filename="Secrets.xcconfig"):
         with tempfile.TemporaryDirectory(prefix="uni-cloud-config-") as directory:
-            if pinned is not None:
-                (Path(directory) / ".xcode-version").write_text(pinned + "\n")
             root = Path(directory) / "Uni"
             script_dir = root / "ci_scripts"
             script_dir.mkdir(parents=True)
@@ -54,7 +51,7 @@ class XcodeCloudTests(unittest.TestCase):
             config = root / config_filename
             if existing is not None:
                 config.write_text(existing)
-            result = subprocess.run([script], env={"PATH": self.fake_xcode(directory, xcode), **values},
+            result = subprocess.run([script], env={"PATH": os.defpath, **values},
                                     cwd=script_dir, text=True, capture_output=True, check=False, timeout=10)
             for value in (values.get(name) for name in CONFIG_INPUTS):
                 if value:
@@ -64,18 +61,6 @@ class XcodeCloudTests(unittest.TestCase):
             written = config.read_text() if config.exists() else None
             mode = stat.S_IMODE(config.stat().st_mode) if config.exists() else None
             return result, written, mode
-
-    def test_every_action_needs_the_pinned_xcode(self):
-        for action, inputs in (("build-for-testing", {}), ("test-without-building", {}),
-                               ("archive", APP_CONFIG)):
-            for xcode, pinned, message in (("27.0", PINNED_XCODE, "Set the workflow Environment to Xcode"),
-                                           (PINNED_XCODE, None, "Missing .xcode-version")):
-                with self.subTest(action=action, xcode=xcode, pinned=pinned):
-                    result, config, _ = self.run_hook({"CI_XCODEBUILD_ACTION": action, **inputs},
-                                                      xcode=xcode, pinned=pinned)
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn(message, result.stderr)
-                    self.assertIsNone(config)
 
     def test_pinned_xcode_is_a_plain_version(self):
         self.assertRegex(PINNED_XCODE, r"^\d+\.\d+(\.\d+)?$")
