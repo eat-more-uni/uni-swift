@@ -62,7 +62,10 @@ node --test tests/*.test.js
 `.xcode-version` pins one Xcode for local runs and every Xcode Cloud workflow.
 Don't use "Latest Release" in a workflow: Apple moves it without a commit, and
 a newer Xcode can resolve packages differently and fail before any test runs.
-`Uni/ci_scripts/ci_pre_xcodebuild.sh` fails any Cloud build on another version.
+`Uni/ci_scripts/ci_pre_xcodebuild.sh` fails a Cloud build on another version.
+Cloud resolves packages before that hook runs, so a version whose packages
+resolve differently fails earlier, on `Package.resolved`; check the
+workflow's Xcode version first.
 
 To upgrade, do it in its own PR: install the new Xcode, change
 `.xcode-version`, resolve packages and commit `Package.resolved`, run
