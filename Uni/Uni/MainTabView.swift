@@ -6,8 +6,7 @@ struct MainTabView: View {
     @State private var selectedItem = UniDockItem.kitchen
     @State private var showsNewSheet = false
     @State private var showsManualEditor = false
-    @State private var showsImport = false
-    @State private var importURL = ""
+    @State private var importRoute: ImportRoute?
     @State private var showsDrafts = false
     @State private var showsFolderPrompt = false
     @State private var folderName = ""
@@ -86,8 +85,10 @@ struct MainTabView: View {
                 RecipeEditorView(store: store) { showsManualEditor = false }
             }
         }
-        .fullScreenCover(isPresented: $showsImport) {
-            RecipeImportView(store: store, initialURL: importURL) { showsImport = false }
+        // Presenting by item gives the screen its link when it is built.
+        // A separate flag and link could present it before the link landed.
+        .fullScreenCover(item: $importRoute) { route in
+            RecipeImportView(store: store, initialURL: route.url) { importRoute = nil }
         }
         .sheet(isPresented: $showsDrafts) {
             DraftsView(store: store)
@@ -218,8 +219,7 @@ struct MainTabView: View {
             switch action {
             case .scratch: showsManualEditor = true
             case .importLink(let url):
-                importURL = url
-                showsImport = true
+                importRoute = ImportRoute(url: url)
             case .drafts: showsDrafts = true
             case .folder:
                 folderName = ""
@@ -296,6 +296,11 @@ struct MainTabView: View {
             .accessibilityHidden(!isActive)
             .environment(\.uniMascotIsOnScreen, isActive)
     }
+}
+
+private struct ImportRoute: Identifiable {
+    let id = UUID()
+    let url: String
 }
 
 private enum NewPanelAction {

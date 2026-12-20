@@ -290,17 +290,10 @@ struct RecipeImportView: View {
         .onChange(of: importer.isImporting) { _, importing in
             if importing { startedInitialURL = true }
         }
-        .onDisappear {
-            importTask?.cancel()
-            importer.cancel()
-            // SwiftUI can disappear and reappear this screen while it is
-            // presented. The cancelled import must start again then, not
-            // leave the screen reading forever.
-            if importer.result == nil, importer.failure == nil {
-                startedInitialURL = false
-                importer.url = ""
-            }
-        }
+        // Close is the only way out while the import runs, and it cancels
+        // it. Cancelling on disappear instead broke the + panel: presenting
+        // removes and re-adds this screen, which cancelled the import.
+        .interactiveDismissDisabled(importer.isImporting)
     }
 
     /// The editor pops up from the bottom of the panel over the import.
