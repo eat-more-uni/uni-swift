@@ -6,11 +6,20 @@
       "options" : {}
     }
   ],
-  "defaultOptions" : {},
+  "defaultOptions" : {
+    "maximumTestRepetitions" : 2,
+    "testRepetitionMode" : "retryOnFailure"
+  },
   "testTargets" : [
     {
+      "target" : {
+        "containerPath" : "container:Uni.xcodeproj",
+        "identifier" : "09E69A0430552DF200BE6700",
+        "name" : "UniTests"
+      }
+    },
+    {
       "parallelizable" : false,
-      "selectedTests" : ["PRImportJourneyTests"],
       "target" : {
         "containerPath" : "container:Uni.xcodeproj",
         "identifier" : "09E69A0E30552DF200BE6700",

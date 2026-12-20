@@ -1,0 +1,43 @@
+#!/bin/sh
+# Runs the fast suite (`Uni Tests`: every unit test and fixture UI journey) on
+# an iOS simulator, the same scheme and plan Xcode Cloud runs on each PR.
+# Needs no backend or credentials. Leaves the result bundle and its
+# screenshots in $UNI_VERIFY_OUTPUT (default: .build/verify-ios).
+#
+#   scripts/verify-ios                      # whole suite
+#   scripts/verify-ios -only-testing:UniUITests/PRImportJourneyTests
+#
+# Set UNI_SIMULATOR_ID to choose a simulator; otherwise the first available
+# iPhone is used.
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+output=${UNI_VERIFY_OUTPUT:-$root/.build/verify-ios}
+result="$output/Uni Tests.xcresult"
+
+simulator=${UNI_SIMULATOR_ID:-$(xcrun simctl list devices available -j | /usr/bin/python3 -c '
+import json, sys
+devices = json.load(sys.stdin)["devices"]
+ids = [d["udid"] for runtime, found in sorted(devices.items(), reverse=True)
+       if "iOS" in runtime for d in found if d["name"].startswith("iPhone")]
+print(ids[0] if ids else "")
+')}
+[ -n "$simulator" ] || { echo "No available iPhone simulator; set UNI_SIMULATOR_ID" >&2; exit 1; }
+
+rm -rf "$result" "$output/attachments"
+mkdir -p "$output"
+status=0
+xcodebuild test \
+    -project "$root/Uni/Uni.xcodeproj" \
+    -scheme "Uni Tests" \
+    -destination "platform=iOS Simulator,id=$simulator" \
+    -disableAutomaticPackageResolution \
+    -resultBundlePath "$result" \
+    "$@" || status=$?
+
+if [ -d "$result" ]; then
+    xcrun xcresulttool export attachments --path "$result" --output-path "$output/attachments" > /dev/null || true
+fi
+echo "Result: $result"
+[ -d "$output/attachments" ] && echo "Screenshots and attachments: $output/attachments"
+exit "$status"

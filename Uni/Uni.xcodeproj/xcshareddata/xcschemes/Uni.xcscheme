@@ -27,35 +27,7 @@
       buildConfiguration = "Debug"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
-      shouldUseLaunchSchemeArgsEnv = "YES"
-      shouldAutocreateTestPlan = "YES">
-      <Testables>
-         <TestableReference
-            skipped = "NO"
-            parallelizable = "YES">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "09E69A0430552DF200BE6700"
-               BuildableName = "UniTests.xctest"
-               BlueprintName = "UniTests"
-               ReferencedContainer = "container:Uni.xcodeproj">
-            </BuildableReference>
-         </TestableReference>
-         <TestableReference
-            skipped = "NO"
-            parallelizable = "YES">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "09E69A0E30552DF200BE6700"
-               BuildableName = "UniUITests.xctest"
-               BlueprintName = "UniUITests"
-               ReferencedContainer = "container:Uni.xcodeproj">
-            </BuildableReference>
-            <SkippedTests>
-               <Test Identifier = "PRImportJourneyTests"/>
-            </SkippedTests>
-         </TestableReference>
-      </Testables>
+      shouldUseLaunchSchemeArgsEnv = "YES">
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"

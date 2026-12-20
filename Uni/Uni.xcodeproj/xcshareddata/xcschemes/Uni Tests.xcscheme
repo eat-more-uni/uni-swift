@@ -9,7 +9,7 @@
    </BuildAction>
    <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="NO">
       <TestPlans>
-         <TestPlanReference reference="container:Uni PR Verification.xctestplan" default="YES"/>
+         <TestPlanReference reference="container:Uni Tests.xctestplan" default="YES"/>
       </TestPlans>
    </TestAction>
 </Scheme>

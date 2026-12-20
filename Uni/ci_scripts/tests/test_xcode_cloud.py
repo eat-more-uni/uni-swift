@@ -128,33 +128,50 @@ class XcodeCloudTests(unittest.TestCase):
                     self.assertIn("Missing or unsupported CI_XCODEBUILD_ACTION", result.stderr)
                     self.assertIsNone(config)
 
-    def test_shared_debug_scheme_selects_only_the_journey_class_via_test_plan(self):
-        scheme = ET.parse(SCHEMES / "Uni PR Verification.xcscheme")
+    def test_uni_tests_is_the_only_scheme_that_runs_tests(self):
+        for path in sorted(SCHEMES.glob("*.xcscheme")):
+            action = ET.parse(path).find("TestAction")
+            runs_tests = action is not None and (
+                action.find("Testables/TestableReference") is not None
+                or action.find("TestPlans/TestPlanReference") is not None
+            )
+            with self.subTest(scheme=path.stem):
+                self.assertEqual(runs_tests, path.stem == "Uni Tests")
+
+    def test_fast_suite_runs_every_unit_and_ui_test_without_service_config(self):
+        scheme = ET.parse(SCHEMES / "Uni Tests.xcscheme")
         action = scheme.find("TestAction")
         assert action is not None
         self.assertEqual(action.attrib["buildConfiguration"], "Debug")
         self.assertEqual(action.attrib["shouldUseLaunchSchemeArgsEnv"], "NO")
         self.assertIsNone(action.find("EnvironmentVariables"))
+        self.assertIsNone(action.find("CommandLineArguments"))
         self.assertIsNone(scheme.find("ArchiveAction"))
         reference, = action.findall("TestPlans/TestPlanReference")
         self.assertEqual(reference.attrib["default"], "YES")
         plan = json.loads((UNI / reference.attrib["reference"].removeprefix("container:")).read_text())
         self.assertEqual(plan["version"], 1)
-        self.assertEqual(len(plan["configurations"]), 1)
-        self.assertEqual(plan["configurations"][0]["options"], {})
-        self.assertEqual(plan["defaultOptions"], {})
-        target, = plan["testTargets"]
-        self.assertEqual(target["selectedTests"], ["PRImportJourneyTests"])
-        self.assertFalse(target["parallelizable"])
-        ordinary = ET.parse(SCHEMES / "Uni.xcscheme")
-        ui_reference, = ordinary.findall(".//TestableReference/BuildableReference[@BlueprintName='UniUITests']")
-        self.assertEqual(target["target"], {
-            "name": "UniUITests", "containerPath": "container:Uni.xcodeproj",
-            "identifier": ui_reference.attrib["BlueprintIdentifier"],
+        configuration, = plan["configurations"]
+        self.assertEqual(configuration["options"], {})
+        # One automatic retry; a retried pass is still reported in the result.
+        self.assertEqual(plan["defaultOptions"], {
+            "maximumTestRepetitions": 2, "testRepetitionMode": "retryOnFailure",
         })
-        self.assertEqual([item.attrib["Identifier"] for item in ordinary.findall(
-            ".//TestableReference/SkippedTests/Test"
-        )], ["PRImportJourneyTests"])
+        self.assertNotIn("environmentVariableEntries", json.dumps(plan))
+        targets = {target["target"]["name"]: target for target in plan["testTargets"]}
+        self.assertEqual(set(targets), {"UniTests", "UniUITests"})
+        for target in targets.values():
+            self.assertNotIn("selectedTests", target)
+            self.assertNotIn("skippedTests", target)
+        self.assertFalse(targets["UniUITests"]["parallelizable"])
+        project = (UNI / "Uni.xcodeproj/project.pbxproj").read_text()
+        for name, target in targets.items():
+            self.assertEqual(target["target"]["containerPath"], "container:Uni.xcodeproj")
+            self.assertIn(f'{target["target"]["identifier"]} /* {name} */ = {{', project)
+
+    def test_ui_tests_are_journeys_not_template_placeholders(self):
+        ui_tests = sorted(path.name for path in (UNI / "UniUITests").glob("*.swift"))
+        self.assertEqual(ui_tests, ["PRImportJourneyTests.swift"])
         tests = (UNI / "UniUITests/PRImportJourneyTests.swift").read_text()
         self.assertCountEqual(re.findall(r"func (test\w+)\(", tests), [
             "testEnterDismissReopenHasOneImportRoute",
@@ -162,7 +179,6 @@ class XcodeCloudTests(unittest.TestCase):
             "testSuccessOpensExactlyOneEditableUnpublishedDraft",
         ])
         self.assertNotIn("XCTSkip", tests)
-
 
 if __name__ == "__main__":
     unittest.main()

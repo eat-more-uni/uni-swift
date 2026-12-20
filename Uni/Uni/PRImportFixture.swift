@@ -23,6 +23,10 @@ final class PRImportFixture {
         removeImport: { _ in }, userID: { nil }, profilePhoto: { nil }
     )
 
+    /// The default UI-test dataset. Add data only for a journey that needs
+    /// it, and say which journey here.
+    /// - `Seeded soup`: one published recipe, so the import journeys can
+    ///   assert the library is unchanged after dismiss, cancel and success.
     private(set) lazy var store: RecipeStore = {
         let seed = try! JSONDecoder().decode(Recipe.self, from: Data(#"""
         {"id":"00000000-0000-0000-0000-000000000001",
@@ -49,6 +53,8 @@ final class PRImportFixture {
 
 /// Answers `POST /v1/import` with a production-shaped body, or holds it open
 /// until the app cancels. Every other request fails, so nothing can leak out.
+/// - `success`: `Fixture noodles`, the draft the success journey edits.
+/// - `cancel`: no answer, so the cancel journey can close an import in flight.
 nonisolated final class PRFixtureURLProtocol: URLProtocol, @unchecked Sendable {
     enum Mode: String { case cancel, success }
     nonisolated(unsafe) static var mode = Mode.success

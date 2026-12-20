@@ -16,6 +16,7 @@ that span multiple tables go through the FastAPI service.
 - `docs/archive/`: the phase docs that built the app, including the
   architecture rules in `01-CONTEXT.md` and the schema limits in
   `19-LIMITATIONS.md`
+- `docs/testing.md`: test suites, fixtures, how PRs are verified and merged
 
 Copy `Uni/Secrets.xcconfig.example` to `Uni/Secrets.xcconfig` and add the
 deployed API URL, production Supabase URL, and publishable key. The Xcode

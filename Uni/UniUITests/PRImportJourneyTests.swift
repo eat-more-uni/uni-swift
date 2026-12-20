@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 import XCTest
 
-/// Selected by the shared Uni PR Verification test plan. The app launches with
+/// Part of the fast suite (`Uni Tests` scheme and plan). The app launches with
 /// a seeded library and a stubbed network (see `PRImportFixture`); the tests only
 /// drive real controls and assert what a person can see.
 final class PRImportJourneyTests: XCTestCase {
