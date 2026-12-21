@@ -7,7 +7,7 @@ struct FolderMembershipPanel: View {
     @State private var showsCreate = false
     @State private var draftName = ""
     @State private var createErrorMessage: String?
-    @State private var isCreating = false
+    @State private var creationAttempt = FolderCreationAttempt()
     @State private var errorMessage: String?
 
     let store: RecipeStore
@@ -28,7 +28,7 @@ struct FolderMembershipPanel: View {
                     createErrorMessage = nil
                     showsCreate = true
                 }
-                .disabled(isCreating)
+                .disabled(creationAttempt.isWorking)
                 .accessibilityIdentifier("folder-membership-new-folder")
 
                 ForEach(FolderOrdering.visible(store.folders)) { folder in
@@ -55,7 +55,7 @@ struct FolderMembershipPanel: View {
             FolderCreationPanel(
                 name: $draftName,
                 errorMessage: createErrorMessage,
-                isCreating: isCreating,
+                isCreating: creationAttempt.isWorking,
                 create: { Task { await createAndSelectFolder(named: draftName, dismiss: dismiss) } },
                 cancel: dismiss
             )
@@ -64,34 +64,37 @@ struct FolderMembershipPanel: View {
 
     /// Shows the change at once and undoes it if the save fails.
     private func toggle(_ folder: Folder) async {
-        let before = folderIDs
-        let assigned = !before.contains(folder.id)
-        folderIDs = FolderMembership.toggling(folder.id, in: before)
-        pending.insert(folder.id)
+        guard pending.insert(folder.id).inserted else { return }
         defer { pending.remove(folder.id) }
+        let assigned = !folderIDs.contains(folder.id)
+        folderIDs = FolderMembership.setting(folder.id, assigned: assigned, in: folderIDs)
         do {
             try await store.setFolder(folder.id, for: recipeID, assigned: assigned)
             errorMessage = nil
         } catch {
-            folderIDs = before
+            // Other folder writes can finish while this one is in flight.
+            folderIDs = FolderMembership.setting(folder.id, assigned: !assigned, in: folderIDs)
             errorMessage = "Couldn’t update \(folder.name). Try again."
         }
     }
 
+    /// Closes the panel once the folder exists. A failed assignment then
+    /// surfaces like any failed tile tap, and tapping the tile retries.
     private func createAndSelectFolder(named name: String, dismiss: @escaping () -> Void) async {
-        isCreating = true
-        defer { isCreating = false }
+        let folder: Folder
         do {
-            let folder = try await store.createFolder(named: name)
-            try await store.setFolder(folder.id, for: recipeID, assigned: true)
-            if !folderIDs.contains(folder.id) {
-                folderIDs.append(folder.id)
-            }
-            errorMessage = nil
-            dismiss()
+            guard let created = try await creationAttempt.submit(
+                named: name,
+                create: { try await store.createFolder(named: $0) }
+            ) else { return }
+            folder = created
         } catch {
             createErrorMessage = error.localizedDescription
+            return
         }
+        createErrorMessage = nil
+        dismiss()
+        await toggle(folder)
     }
 }
 
@@ -103,7 +106,10 @@ nonisolated enum FolderMembership {
         return folders.first { $0.permanentKind == .saved }?.id
     }
 
-    static func toggling(_ folderID: UUID, in folderIDs: [UUID]) -> [UUID] {
-        folderIDs.contains(folderID) ? folderIDs.filter { $0 != folderID } : folderIDs + [folderID]
+    static func setting(_ folderID: UUID, assigned: Bool, in folderIDs: [UUID]) -> [UUID] {
+        if assigned {
+            return folderIDs.contains(folderID) ? folderIDs : folderIDs + [folderID]
+        }
+        return folderIDs.filter { $0 != folderID }
     }
 }
