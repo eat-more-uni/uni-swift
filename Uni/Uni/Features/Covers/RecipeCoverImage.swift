@@ -143,13 +143,17 @@ struct PlaceholderCoverTitleLayout {
 
     init(title: String, width: CGFloat, height: CGFloat? = nil) {
         let words = title.split(whereSeparator: \Character.isWhitespace).map(String.init)
-        guard !words.isEmpty else {
+        let availableWidth = width * 0.8
+        let availableHeight = (height ?? width) * 0.8
+        // GeometryReader can report a zero or non-finite size mid-transition;
+        // there is no room for a title then, and fitting would not terminate.
+        guard !words.isEmpty,
+              availableWidth.isFinite, availableWidth > 0,
+              availableHeight.isFinite, availableHeight > 0 else {
             lines = []
             return
         }
 
-        let availableWidth = width * 0.8
-        let availableHeight = (height ?? width) * 0.8
         let spacing = width * 0.025
         var bestLines: [Line] = []
         var bestHeight = CGFloat.zero
@@ -225,15 +229,19 @@ struct PlaceholderCoverTitleLayout {
 
     /// Text width grows almost linearly with font size, so scaling a
     /// measurement converges in a few steps instead of a binary search's 20.
-    /// It stops just short of `width`, never past it.
+    /// It stops just short of `width`, never past it, within the bound below.
+    /// This runs on the main thread during layout, so the final shrink is
+    /// bounded: an unbounded loop here froze the app until the watchdog
+    /// killed it.
     private static func fittedFontSize(for text: String, width: CGFloat) -> CGFloat {
+        guard width.isFinite, width > 0 else { return 0 }
         var fontSize: CGFloat = 100
         for _ in 0..<4 {
             let measured = measuredWidth(of: text, fontSize: fontSize)
             guard measured > 0 else { return 0 }
             fontSize *= width / measured
         }
-        while measuredWidth(of: text, fontSize: fontSize) > width {
+        for _ in 0..<64 where measuredWidth(of: text, fontSize: fontSize) > width {
             fontSize *= 0.995
         }
         return fontSize
