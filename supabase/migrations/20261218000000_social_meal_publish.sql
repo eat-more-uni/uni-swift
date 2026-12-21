@@ -27,6 +27,10 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
 $$;
 revoke all on function public.social_meal_recipe_preview(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.social_meal_recipe_preview(uuid, uuid) to service_role;
+-- The preview runs as the invoker (the backend's service_role). It reads the
+-- caller-scoped Kitchen rows, filtered by actor_id above; read-only access.
+grant select on public.recipes, public.recipe_ingredients, public.recipe_instructions
+  to service_role;
 
 -- Only the trusted operations service may call this after authenticating the
 -- actor, getting explicit consent to share, and uploading a prepared JPEG to
