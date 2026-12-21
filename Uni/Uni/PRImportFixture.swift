@@ -12,7 +12,7 @@ final class PRImportFixture {
         guard let flag = arguments.firstIndex(of: "--pr-import-fixture") else { return nil }
         guard arguments.indices.contains(flag + 1),
               let mode = PRFixtureURLProtocol.Mode(rawValue: arguments[flag + 1])
-        else { fatalError("Expected --pr-import-fixture cancel|success") }
+        else { fatalError("Expected --pr-import-fixture cancel|success|library") }
         PRFixtureURLProtocol.mode = mode
         return PRImportFixture()
     }()
@@ -32,8 +32,29 @@ final class PRImportFixture {
         {"id":"00000000-0000-0000-0000-000000000001",
          "user_id":"00000000-0000-0000-0000-000000000002",
          "title":"Seeded soup", "status":"published", "version":1,
+         "created_at":"2026-01-01T00:00:00Z", "updated_at":"2026-01-01T00:00:00Z",
+         "ingredients":[{"id":"00000000-0000-0000-0000-000000000011",
+                         "recipe_id":"00000000-0000-0000-0000-000000000001",
+                         "user_id":"00000000-0000-0000-0000-000000000002",
+                         "position":0,"text":"Carrots"}],
+         "instructions":[{"id":"00000000-0000-0000-0000-000000000012",
+                          "recipe_id":"00000000-0000-0000-0000-000000000001",
+                          "user_id":"00000000-0000-0000-0000-000000000002",
+                          "position":0,"text":"Chop the carrots."},
+                         {"id":"00000000-0000-0000-0000-000000000013",
+                          "recipe_id":"00000000-0000-0000-0000-000000000001",
+                          "user_id":"00000000-0000-0000-0000-000000000002",
+                          "position":1,"text":"Simmer the soup."}],
+         "tags":[{"name":"Weeknight"}]}
+        """#.utf8))
+        var other = try! JSONDecoder().decode(Recipe.self, from: Data(#"""
+        {"id":"00000000-0000-0000-0000-000000000003",
+         "user_id":"00000000-0000-0000-0000-000000000002",
+         "title":"Seeded toast", "status":"published", "version":1,
          "created_at":"2026-01-01T00:00:00Z", "updated_at":"2026-01-01T00:00:00Z"}
         """#.utf8))
+        other.tags = ["Breakfast"]
+        let seeds = PRFixtureURLProtocol.mode == .library ? [seed, other] : [seed]
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [PRFixtureURLProtocol.self]
         return RecipeStore(
@@ -42,9 +63,14 @@ final class PRImportFixture {
                 session: URLSession(configuration: configuration),
                 accessToken: { "fixture-token" }
             ),
-            recipes: [seed],
-            loadLibrary: { ([seed], []) },
-            fetchRecipe: { _ in seed }
+            recipes: seeds,
+            loadLibrary: { (seeds, []) },
+            fetchRecipe: { id in
+                guard let recipe = seeds.first(where: { $0.id == id }) else {
+                    throw URLError(.fileDoesNotExist)
+                }
+                return recipe
+            }
         )
     }()
 
@@ -56,7 +82,7 @@ final class PRImportFixture {
 /// - `success`: `Fixture noodles`, the draft the success journey edits.
 /// - `cancel`: no answer, so the cancel journey can close an import in flight.
 nonisolated final class PRFixtureURLProtocol: URLProtocol, @unchecked Sendable {
-    enum Mode: String { case cancel, success }
+    enum Mode: String { case cancel, success, library }
     nonisolated(unsafe) static var mode = Mode.success
 
     private static let body = Data(#"""
@@ -69,17 +95,24 @@ nonisolated final class PRFixtureURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        guard request.httpMethod == "POST", request.url?.path == "/v1/import" else {
+        let body: Data
+        switch (Self.mode, request.httpMethod, request.url?.path) {
+        case (.cancel, "POST", "/v1/import"):
+            return
+        case (.success, "POST", "/v1/import"):
+            body = Self.body
+        case (.library, "DELETE", "/v1/recipes/00000000-0000-0000-0000-000000000001"):
+            body = Data(#"{"id":"00000000-0000-0000-0000-000000000001","deleted":true}"#.utf8)
+        default:
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
         }
-        guard Self.mode == .success else { return } // in flight until cancelled
         let response = HTTPURLResponse(
             url: request.url!, statusCode: 200, httpVersion: nil,
             headerFields: ["Content-Type": "application/json"]
         )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Self.body)
+        client?.urlProtocol(self, didLoad: body)
         client?.urlProtocolDidFinishLoading(self)
     }
 
