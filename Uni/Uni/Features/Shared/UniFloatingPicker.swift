@@ -5,6 +5,8 @@ enum UniDockMetrics {
     static let iconSize: CGFloat = 21
     static let itemHeight: CGFloat = 34
     static let inset = UniSpace.s1
+    static let navigationWidth: CGFloat = 216
+    static let navigationVerticalInset: CGFloat = 9
     /// How much the selection bubble swells while a finger scrubs the dock.
     static let scrubScale: CGFloat = 1.1
 }
@@ -20,6 +22,7 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
     private let systemImage: (Item) -> String
     private let title: (Item) -> String
     private let photo: (Item) -> URL?
+    private let verticalInset: CGFloat
     /// False when the picker sits inside a dock that draws the glass.
     private let drawsGlass: Bool
 
@@ -29,7 +32,8 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
         systemImage: @escaping (Item) -> String,
         title: @escaping (Item) -> String,
         photo: @escaping (Item) -> URL? = { _ in nil },
-        drawsGlass: Bool = true
+        drawsGlass: Bool = true,
+        verticalInset: CGFloat = UniDockMetrics.inset
     ) {
         self.drawsGlass = drawsGlass
         _selection = selection
@@ -37,6 +41,7 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
         self.systemImage = systemImage
         self.title = title
         self.photo = photo
+        self.verticalInset = verticalInset
     }
 
     var body: some View {
@@ -45,7 +50,8 @@ struct UniFloatingPicker<Item: Identifiable & Hashable>: View {
                 pickerItem(item)
             }
         }
-        .padding(UniDockMetrics.inset)
+        .padding(.horizontal, UniDockMetrics.inset)
+        .padding(.vertical, verticalInset)
         .background(alignment: .leading) { bubble }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .contentShape(Capsule())

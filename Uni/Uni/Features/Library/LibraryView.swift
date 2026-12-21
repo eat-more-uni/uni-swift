@@ -4,6 +4,8 @@ struct LibraryView: View {
     @State private var path = NavigationPath()
     @State private var showsNewFolder = false
     @State private var newFolderName = ""
+    @State private var newFolderError: String?
+    @State private var isCreatingFolder = false
     @State private var folderError: String?
     @AppStorage(RecipeViewMode.storageKey) private var viewMode: RecipeViewMode = .gallery
     @State private var selectedTag: String?
@@ -27,7 +29,7 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            UniScreen(swipesBetweenTabs: true, empty: loadFailure) {
+            UniScreen(empty: loadFailure) {
                 EmptyView()
             } content: {
                 content
@@ -42,12 +44,8 @@ struct LibraryView: View {
                     FolderDetailView(store: store, folder: folder)
                 }
                 .navigationDestination(for: FolderZoomRoute.self) { route in
-                    FolderDetailView(
-                        store: store,
-                        folder: route.folder,
-                        opensFrom: zoomsFolders ? route.coverShape : nil
-                    )
-                    .zoomDestination(id: route.sourceID, in: folderZoom)
+                    FolderDetailView(store: store, folder: route.folder)
+                        .zoomDestination(id: route.sourceID, in: folderZoom)
                 }
                 .navigationDestination(for: RecipeSearchRoute.self) { route in
                     if let recipe = store.recipes.first(where: { $0.id == route.recipeID }) {
@@ -57,12 +55,14 @@ struct LibraryView: View {
         }
         .coverZoomStage(coverZoom, store: store)
         .onAppear { coverZoom.dock = dockOverride }
-        .alert("New folder", isPresented: $showsNewFolder) {
-            TextField("Name", text: $newFolderName)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") { createFolder() }
-        } message: {
-            Text("Name this folder.")
+        .uniPanel(isPresented: $showsNewFolder, title: "New folder") { dismiss in
+            FolderCreationPanel(
+                name: $newFolderName,
+                errorMessage: newFolderError,
+                isCreating: isCreatingFolder,
+                create: { createFolder(dismiss) },
+                cancel: dismiss
+            )
         }
         .alert("Folder error", isPresented: showsFolderError) {
             Button("OK") { folderError = nil }
@@ -144,6 +144,7 @@ struct LibraryView: View {
                 .frame(maxWidth: isSearching ? .infinity : nil)
                 .frame(width: isSearching ? nil : 36)
             UniIconButton("New recipe", systemImage: "plus", action: onNewRecipe)
+                .accessibilityIdentifier("library-new-recipe")
         }
         .frame(height: UniTopBarMetrics.height)
         .padding(.horizontal, UniSpace.s4)
@@ -355,11 +356,6 @@ struct LibraryView: View {
         }
     }
 
-    /// Zoom navigation, and so the gathered opening, needs iOS 18.
-    private var zoomsFolders: Bool {
-        if #available(iOS 18, *) { true } else { false }
-    }
-
     private func sectionHeading(_ title: String) -> some View {
         Text(title)
             .uniText(UniFont.section)
@@ -405,6 +401,7 @@ struct LibraryView: View {
 
                     NewFolderTile {
                         newFolderName = ""
+                        newFolderError = nil
                         showsNewFolder = true
                     }
                 }
@@ -437,13 +434,16 @@ struct LibraryView: View {
         }
     }
 
-    private func createFolder() {
+    private func createFolder(_ dismiss: @escaping () -> Void) {
         let name = newFolderName
         Task {
+            isCreatingFolder = true
+            defer { isCreatingFolder = false }
             do {
                 try await store.createFolder(named: name)
+                dismiss()
             } catch {
-                folderError = error.localizedDescription
+                newFolderError = error.localizedDescription
             }
         }
     }
