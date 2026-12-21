@@ -6,6 +6,7 @@ struct FolderMembershipPanel: View {
     @State private var pending: Set<UUID> = []
     @State private var showsCreate = false
     @State private var draftName = ""
+    @State private var createErrorMessage: String?
     @State private var isCreating = false
     @State private var errorMessage: String?
 
@@ -24,6 +25,7 @@ struct FolderMembershipPanel: View {
             MasonryLayout(horizontalSpacing: UniSpace.s6, verticalSpacing: UniSpace.s5) {
                 NewFolderTile(shape: .landscape) {
                     draftName = ""
+                    createErrorMessage = nil
                     showsCreate = true
                 }
                 .disabled(isCreating)
@@ -49,13 +51,14 @@ struct FolderMembershipPanel: View {
         }
         .padding(.top, UniSpace.s2)
         .padding(.bottom, UniSpace.s6)
-        .alert("New Folder", isPresented: $showsCreate) {
-            TextField("Folder name", text: $draftName)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") { Task { await createAndSelectFolder(named: draftName) } }
-                .disabled(draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } message: {
-            Text("Name this folder.")
+        .uniPanel(isPresented: $showsCreate, title: "New folder") { dismiss in
+            FolderCreationPanel(
+                name: $draftName,
+                errorMessage: createErrorMessage,
+                isCreating: isCreating,
+                create: { Task { await createAndSelectFolder(named: draftName, dismiss: dismiss) } },
+                cancel: dismiss
+            )
         }
     }
 
@@ -75,7 +78,7 @@ struct FolderMembershipPanel: View {
         }
     }
 
-    private func createAndSelectFolder(named name: String) async {
+    private func createAndSelectFolder(named name: String, dismiss: @escaping () -> Void) async {
         isCreating = true
         defer { isCreating = false }
         do {
@@ -85,8 +88,9 @@ struct FolderMembershipPanel: View {
                 folderIDs.append(folder.id)
             }
             errorMessage = nil
+            dismiss()
         } catch {
-            errorMessage = error.localizedDescription
+            createErrorMessage = error.localizedDescription
         }
     }
 }

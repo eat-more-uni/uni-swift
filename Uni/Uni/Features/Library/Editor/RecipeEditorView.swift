@@ -743,6 +743,7 @@ struct RecipeEditorView: View {
                     }
                 }
                 .accessibilityIdentifier("recipe-manage-ingredients")
+                feedback
                 ingredientsEditor
             }
             .padding(.horizontal, UniSpace.s4)
@@ -766,6 +767,7 @@ struct RecipeEditorView: View {
                     }
                 }
                 .accessibilityIdentifier("recipe-manage-instructions")
+                feedback
                 instructionsEditor
             }
             .padding(.horizontal, UniSpace.s4)

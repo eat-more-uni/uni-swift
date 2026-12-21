@@ -29,8 +29,6 @@ enum RecipeViewMode: String, CaseIterable, Identifiable {
 /// one. Anything layered on the cover, like a selection check or a delete
 /// button, goes in `accessory`, which spans the cover.
 struct RecipeCard<Accessory: View>: View {
-    @Environment(\.recipeGathering) private var gathering
-
     private let recipe: Recipe
     private let coverRefreshID: UUID
     private let zoomNamespace: Namespace.ID?
@@ -66,7 +64,6 @@ struct RecipeCard<Accessory: View>: View {
             )
             .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
-            .gatherLanding(recipe.id, in: gathering)
             .overlay { accessory }
             .zoomSource(id: recipe.id, in: zoomNamespace)
             .coverZoomSource(coverZoom)
@@ -84,9 +81,7 @@ struct RecipeCard<Accessory: View>: View {
             }
             .padding(.top, UniSpace.s2)
             .padding(.horizontal, UniSpace.s1)
-            .opacity(gathering?.hidesSurroundings == true ? 0 : 1)
         }
-        .opacity(gathering?.hidesSurroundings == true && gathering?.isFlying(recipe.id) == false ? 0 : 1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -113,8 +108,6 @@ extension RecipeCard where Accessory == EmptyView {
 /// A recipe as a list row: a square thumbnail, title, and source site.
 /// `accessory` spans the thumbnail.
 struct RecipeCardRow<Accessory: View>: View {
-    @Environment(\.recipeGathering) private var gathering
-
     private let recipe: Recipe
     private let coverRefreshID: UUID
     private let accessory: Accessory
@@ -132,7 +125,6 @@ struct RecipeCardRow<Accessory: View>: View {
             RecipeCoverImage(path: recipe.coverPath, refreshID: coverRefreshID)
                 .frame(width: thumbnailSide, height: thumbnailSide)
                 .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
-                .gatherLanding(recipe.id, in: gathering)
                 .overlay { accessory }
 
             VStack(alignment: .leading, spacing: UniSpace.s1) {
@@ -147,9 +139,7 @@ struct RecipeCardRow<Accessory: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .opacity(gathering?.hidesSurroundings == true ? 0 : 1)
         }
-        .opacity(gathering?.hidesSurroundings == true && gathering?.isFlying(recipe.id) == false ? 0 : 1)
         .padding(.vertical, UniSpace.s4)
         .padding(.horizontal, UniSpace.s5)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -160,7 +150,6 @@ struct RecipeCardRow<Accessory: View>: View {
                 .frame(height: 1)
                 .padding(.leading, UniSpace.s5 + thumbnailSide + UniSpace.s3)
                 .padding(.trailing, UniSpace.s5)
-                .opacity(gathering?.hidesSurroundings == true ? 0 : 1)
         }
     }
 }

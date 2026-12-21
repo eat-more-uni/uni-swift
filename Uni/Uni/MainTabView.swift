@@ -8,9 +8,9 @@ struct MainTabView: View {
     @State private var showsManualEditor = false
     @State private var importRoute: ImportRoute?
     @State private var showsDrafts = false
-    @State private var showsFolderPrompt = false
     @State private var folderName = ""
     @State private var folderError: String?
+    @State private var isCreatingFolder = false
     @State private var store: RecipeStore
     @State private var dockScroll = DockScrollState()
     @State private var dockOverride = UniDockOverride()
@@ -25,7 +25,7 @@ struct MainTabView: View {
     @State private var openingSavedRecipe = false
 
     /// Height the dock occupies, so lists can scroll clear of it.
-    private let dockInset: CGFloat = 54
+    private let dockInset: CGFloat = 64
 
     private let services: MainTabServices
 
@@ -73,11 +73,15 @@ struct MainTabView: View {
         .onChange(of: selectedItem) {
             withAnimation(UniMotion.glide) { dockScroll.reset() }
         }
-        .uniPanel(isPresented: $showsNewSheet, title: "New") { _ in
+        .uniPanel(isPresented: $showsNewSheet, title: "New") { dismiss in
             NewActionPanel(
                 drafts: store.recipes.filter { $0.status == .draft },
                 coverRefreshID: store.coverRefreshID(for:),
-                choose: chooseNewAction
+                choose: chooseNewAction,
+                folderName: $folderName,
+                folderError: $folderError,
+                isCreatingFolder: isCreatingFolder,
+                createFolder: { createFolder(dismiss) }
             )
         }
         .sheet(isPresented: $showsManualEditor) {
@@ -92,19 +96,6 @@ struct MainTabView: View {
         }
         .sheet(isPresented: $showsDrafts) {
             DraftsView(store: store)
-        }
-        .alert("New folder", isPresented: $showsFolderPrompt) {
-            TextField("Name", text: $folderName)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") { createFolder() }
-                .disabled(folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } message: {
-            Text("Name this folder.")
-        }
-        .alert("Folder error", isPresented: showsFolderError) {
-            Button("OK") { folderError = nil }
-        } message: {
-            Text(folderError ?? "")
         }
         .sheet(item: $sharedImport, onDismiss: sharedImportDismissed) { entry in
             RecipeImportView(
@@ -121,7 +112,12 @@ struct MainTabView: View {
             }
         }
         .onChange(of: showsNewSheet) { _, isPresented in
-            if !isPresented { showNextSharedImport() }
+            if isPresented {
+                folderName = ""
+                folderError = nil
+            } else {
+                showNextSharedImport()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -221,25 +217,18 @@ struct MainTabView: View {
             case .importLink(let url):
                 importRoute = ImportRoute(url: url)
             case .drafts: showsDrafts = true
-            case .folder:
-                folderName = ""
-                showsFolderPrompt = true
             }
         }
     }
 
-    private var showsFolderError: Binding<Bool> {
-        Binding(
-            get: { folderError != nil },
-            set: { if !$0 { folderError = nil } }
-        )
-    }
-
-    private func createFolder() {
+    private func createFolder(_ dismiss: @escaping () -> Void) {
         let name = folderName
         Task {
+            isCreatingFolder = true
+            defer { isCreatingFolder = false }
             do {
                 try await store.createFolder(named: name)
+                dismiss()
             } catch {
                 folderError = error.localizedDescription
             }
@@ -306,12 +295,12 @@ private struct ImportRoute: Identifiable {
 private enum NewPanelAction {
     case scratch
     case importLink(String)
-    case folder
     case drafts
 }
 
 private enum NewPanelRoute: Hashable {
     case recipe
+    case folder
 }
 
 private struct NewActionPanel: View {
@@ -319,6 +308,10 @@ private struct NewActionPanel: View {
     let drafts: [Recipe]
     let coverRefreshID: (UUID) -> UUID
     let choose: (NewPanelAction) -> Void
+    @Binding var folderName: String
+    @Binding var folderError: String?
+    let isCreatingFolder: Bool
+    let createFolder: () -> Void
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -332,6 +325,16 @@ private struct NewActionPanel: View {
                         )
                         .navigationTitle("Import from")
                         .navigationBarTitleDisplayMode(.inline)
+                    case .folder:
+                        FolderCreationPanel(
+                            name: $folderName,
+                            errorMessage: folderError,
+                            isCreating: isCreatingFolder,
+                            create: createFolder,
+                            cancel: { path.removeLast() }
+                        )
+                        .navigationTitle("New folder")
+                        .navigationBarTitleDisplayMode(.inline)
                     }
                 }
         }
@@ -344,7 +347,11 @@ private struct NewActionPanel: View {
         HStack(alignment: .center, spacing: UniSpace.s4) {
             UniPanelActionList(actions: [
                 UniPanelAction("New recipe") { path.append(.recipe) },
-                UniPanelAction("New folder") { choose(.folder) },
+                UniPanelAction("New folder") {
+                    folderName = ""
+                    folderError = nil
+                    path.append(.folder)
+                },
             ])
 
             DraftPreviewButton(drafts: drafts, coverRefreshID: coverRefreshID) {
