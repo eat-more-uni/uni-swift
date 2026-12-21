@@ -1,0 +1,328 @@
+import ImageIO
+import SwiftUI
+import UIKit
+
+struct SocialMealFeedView: View {
+    var cook: SocialCook? = nil
+
+    var body: some View {
+        UniScreen(cook?.displayName ?? "Feed", showsBack: cook != nil) {
+            SocialRemote(load: { try await SocialFeedClient.meals(profileID: cook?.id) }, keepsOfflineContent: true) { meals in
+                let sections = SocialFeedSection(meals: meals)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: UniSpace.s6) {
+                        if let cook {
+                            Text("@\(cook.handle) · Meals")
+                                .uniText(UniFont.label)
+                                .foregroundStyle(UniColor.ink3)
+                                .padding(.horizontal, UniSpace.s2)
+                        }
+                        if cook == nil {
+                            gallery(sections.leadingMeals)
+                            if !sections.recommendations.isEmpty {
+                                recommendations(sections.recommendations)
+                                gallery(sections.remainingMeals)
+                            }
+                        } else {
+                            gallery(meals)
+                        }
+                    }
+                    .padding(.horizontal, GalleryLayoutMetrics.bezel)
+                    .padding(.vertical, UniSpace.s4)
+                }
+                .dockScrollTracking()
+                .uniEmptyState(UniEmptyState(title: "No meals yet", systemImage: "photo.on.rectangle"), when: meals.isEmpty)
+            }
+            .id(cook?.id)
+        }
+    }
+
+    private func gallery(_ meals: [SocialMeal]) -> some View {
+        MasonryLayout(fixedColumnCount: 2) {
+            ForEach(meals) { meal in
+                VStack(alignment: .leading, spacing: UniSpace.s1) {
+                    NavigationLink {
+                        SharedRecipeView(summary: meal.recipe)
+                    } label: {
+                        VStack(alignment: .leading, spacing: UniSpace.s2) {
+                            SocialMealPhoto(path: meal.photoPath, ratio: meal.photoRatio)
+                            Text(meal.recipe.title)
+                                .uniText(UniFont.label)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    if let caption = meal.caption, !caption.isEmpty {
+                        Text(caption).uniText(UniFont.bodySmall)
+                    }
+                    if cook == nil {
+                        NavigationLink {
+                            SocialMealFeedView(cook: meal.cook)
+                        } label: {
+                            Text(meal.cook.displayName)
+                                .uniText(UniFont.meta)
+                                .foregroundStyle(UniColor.ink3)
+                                .frame(minHeight: 44, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Meals by \(meal.cook.displayName)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func recommendations(_ meals: [SocialMeal]) -> some View {
+        VStack(alignment: .leading, spacing: UniSpace.s3) {
+            Text("Recipes to try")
+                .uniText(UniFont.section)
+                .accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: UniSpace.s2), count: 3),
+                      alignment: .leading, spacing: UniSpace.s3) {
+                ForEach(meals) { meal in
+                    NavigationLink {
+                        SharedRecipeView(summary: meal.recipe)
+                    } label: {
+                        VStack(alignment: .leading, spacing: UniSpace.s1) {
+                            SocialMealPhoto(path: meal.photoPath, ratio: 1)
+                            Text(meal.recipe.title).uniText(UniFont.meta).lineLimit(2)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(UniSpace.s3)
+        .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
+    }
+}
+
+private struct SocialMealPhoto: View {
+    let path: String
+    let ratio: Double
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(CGFloat(ratio), contentMode: .fit)
+            .background(UniColor.surfaceWarm)
+            .overlay {
+                if let image {
+                    GeometryReader { proxy in
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                    }
+                } else {
+                    Image(systemName: "photo")
+                        .foregroundStyle(UniColor.ink3)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
+            .accessibilityHidden(true)
+            .task(id: path) {
+                image = nil
+                guard let data = try? await SocialFeedClient.photo(path: path),
+                      !Task.isCancelled,
+                      let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                          kCGImageSourceCreateThumbnailFromImageAlways: true,
+                          kCGImageSourceCreateThumbnailWithTransform: true,
+                          kCGImageSourceThumbnailMaxPixelSize: 640,
+                      ] as CFDictionary)
+                else { return }
+                image = UIImage(cgImage: thumbnail)
+            }
+    }
+}
+
+struct SavedSocialRecipesView: View {
+    var body: some View {
+        UniScreen("Saved", showsBack: true) {
+            SocialRemote(load: SocialFeedClient.bookmarkedRecipes) { recipes in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: UniSpace.s2) {
+                        ForEach(recipes) { recipe in
+                            NavigationLink {
+                                SharedRecipeView(summary: recipe)
+                            } label: {
+                                Label(recipe.title, systemImage: "bookmark")
+                                    .uniText(UniFont.body)
+                                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(UniSpace.s4)
+                }
+                .uniEmptyState(UniEmptyState(title: "No saved recipes", message: "Save a shared recipe from Feed."), when: recipes.isEmpty)
+            }
+        }
+    }
+}
+
+struct OwnSocialMealsView: View {
+    var body: some View {
+        SocialRemote(load: SocialFeedClient.ownProfile, pendingTitle: "Meals") { cook in
+            if let cook {
+                SocialMealFeedView(cook: cook)
+            } else {
+                UniScreen("Meals", showsBack: true, empty: UniEmptyState(
+                    title: "Invite required",
+                    message: "Invited cooks have their own meal gallery."
+                )) { EmptyView() }
+            }
+        }
+    }
+}
+
+private struct SharedRecipeView: View {
+    let summary: SharedRecipeSummary
+
+    var body: some View {
+        UniScreen(summary.title, showsBack: true) {
+            SocialRemote(load: { try await SocialFeedClient.recipe(id: summary.id) }) { recipe in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: UniSpace.s5) {
+                        Text(recipe.title).uniText(UniFont.title2).accessibilityAddTraits(.isHeader)
+                        NavigationLink {
+                            SocialMealFeedView(cook: recipe.cook)
+                        } label: {
+                            Text("By \(recipe.cook.displayName)").uniText(UniFont.body)
+                        }
+                        RecipeBookmarkButton(id: recipe.id)
+                            .id(recipe.id)
+                        lines("Ingredients", recipe.ingredients)
+                        lines("Instructions", recipe.instructions)
+                    }
+                    .padding(UniSpace.s4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .id(summary.id)
+        }
+    }
+
+    private func lines(_ title: String, _ entries: [String]) -> some View {
+        VStack(alignment: .leading, spacing: UniSpace.s2) {
+            Text(title).uniText(UniFont.section).accessibilityAddTraits(.isHeader)
+            ForEach(entries.indices, id: \.self) { index in
+                Text(entries[index]).uniText(UniFont.body)
+            }
+        }
+    }
+}
+
+private struct RecipeBookmarkButton: View {
+    let id: UUID
+    @State private var saved: Bool?
+    @State private var isSaving = false
+    @State private var isChecking = false
+    @State private var message: String?
+    @State private var retry = UUID()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: UniSpace.s1) {
+            if let saved {
+                Button(saved ? "Remove from Saved" : "Save", systemImage: saved ? "bookmark.fill" : "bookmark") {
+                    guard !isSaving, !isChecking else { return }
+                    isSaving = true
+                    Task {
+                        defer { isSaving = false }
+                        message = nil
+                        do {
+                            try await SocialFeedClient.setBookmark(id, saved: !saved)
+                            self.saved = !saved
+                        } catch {
+                            message = "Couldn’t change Saved. Try again."
+                        }
+                    }
+                }
+                .disabled(isSaving || isChecking)
+            }
+            if let message {
+                Text(message).uniText(UniFont.meta).foregroundStyle(UniColor.ink3)
+                if saved == nil {
+                    Button("Retry loading Saved") { retry = UUID() }
+                        .disabled(isChecking)
+                }
+            }
+        }
+        .task(id: retry) { await loadBookmark() }
+    }
+
+    private func loadBookmark() async {
+        guard !isSaving, !Task.isCancelled else { return }
+        isChecking = true
+        defer { isChecking = false }
+        message = nil
+        do {
+            let profile = try await SocialFeedClient.ownProfile()
+            guard !Task.isCancelled else { return }
+            guard profile != nil else { saved = nil; return }
+            let current = try await SocialFeedClient.isBookmarked(id)
+            guard !Task.isCancelled else { return }
+            saved = current
+        } catch {
+            guard !Task.isCancelled else { return }
+            saved = nil
+            message = "Couldn’t check Saved."
+        }
+    }
+}
+
+private struct SocialRemote<Value: Sendable, Content: View>: View {
+    let load: () async throws -> Value
+    var pendingTitle: String? = nil
+    var keepsOfflineContent = false
+    @ViewBuilder let content: (Value) -> Content
+    @State private var result: Result<Value, Error>?
+    @State private var isLoading = false
+
+    var body: some View {
+        Group {
+            switch result {
+            case .success(let value):
+                content(value)
+            default:
+                if let pendingTitle {
+                    UniScreen(pendingTitle, showsBack: true) { pending }
+                } else {
+                    pending
+                }
+            }
+        }
+        .task { await reload() }
+        .refreshable { await reload() }
+    }
+
+    @ViewBuilder private var pending: some View {
+        if result == nil || isLoading {
+            ProgressView()
+        } else {
+            Color.clear.uniEmptyState(UniEmptyState(
+                title: "Couldn’t load",
+                message: "Check your connection and try again.",
+                action: .init(title: "Try again") { Task { await reload() } }
+            ), when: true)
+        }
+    }
+
+    @MainActor private func reload() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let value = try await load()
+            guard !Task.isCancelled else { return }
+            result = .success(value)
+        } catch {
+            guard !Task.isCancelled else { return }
+            if keepsOfflineContent, case .success = result,
+               SocialRefreshFailure.keepsPreviousContent(error) { return }
+            result = .failure(error)
+        }
+    }
+}
