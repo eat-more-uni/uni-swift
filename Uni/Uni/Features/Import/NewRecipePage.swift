@@ -35,7 +35,7 @@ struct NewRecipePage: View {
 
     private var sources: some View {
         HStack(alignment: .top, spacing: UniSpace.s4) {
-            SourceTile("App", systemImage: "apps.iphone") { guide = .app }
+            SourceTile("App", socialApps: true) { guide = .app }
             SourceTile("Web", systemImage: "globe") { guide = .web }
             SourceTile("Scratch", systemImage: "square.and.pencil", action: startFromScratch)
             SourceTile("Text", systemImage: "text.alignleft", isSoon: true) {}
@@ -118,13 +118,21 @@ struct NewRecipePage: View {
 
 private struct SourceTile: View {
     let title: String
-    let systemImage: String
+    let systemImage: String?
+    var socialApps = false
     var isSoon = false
     let action: () -> Void
 
-    init(_ title: String, systemImage: String, isSoon: Bool = false, action: @escaping () -> Void) {
+    init(
+        _ title: String,
+        systemImage: String? = nil,
+        socialApps: Bool = false,
+        isSoon: Bool = false,
+        action: @escaping () -> Void
+    ) {
         self.title = title
         self.systemImage = systemImage
+        self.socialApps = socialApps
         self.isSoon = isSoon
         self.action = action
     }
@@ -136,9 +144,13 @@ private struct SourceTile: View {
                     .fill(UniColor.surfaceWarm2)
                     .aspectRatio(1, contentMode: .fit)
                     .overlay {
-                        Image(systemName: systemImage)
-                            .font(.system(size: 28, weight: .medium))
-                            .foregroundStyle(isSoon ? UniColor.gray : UniColor.ink1)
+                        if socialApps {
+                            SocialPlatformIcons()
+                        } else if let systemImage {
+                            Image(systemName: systemImage)
+                                .font(.system(size: 28, weight: .medium))
+                                .foregroundStyle(isSoon ? UniColor.gray : UniColor.ink1)
+                        }
                     }
                     .overlay(alignment: .topTrailing) {
                         if isSoon {
@@ -164,6 +176,24 @@ private struct SourceTile: View {
         .buttonStyle(.plain)
         .disabled(isSoon)
         .accessibilityLabel(isSoon ? "Import from \(title), coming soon" : "Import from \(title)")
+    }
+}
+
+private struct SocialPlatformIcons: View {
+    private let platforms = ["InstagramLogo", "TikTokLogo", "YouTubeLogo"]
+
+    var body: some View {
+        HStack(spacing: -5) {
+            ForEach(platforms, id: \.self) { platform in
+                Image(platform)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 25, height: 25)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(UniColor.surfaceWarm2, lineWidth: 1.5))
+                    .accessibilityHidden(true)
+            }
+        }
     }
 }
 
@@ -260,11 +290,16 @@ private struct ShareGuideCarousel: View {
         VStack(spacing: UniSpace.s2) {
             switch guide {
             case .app:
-                launcher("Instagram") {
-                    open(URL(string: "instagram://app")!, URL(string: "https://www.instagram.com")!)
-                }
-                launcher("TikTok") {
-                    open(URL(string: "tiktok://")!, URL(string: "https://www.tiktok.com")!)
+                HStack(spacing: UniSpace.s2) {
+                    appLauncher("Instagram", image: "InstagramLogo") {
+                        open(URL(string: "instagram://app")!, URL(string: "https://www.instagram.com")!)
+                    }
+                    appLauncher("TikTok", image: "TikTokLogo") {
+                        open(URL(string: "tiktok://")!, URL(string: "https://www.tiktok.com")!)
+                    }
+                    appLauncher("YouTube", image: "YouTubeLogo") {
+                        open(URL(string: "youtube://")!, URL(string: "https://www.youtube.com")!)
+                    }
                 }
             case .web:
                 launcher("Browser") {
@@ -286,6 +321,22 @@ private struct ShareGuideCarousel: View {
             .foregroundStyle(UniColor.white)
             .frame(maxWidth: .infinity, minHeight: 32)
             .background(UniColor.canvasInverse, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open \(title)")
+    }
+
+    private func appLauncher(
+        _ title: String,
+        image: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(image)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 30, height: 30)
+                .clipShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Open \(title)")

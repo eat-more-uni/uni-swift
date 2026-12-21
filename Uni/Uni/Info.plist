@@ -39,6 +39,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>UNI_INTERNAL_PROTOTYPE</key>
+	<string>$(UNI_INTERNAL_PROTOTYPE)</string>
 	<key>GIDClientID</key>
 	<string>1016292720215-13aqhhb4hbha9f007pl4krgg0hgvlue5.apps.googleusercontent.com</string>
 	<key>GIDServerClientID</key>

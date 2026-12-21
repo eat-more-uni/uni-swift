@@ -10,7 +10,23 @@ struct RecipeCoverImage: View {
     let placeholderAspectRatio: CGFloat
     private let request: CoverImageRequest?
 
-    @State private var loadedImage: UIImage?
+    @State private var loadedCover: LoadedCover?
+
+    struct LoadedCover {
+        let request: CoverImageRequest
+        let image: UIImage
+
+        func image(for currentRequest: CoverImageRequest?) -> UIImage? {
+            currentRequest == request ? image : nil
+        }
+    }
+
+    // SwiftUI retains State when a mosaic cell changes recipes. Never show
+    // that cell's old image for the new request, even before its task starts.
+    private var loadedImage: UIImage? {
+        guard let request else { return nil }
+        return loadedCover?.image(for: request) ?? CoverImageCache.shared.image(for: request)
+    }
 
     init(
         path: String?,
@@ -26,7 +42,9 @@ struct RecipeCoverImage: View {
         self.placeholderAspectRatio = placeholderAspectRatio
         let request = path.map { CoverImageRequest(path: $0, refreshID: refreshID) }
         self.request = request
-        _loadedImage = State(initialValue: request.flatMap(CoverImageCache.shared.image(for:)))
+        _loadedCover = State(initialValue: request.flatMap { request in
+            CoverImageCache.shared.image(for: request).map { LoadedCover(request: request, image: $0) }
+        })
     }
 
     var body: some View {
@@ -45,11 +63,13 @@ struct RecipeCoverImage: View {
         .clipped()
         .task(id: request) {
             guard let request else {
-                loadedImage = nil
+                loadedCover = nil
                 return
             }
             let image = await CoverImageCache.shared.load(request)
-            if !Task.isCancelled { loadedImage = image }
+            if !Task.isCancelled {
+                loadedCover = image.map { LoadedCover(request: request, image: $0) }
+            }
         }
         .accessibilityLabel(path == nil ? "Cover image placeholder" : "Recipe cover image")
     }
