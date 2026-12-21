@@ -241,11 +241,15 @@ struct MainTabView: View {
         ZStack {
             destination(.feed) {
                 NavigationStack {
-                    ComingSoonView(
-                        title: "Feed",
-                        systemImage: "square.stack",
-                        goal: "Recipes from everyone else."
-                    )
+                    if InternalPrototypeFeed.isEnabled {
+                        InternalPrototypeFeed()
+                    } else {
+                        ComingSoonView(
+                            title: "Feed",
+                            systemImage: "square.stack",
+                            goal: "Recipes from everyone else."
+                        )
+                    }
                 }
             }
 

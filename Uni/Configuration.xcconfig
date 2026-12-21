@@ -1,4 +1,5 @@
 #include? "Secrets.xcconfig"
+UNI_INTERNAL_PROTOTYPE = NO
 #include? "Local.xcconfig"
 SHARE_IMPORT_DEMO = NO
 SHARE_IMPORT_DEMO[config=Debug] = YES
