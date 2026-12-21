@@ -27,11 +27,21 @@ struct FolderMembershipTests {
         #expect(FolderMembership.folderToSaveOnOpen(folderIDs: [], folders: [folder(weeknightsID, "Weeknights")]) == nil)
     }
 
-    @Test func toggling_adds_a_folder() {
-        #expect(FolderMembership.toggling(weeknightsID, in: [savedID]) == [savedID, weeknightsID])
+    @Test func assigning_twice_keeps_one_membership() {
+        let assigned = FolderMembership.setting(weeknightsID, assigned: true, in: [savedID])
+        #expect(assigned == [savedID, weeknightsID])
+        #expect(FolderMembership.setting(weeknightsID, assigned: true, in: assigned) == assigned)
     }
 
-    @Test func toggling_removes_a_folder() {
-        #expect(FolderMembership.toggling(savedID, in: [savedID, weeknightsID]) == [weeknightsID])
+    @Test func undoing_an_assignment_preserves_other_successful_assignments() {
+        let assigned = FolderMembership.setting(savedID, assigned: true, in: [])
+        let afterOtherWrite = FolderMembership.setting(weeknightsID, assigned: true, in: assigned)
+        #expect(FolderMembership.setting(savedID, assigned: false, in: afterOtherWrite) == [weeknightsID])
+    }
+
+    @Test func undoing_a_removal_preserves_other_successful_removals() {
+        let removed = FolderMembership.setting(savedID, assigned: false, in: [savedID, weeknightsID])
+        let afterOtherWrite = FolderMembership.setting(weeknightsID, assigned: false, in: removed)
+        #expect(FolderMembership.setting(savedID, assigned: true, in: afterOtherWrite) == [savedID])
     }
 }

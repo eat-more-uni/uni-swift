@@ -9,7 +9,7 @@ struct ImportedRecipe: Equatable {
     var imageURL: String? = nil
     var sourceURL = "https://example.com/recipe"
 }
-struct ImportFailure {
+struct ImportFailure: Error {
     let code: String
     let message: String
 }
@@ -25,8 +25,12 @@ enum CoverUpload {
 final class RecipeStore {
     var extract: () async throws -> ImportedRecipe = { ImportedRecipe(title: "Toast") }
     var fetchCover: () async throws -> (data: Data, contentType: String) = { (Data([1]), "image/jpeg") }
+    private(set) var texts: [(text: String, source: String?)] = []
     func importRecipe(from url: String) async throws -> ImportedRecipe { try await extract() }
-    func importRecipe(text: String, sourceURL: String?) async throws -> ImportedRecipe { try await extract() }
+    func importRecipe(text: String, sourceURL: String?) async throws -> ImportedRecipe {
+        texts.append((text, sourceURL))
+        return try await extract()
+    }
     func importCover(from url: String) async throws -> (data: Data, contentType: String) { try await fetchCover() }
 }
 @MainActor
@@ -162,6 +166,56 @@ struct ImportModelHarness {
             newGate.release()
             await new.value
             check(model.result?.title == "New" && !model.isImporting, "new request completes after supersession")
+        }
+        do {
+            let model = RecipeImportViewModel()
+            let store = RecipeStore()
+            model.url = "https://example.com/unrelated"
+            model.text = "Leftover manual text"
+            model.importingText = true
+            await model.start(using: store, readPhoto: { "  Toast\n1 slice of bread\nToast until golden.  " })
+            check(store.texts.count == 1 && store.texts.first?.text == "Toast\n1 slice of bread\nToast until golden."
+                    && store.texts.first?.source == nil && model.result?.title == "Toast" && !model.isImporting,
+                  "photo sends only recognized text to the text importer, without stale attribution")
+            await model.start(using: store)
+            check(!model.isPhotoImport && store.texts.last?.text == "Leftover manual text"
+                    && store.texts.last?.source == "https://example.com/unrelated",
+                  "manual text remains independent of photo import")
+        }
+        for (input, code) in [(" \n\t ", "no_recipe_found"), (String(repeating: "x", count: 8_001), "too_large")] {
+            let model = RecipeImportViewModel()
+            let store = RecipeStore()
+            await model.start(using: store, readPhoto: { input })
+            check(model.isPhotoImport && model.failure?.code == code && store.texts.isEmpty && !model.isImporting,
+                  "invalid photo text (\(code)) never reaches the store")
+        }
+        do {
+            let model = RecipeImportViewModel()
+            let store = RecipeStore()
+            let gate = Gate()
+            let task = Task {
+                await model.start(using: store, readPhoto: { await gate.wait(); return "Late photo text" })
+            }
+            await gate.waitUntilEntered()
+            model.reset() // Invalidate the request independently of Task cancellation.
+            model.url = "https://example.com/replacement"
+            store.extract = { ImportedRecipe(title: "Replacement") }
+            await model.start(using: store)
+            gate.release()
+            await task.value
+            check(store.texts.isEmpty && model.result?.title == "Replacement" && !model.isPhotoImport,
+                  "late photo completion cannot send a request or replace a newer import")
+        }
+        do {
+            let model = RecipeImportViewModel()
+            let store = RecipeStore()
+            await model.start(using: store, readPhoto: { throw CancellationError() })
+            check(model.failure == nil && model.result == nil && !model.isImporting && store.texts.isEmpty,
+                  "cancelled photo works without an error or a store request")
+            store.extract = { throw RecipeError.importFailed(ImportFailure(code: "no_recipe_found", message: "Not a recipe")) }
+            await model.start(using: store, readPhoto: { "Some text" })
+            check(model.failure?.message == "Not a recipe" && !model.isImporting && model.result == nil,
+                  "photo preserves the text service's normal failure and releases progress")
         }
         print("RESULT: \(failures) failed assertions")
         if failures != 0 { exit(1) }
