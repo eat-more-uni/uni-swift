@@ -71,6 +71,14 @@ To upgrade, do it in its own PR: install the new Xcode, change
 `scripts/verify-ios`, then set every workflow's Environment to the new version
 before merging.
 
+## Manual integration
+
+Run `scripts/integration` on a Mac with Docker and the Supabase CLI. It
+refuses any non-local Supabase, rebuilds the local database from
+`supabase/migrations` (`supabase db reset`) and runs the SQL tests in
+`supabase/tests`. Required before merging a PR that adds a migration or
+changes RLS; record the result (files, test count, PASS) on the PR.
+
 ## Merging
 
 A PR may merge without Anlon when all of these hold:
