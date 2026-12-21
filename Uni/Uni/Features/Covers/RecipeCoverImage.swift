@@ -143,13 +143,14 @@ struct PlaceholderCoverTitleLayout {
 
     init(title: String, width: CGFloat, height: CGFloat? = nil) {
         let words = title.split(whereSeparator: \Character.isWhitespace).map(String.init)
-        guard !words.isEmpty else {
+        let availableWidth = width * 0.8
+        let availableHeight = (height ?? width) * 0.8
+        guard !words.isEmpty, availableWidth.isFinite, availableWidth > 0,
+              availableHeight.isFinite, availableHeight > 0 else {
             lines = []
             return
         }
 
-        let availableWidth = width * 0.8
-        let availableHeight = (height ?? width) * 0.8
         let spacing = width * 0.025
         var bestLines: [Line] = []
         var bestHeight = CGFloat.zero
@@ -159,6 +160,7 @@ struct PlaceholderCoverTitleLayout {
                 Self.balancedLines(words: words, count: count),
                 availableWidth: availableWidth
             )
+            guard candidate.allSatisfy({ $0.fontSize > 0 }) else { continue }
             let candidateHeight = Self.totalHeight(candidate, spacing: spacing)
             if candidateHeight <= availableHeight, candidateHeight > bestHeight {
                 bestLines = candidate
@@ -171,6 +173,10 @@ struct PlaceholderCoverTitleLayout {
                 [words.joined(separator: " ")],
                 availableWidth: availableWidth
             )
+            guard singleLine.allSatisfy({ $0.fontSize > 0 }) else {
+                lines = []
+                return
+            }
             let scale = availableHeight / Self.totalHeight(singleLine, spacing: spacing)
             lines = singleLine.map { Line(text: $0.text, fontSize: $0.fontSize * scale) }
         } else {
@@ -233,10 +239,12 @@ struct PlaceholderCoverTitleLayout {
             guard measured > 0 else { return 0 }
             fontSize *= width / measured
         }
-        while measuredWidth(of: text, fontSize: fontSize) > width {
+        for _ in 0..<32 {
+            guard fontSize.isFinite, fontSize >= 1 else { return 0 }
+            if measuredWidth(of: text, fontSize: fontSize) <= width { return fontSize }
             fontSize *= 0.995
         }
-        return fontSize
+        return 0
     }
 
     private static func totalHeight(_ lines: [Line], spacing: CGFloat) -> CGFloat {
