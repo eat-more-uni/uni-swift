@@ -10,14 +10,14 @@ final class LibraryJourneyTests: XCTestCase {
     func testReadRecipeFromIngredientSearch() {
         let app = launchLibrary()
         tap(app.buttons["Search Kitchen"])
-        let search = app.textFields["Search your kitchen"]
+        let search = app.textFields["kitchen-search-query"]
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.typeText("unfindable")
         XCTAssertTrue(app.staticTexts["No matching recipes"].waitForExistence(timeout: 5))
         tap(app.buttons["Clear search"])
         search.typeText("carrots")
         XCTAssertTrue(app.staticTexts["Ingredient · Carrots"].waitForExistence(timeout: 5))
-        tap(app.buttons.containing(.staticText, identifier: "Seeded soup").firstMatch)
+        tap(soupSearchResult(app))
         XCTAssertTrue(app.staticTexts["Carrots"].waitForExistence(timeout: 10))
         tap(app.buttons["Instructions"])
         XCTAssertTrue(app.staticTexts["Chop the carrots."].waitForExistence(timeout: 10))
@@ -71,9 +71,11 @@ final class LibraryJourneyTests: XCTestCase {
         openFolder(app)
         XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
         attachScreenshot(app, "recipe-in-folder")
+        tap(app.buttons["Back"])
         openSoup(app)
         setFolderMembership(app, assigned: false)
         tap(app.buttons["Back"])
+        openFolder(app)
         XCTAssertTrue(app.staticTexts["Empty folder"].waitForExistence(timeout: 10))
         tap(app.buttons["Back"])
         XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
@@ -148,8 +150,17 @@ final class LibraryJourneyTests: XCTestCase {
     }
 
     private func openSoup(_ app: XCUIApplication) {
-        tap(recipe("Seeded soup", in: app))
+        tap(app.buttons["Search Kitchen"])
+        let query = app.textFields["kitchen-search-query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        query.typeText("Seeded soup")
+        XCTAssertTrue(app.staticTexts["Title match"].waitForExistence(timeout: 5))
+        tap(soupSearchResult(app))
         XCTAssertTrue(app.buttons["recipe-cook"].waitForExistence(timeout: 10))
+    }
+
+    private func soupSearchResult(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons["kitchen-search-result-00000000-0000-0000-0000-000000000001"]
     }
 
     private func openDeleteConfirmation(_ app: XCUIApplication) {
