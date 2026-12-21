@@ -18,6 +18,7 @@ struct DraftPreviewButton: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Drafts, \(drafts.count)")
         .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("library-drafts")
     }
 
     private var preview: some View {

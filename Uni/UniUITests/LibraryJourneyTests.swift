@@ -89,6 +89,8 @@ final class LibraryJourneyTests: XCTestCase {
 
     func testSaveReopenAndPublishEditedDraft() {
         let app = launchLibrary()
+        tap(app.buttons["library-new-recipe"])
+        tap(app.descendants(matching: .any)["library-drafts"].firstMatch)
         openDraft(app)
         let title = app.textFields["recipe-title"]
         append(" edited", to: title)
@@ -100,6 +102,7 @@ final class LibraryJourneyTests: XCTestCase {
         append(" chopped", to: ingredient)
         tap(app.buttons["recipe-close"])
         tap(app.buttons["Save draft"])
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10))
         openDraft(app)
         XCTAssertEqual(title.value as? String, "Fixture draft edited")
         tap(app.buttons["Ingredients"])
@@ -125,10 +128,6 @@ final class LibraryJourneyTests: XCTestCase {
     }
 
     private func openDraft(_ app: XCUIApplication) {
-        if !app.navigationBars["Drafts"].exists {
-            tap(app.buttons["library-new-recipe"])
-            tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Drafts,")).firstMatch)
-        }
         tap(app.descendants(matching: .any)["draft-recipe-00000000-0000-0000-0000-000000000005"].firstMatch)
         XCTAssertTrue(app.textFields["recipe-title"].waitForExistence(timeout: 10))
     }
