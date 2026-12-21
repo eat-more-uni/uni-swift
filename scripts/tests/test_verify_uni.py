@@ -14,7 +14,7 @@ class EvidenceTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name) / "attachments"
         self.folder.mkdir()
-        self.cases = []
+        self.cases: list[dict[str, object]] = []
         self.manifest = []
         for index, (test, name) in enumerate(verify_uni.TESTS.items()):
             identifier = f"{verify_uni.SUITE}/{test}()"
@@ -53,8 +53,16 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "mapped test"):
             self.read()
 
+    def test_retry_pass_is_not_evidence(self):
+        self.cases[0] = {**self.cases[0], "children": [
+            {"nodeType": "Repetition", "name": "First Run", "result": "Failed"},
+            {"nodeType": "Repetition", "name": "Retry 1", "result": "Passed"},
+        ]}
+        with self.assertRaisesRegex(ValueError, "retried"):
+            self.read()
+
     def test_screenshot_must_belong_to_its_test(self):
-        self.manifest[0]["testIdentifier"] = self.cases[0]["nodeIdentifier"]
+        self.manifest[0]["testIdentifier"] = str(self.cases[0]["nodeIdentifier"])
         with self.assertRaisesRegex(ValueError, "Missing screenshot"):
             self.read()
 

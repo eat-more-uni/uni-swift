@@ -72,6 +72,9 @@ def read_evidence(report, folder):
     observed = {case["nodeIdentifier"].removesuffix("()"): case["result"] for case in cases}
     if len(cases) != len(expected) or observed != dict.fromkeys(expected, "Passed"):
         raise ValueError(f"Expected every mapped test to pass exactly once; observed {observed}")
+    for case in cases:
+        if any(child["nodeType"] == "Repetition" for child in case.get("children", [])):
+            raise ValueError(f"Xcode retried {case['nodeIdentifier']}; not a first-attempt pass")
     manifest = json.loads((folder / "manifest.json").read_text())
     screenshots = {}
     for test, name in expected.items():
@@ -111,7 +114,7 @@ def execute_journey(folder, runner):
     env = {**os.environ, "UNI_VERIFY_OUTPUT": str(folder), "UNI_SIMULATOR_ID": simulator,
            "UNI_ALLOW_XCODE_MISMATCH": "0"}
     args = [str(ROOT / "scripts" / "verify-ios"), f"-only-testing:UniUITests/{SUITE}",
-            "-parallel-testing-enabled", "NO", "-test-iterations", "1"]
+            "-parallel-testing-enabled", "NO"]
     result = folder / "Uni Tests.xcresult"
     log_path = folder / "run.log"
     record = {"schema": 1, "journey": JOURNEY, **runner, "status": "blocked", "log": log_path.name}
