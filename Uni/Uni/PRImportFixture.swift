@@ -48,29 +48,8 @@ final class PRImportFixture {
          "tags":[{"name":"Weeknight"}]}
         """#
         let seed = try! JSONDecoder().decode(Recipe.self, from: Data(soupJSON.utf8))
-        var other = try! JSONDecoder().decode(Recipe.self, from: Data(#"""
-        {"id":"00000000-0000-0000-0000-000000000003",
-         "user_id":"00000000-0000-0000-0000-000000000002",
-         "title":"Seeded toast", "status":"published", "version":1,
-         "created_at":"2026-01-01T00:00:00Z", "updated_at":"2026-01-01T00:00:00Z"}
-        """#.utf8))
-        other.tags = ["Breakfast"]
-        let draftJSON = soupJSON
-            .replacingOccurrences(of: "000000000001", with: "000000000005")
-            .replacingOccurrences(of: "000000000011", with: "000000000051")
-            .replacingOccurrences(of: "000000000012", with: "000000000052")
-            .replacingOccurrences(of: "000000000013", with: "000000000053")
-            .replacingOccurrences(of: "Seeded soup", with: "Fixture draft")
-            .replacingOccurrences(of: "published", with: "draft")
-        let draft = try! JSONDecoder().decode(Recipe.self, from: Data(draftJSON.utf8))
-        let seeds = PRFixtureURLProtocol.mode == .library ? [seed, other, draft] : [seed]
-        let folders: [Folder] = PRFixtureURLProtocol.mode == .library ? [try! JSONDecoder().decode(
-            Folder.self, from: Data(#"""
-            {"id":"00000000-0000-0000-0000-000000000004",
-             "user_id":"00000000-0000-0000-0000-000000000002",
-             "name":"Fixture favorites","created_at":"2026-01-01T00:00:00Z"}
-            """#.utf8)
-        )] : []
+        let (seeds, folders) = PRFixtureURLProtocol.mode == .library
+            ? Self.kitchenDataset(seed: seed, soupJSON: soupJSON) : ([seed], [])
         let state = FixtureLibrary(recipes: seeds)
         PRFixtureURLProtocol.library = state
         let configuration = URLSessionConfiguration.ephemeral
@@ -91,6 +70,33 @@ final class PRImportFixture {
             }
         )
     }()
+
+    private static func kitchenDataset(seed: Recipe, soupJSON: String) -> ([Recipe], [Folder]) {
+        var other = try! JSONDecoder().decode(Recipe.self, from: Data(#"""
+        {"id":"00000000-0000-0000-0000-000000000003",
+         "user_id":"00000000-0000-0000-0000-000000000002",
+         "title":"Seeded toast", "status":"published", "version":1,
+         "created_at":"2026-01-01T00:00:00Z", "updated_at":"2026-01-01T00:00:00Z"}
+        """#.utf8))
+        other.tags = ["Breakfast"]
+        let draftJSON = soupJSON
+            .replacingOccurrences(of: "000000000001", with: "000000000005")
+            .replacingOccurrences(of: "000000000011", with: "000000000051")
+            .replacingOccurrences(of: "000000000012", with: "000000000052")
+            .replacingOccurrences(of: "000000000013", with: "000000000053")
+            .replacingOccurrences(of: "Seeded soup", with: "Fixture draft")
+            .replacingOccurrences(of: "published", with: "draft")
+        let draft = try! JSONDecoder().decode(Recipe.self, from: Data(draftJSON.utf8))
+        let recipes = [seed, other, draft]
+        let folders = [try! JSONDecoder().decode(
+            Folder.self, from: Data(#"""
+            {"id":"00000000-0000-0000-0000-000000000004",
+             "user_id":"00000000-0000-0000-0000-000000000002",
+             "name":"Fixture favorites","created_at":"2026-01-01T00:00:00Z"}
+            """#.utf8)
+        )]
+        return (recipes, folders)
+    }
 
     private init() {}
 }

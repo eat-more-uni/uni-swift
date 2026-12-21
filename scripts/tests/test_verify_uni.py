@@ -16,7 +16,12 @@ class EvidenceTests(unittest.TestCase):
         self.folder.mkdir()
         self.cases: list[dict[str, object]] = []
         self.manifest = []
-        self.expected = verify_uni.JOURNEYS["recipe-import"]
+        self.populate(verify_uni.JOURNEYS["recipe-import"])
+
+    def populate(self, expected):
+        self.expected = expected
+        self.cases.clear()
+        self.manifest.clear()
         for index, (test, name) in enumerate(self.expected.items()):
             identifier = f"{test}()"
             self.cases.append({"nodeType": "Test Case", "nodeIdentifier": identifier, "result": "Passed"})
@@ -70,6 +75,13 @@ class EvidenceTests(unittest.TestCase):
 
     def test_manifest_does_not_substitute_for_an_artifact(self):
         (self.folder / "1.png").rename(self.folder / "unexported.png")
+        with self.assertRaisesRegex(ValueError, "Missing screenshot"):
+            self.read()
+
+    def test_all_requires_attachments_attributed_to_cases_across_suites(self):
+        self.populate(verify_uni.mapped_tests("all"))
+        self.assertEqual(set(self.read()["tests"]), set(self.expected))
+        self.manifest[-1]["testIdentifier"] = self.cases[0]["nodeIdentifier"]
         with self.assertRaisesRegex(ValueError, "Missing screenshot"):
             self.read()
 
