@@ -20,6 +20,7 @@ struct MainTabView: View {
     @State private var profilePhoto: URL?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.eligibleSocialAccountID) private var socialAccountID
     @State private var sharedImport: SharedImportInbox.Entry?
     @State private var activeSharedImport: SharedImportInbox.Entry?
     @State private var savedRecipe: Recipe?
@@ -243,9 +244,9 @@ struct MainTabView: View {
         ZStack {
             destination(.feed) {
                 NavigationStack {
-                    if SocialFeedAvailability.isEnabled {
+                    if socialAccountID != nil {
                         SocialMealFeedView(kitchen: store)
-                    } else if InternalPrototypeFeed.isEnabled {
+                    } else if !SocialFeedAvailability.isEnabled && InternalPrototypeFeed.isEnabled {
                         InternalPrototypeFeed()
                     } else {
                         ComingSoonView(
@@ -255,6 +256,7 @@ struct MainTabView: View {
                         )
                     }
                 }
+                .id(socialAccountID)
             }
 
             destination(.kitchen) {
@@ -415,6 +417,7 @@ private struct ProfileView: View {
     @State private var showsDeleteConfirmation = false
     @State private var isDeleting = false
     @State private var errorMessage: String?
+    @Environment(\.eligibleSocialAccountID) private var socialAccountID
     let store: RecipeStore
 
     var body: some View {
@@ -422,9 +425,9 @@ private struct ProfileView: View {
             UniScreen("Profile", swipesBetweenTabs: true) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: UniSpace.s6) {
-                        if SocialFeedAvailability.isEnabled {
+                        if socialAccountID != nil {
                             NavigationLink {
-                                OwnSocialMealsView()
+                                SocialAccessBoundary { OwnSocialMealsView() }
                             } label: {
                                 Label("Meals", systemImage: "photo.on.rectangle")
                                     .uniText(UniFont.body)

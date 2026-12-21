@@ -54,17 +54,21 @@ def unavailable() -> RecipeAPIError:
     return RecipeAPIError("meal_retry", "Couldn’t confirm the post. Try again with the same photo and recipe.", 503)
 
 
-def invited_actor(authenticated: Authenticated) -> str:
+def eligible_actor(authenticated: Authenticated) -> str:
     client, user_id = authenticated
     if os.environ.get("UNI_SOCIAL_MEAL_PUBLISH") != "YES":
         raise RecipeAPIError("meal_disabled", "Meal posting is unavailable.", 404)
     try:
-        own_profile = client.table("my_social_profile").select("id").limit(1).execute().data
+        access = client.rpc("social_access").execute().data
     except UPSTREAM_ERRORS:
         raise unavailable() from None
-    if not own_profile:
-        raise RecipeAPIError("meal_invite", "An invitation is required to post a meal.", 403)
+    if not isinstance(access, dict) or access.get("status") != "eligible":
+        raise social_access_denied()
     return user_id
+
+
+def social_access_denied() -> RecipeAPIError:
+    return RecipeAPIError("meal_access", "Social access is unavailable.", 403)
 
 
 def admin_client() -> Client:
@@ -72,7 +76,7 @@ def admin_client() -> Client:
 
 
 @router.get("/kitchen-recipes/{recipe_id}/meal-preview")
-def recipe_preview(recipe_id: UUID, actor_id: str = Depends(invited_actor)) -> PublicRecipe:
+def recipe_preview(recipe_id: UUID, actor_id: str = Depends(eligible_actor)) -> PublicRecipe:
     try:
         fields = admin_client().rpc("social_meal_recipe_preview", {
             "actor_id": actor_id, "kitchen_recipe_id": str(recipe_id),
@@ -147,8 +151,8 @@ def publish(actor_id: str, submission: Submission) -> dict[str, str]:
             raise RecipeAPIError("meal_recipe_missing", "That recipe is no longer available.", 404) from None
         if error.code == "23505":
             raise RecipeAPIError("meal_submission_conflict", "This submission has already been used.", 409) from None
-        if error.code == "42501" and error.message == "An invitation is required to publish":
-            raise RecipeAPIError("meal_invite", "An invitation is required to post a meal.", 403) from None
+        if error.code == "42501" and error.message == "Social access is unavailable":
+            raise social_access_denied() from None
         raise unavailable() from None
     except HTTPError:
         raise unavailable() from None
@@ -158,7 +162,7 @@ def publish(actor_id: str, submission: Submission) -> dict[str, str]:
 
 
 @router.post("/meals")
-async def post_meal(request: Request, actor_id: str = Depends(invited_actor)) -> dict[str, str]:
+async def post_meal(request: Request, actor_id: str = Depends(eligible_actor)) -> dict[str, str]:
     # Bound the body before handing it to the decoder, including chunked requests.
     body = bytearray()
     async for chunk in request.stream():

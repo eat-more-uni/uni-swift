@@ -10,10 +10,10 @@ insert into public.recipes (id, user_id, title, notes) values
   ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Kitchen A', 'Private note'),
   ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002', 'Kitchen B', null);
 
-set local role service_role;
-insert into public.social_profiles (id, user_id, handle, display_name) values
-  ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'cook_a', 'Cook A'),
-  ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002', 'cook_b', 'Cook B');
+update uni_social_private.rollout set mode = 'open', rules_version = 1;
+insert into public.social_profiles (id, user_id, handle, display_name, accepted_rules_version, rules_accepted_at) values
+  ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'cook_a', 'Cook A', 1, now()),
+  ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002', 'cook_b', 'Cook B', 1, now());
 insert into public.social_recipes (id, profile_id, user_id, source_recipe_id, title, ingredients, instructions) values
   ('40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001',
    '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',
@@ -38,21 +38,22 @@ $$, '23514', null, 'malformed image geometry is not accepted');
 insert into public.social_meals (id, profile_id, recipe_id, photo_ratio) values
   ('50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002',
    '40000000-0000-0000-0000-000000000001', 0.75);
-reset role;
 
 insert into storage.objects (bucket_id, name) values
   ('social-meals', '50000000-0000-0000-0000-000000000001.jpg'),
   ('social-meals', '50000000-0000-0000-0000-000000000002.jpg'),
   ('recipe-covers', '10000000-0000-0000-0000-000000000001/cover.jpg');
 
-set local role anon;
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000002';
+set local storage.operation = 'storage.object.get_authenticated';
 select results_eq($$
   select cook.display_name, recipe.title, meal.photo_path from public.social_meals meal
   join public.social_profiles cook on cook.id = meal.profile_id
   join public.social_recipes recipe on recipe.id = meal.recipe_id
   where meal.id = '50000000-0000-0000-0000-000000000001'
 $$, $$values ('Cook B'::text, 'Public salad'::text, '50000000-0000-0000-0000-000000000001.jpg'::text)$$,
-'an anonymous reader can join the meal to its cook and shared recipe');
+'an eligible member can join the meal to its cook and shared recipe');
 select results_eq($$
   select cook.display_name, recipe.ingredients from public.social_recipes recipe
   join public.social_profiles cook on cook.id = recipe.profile_id
@@ -64,6 +65,8 @@ $$, $$values ('50000000-0000-0000-0000-000000000001.jpg'::text)$$,
 'only the attached public meal photo is readable, not an upload in progress or a Kitchen cover');
 select throws_ok('select user_id from public.social_profiles', '42501', null, 'public profiles hide auth IDs');
 select throws_ok('select source_recipe_id from public.social_recipes', '42501', null, 'public recipes hide private source IDs');
+reset role;
+set local role anon;
 select throws_ok('select * from public.my_social_profile', '42501', null, 'anonymous readers cannot resolve an account mapping');
 select throws_ok('select * from public.recipes', '42501', null, 'public readers cannot access private recipes');
 select throws_ok('select * from public.social_bookmarks', '42501', null, 'saved recipes are not public');
@@ -73,15 +76,15 @@ set local role authenticated;
 set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000003';
 select is((select count(*) from public.my_social_profile), 0::bigint, 'an uninvited reader has no social profile');
 select is((select count(*) from public.social_meals where id = '50000000-0000-0000-0000-000000000001'),
-  1::bigint, 'uninvited readers can still browse');
+  0::bigint, 'members without enrollment cannot browse');
 select throws_ok($$
   insert into public.social_profiles (user_id, handle, display_name)
   values ('10000000-0000-0000-0000-000000000003', 'fake', 'Fake')
-$$, '42501', null, 'readers cannot invite themselves');
+$$, '42501', null, 'readers must enroll through the RPC');
 select throws_ok($$
   insert into public.social_bookmarks (user_id, recipe_id)
   values ('10000000-0000-0000-0000-000000000003', '40000000-0000-0000-0000-000000000001')
-$$, '23503', null, 'bookmarking is invite gated');
+$$, '42501', null, 'bookmarking requires enrollment');
 
 set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000002';
 select results_eq('select handle from public.my_social_profile', $$values ('cook_b'::text)$$, 'my profile resolves only the caller');
@@ -117,8 +120,34 @@ delete from public.social_bookmarks;
 reset role;
 select is((select count(*) from public.social_bookmarks), 1::bigint, 'another cook cannot remove the bookmark');
 
+update uni_social_private.rollout set mode = 'allowlist';
+insert into uni_social_private.allowlist (user_id) values ('10000000-0000-0000-0000-000000000001');
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000002';
+select is_empty('select id from public.social_recipes', 'staged-out existing member cannot read shared recipes');
+select is_empty('select id from public.social_meals', 'staged-out existing member cannot read meals');
+select is_empty('select recipe_id from public.social_bookmarks', 'staged-out existing member cannot read their old bookmarks');
+select is_empty($$select name from storage.objects where bucket_id = 'social-meals'$$, 'staged-out member cannot download meals');
+select results_eq('select title from public.recipes', $$values ('Kitchen B'::text)$$, 'staging leaves that member’s Kitchen');
+reset role;
+update uni_social_private.rollout set mode = 'open';
+set local role authenticated;
+set local storage.operation = 'storage.object.sign';
+select is_empty($$select name from storage.objects where bucket_id = 'social-meals'$$, 'eligible member cannot mint signed meal URLs');
+set local storage.operation = 'storage.object.get_authenticated';
+reset role;
+
+update public.social_profiles set suspended_at = now() where handle = 'cook_a';
+set local role authenticated;
+select is_empty('select id from public.social_recipes', 'eligible member cannot read a suspended author’s recipe');
+select is_empty('select id from public.social_meals', 'a linked meal cannot expose the suspended author’s recipe');
+select is_empty($$select name from storage.objects where bucket_id = 'social-meals'$$, 'linked photo respects recipe author suspension');
+reset role;
+update public.social_profiles set suspended_at = null where handle = 'cook_a';
+
 delete from public.recipes where id = '20000000-0000-0000-0000-000000000001';
-set local role anon;
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000002';
 select is((select count(*) from public.social_meals where id = '50000000-0000-0000-0000-000000000001'),
   0::bigint, 'a meal cannot remain public when its recipe is gone');
 select is((select count(*) from storage.objects where bucket_id = 'social-meals' and name = '50000000-0000-0000-0000-000000000001.jpg'),

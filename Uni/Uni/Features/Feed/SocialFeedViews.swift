@@ -2,6 +2,19 @@ import ImageIO
 import SwiftUI
 import UIKit
 
+struct SocialAccessBoundary<Content: View>: View {
+    @Environment(\.eligibleSocialAccountID) private var socialAccountID
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if let socialAccountID {
+            content().id(socialAccountID)
+        } else {
+            UniScreen("Social unavailable", showsBack: true) { EmptyView() }
+        }
+    }
+}
+
 struct SocialMealFeedView: View {
     let cook: SocialCook?
     let kitchen: RecipeStore?
@@ -20,7 +33,7 @@ struct SocialMealFeedView: View {
             }
         }) {
             SocialRemote(load: { try await SocialFeedClient.meals(profileID: cook?.id) },
-                         keepsOfflineContent: true, refreshID: feedRefresh?.revision) { meals in
+                         refreshID: feedRefresh?.revision) { meals in
                 let sections = SocialFeedSection(meals: meals)
                 ScrollView {
                     VStack(alignment: .leading, spacing: UniSpace.s6) {
@@ -186,8 +199,7 @@ struct OwnSocialMealsView: View {
                 SocialMealFeedView(cook: cook)
             } else {
                 UniScreen("Meals", showsBack: true, empty: UniEmptyState(
-                    title: "Invite required",
-                    message: "Invited cooks have their own meal gallery."
+                    title: "Social unavailable"
                 )) { EmptyView() }
             }
         }
@@ -310,7 +322,6 @@ private struct SharedRecipeActions: View {
 private struct SocialRemote<Value: Sendable, Content: View>: View {
     let load: () async throws -> Value
     var pendingTitle: String? = nil
-    var keepsOfflineContent = false
     var refreshID: UUID? = nil
     @ViewBuilder let content: (Value) -> Content
     @State private var result: Result<Value, Error>?
@@ -356,8 +367,6 @@ private struct SocialRemote<Value: Sendable, Content: View>: View {
             result = .success(value)
         } catch {
             guard !Task.isCancelled, loadingTicket == ticket else { return }
-            if keepsOfflineContent, case .success = result,
-               SocialRefreshFailure.keepsPreviousContent(error) { return }
             result = .failure(error)
         }
     }

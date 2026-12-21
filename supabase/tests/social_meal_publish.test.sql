@@ -15,9 +15,10 @@ $$;
 insert into auth.users (id, email) values
   (pg_temp.meal_test_id(1), 'meal-a@example.invalid'), (pg_temp.meal_test_id(2), 'meal-b@example.invalid'),
   (pg_temp.meal_test_id(3), 'meal-uninvited@example.invalid');
-insert into public.social_profiles (id, user_id, handle, display_name) values
-  (pg_temp.meal_test_id(11), pg_temp.meal_test_id(1), 'meal_a', 'Meal A'),
-  (pg_temp.meal_test_id(12), pg_temp.meal_test_id(2), 'meal_b', 'Meal B');
+update uni_social_private.rollout set mode = 'open', rules_version = 1;
+insert into public.social_profiles (id, user_id, handle, display_name, accepted_rules_version, rules_accepted_at) values
+  (pg_temp.meal_test_id(11), pg_temp.meal_test_id(1), 'meal_a', 'Meal A', 1, now()),
+  (pg_temp.meal_test_id(12), pg_temp.meal_test_id(2), 'meal_b', 'Meal B', 1, now());
 insert into public.recipes (id, user_id, title, notes) values
   (pg_temp.meal_test_id(21), pg_temp.meal_test_id(1), 'Lunch', 'Private note'),
   (pg_temp.meal_test_id(22), pg_temp.meal_test_id(2), 'Other kitchen', null),
@@ -52,7 +53,7 @@ select is(public.social_meal_recipe_preview(pg_temp.meal_test_id(1), pg_temp.mea
   'preview contains only the owner’s trim-normalized ordered public fields');
 select is(public.social_meal_recipe_preview(pg_temp.meal_test_id(2), pg_temp.meal_test_id(21)),
   null::jsonb, 'preview cannot read someone else’s Kitchen');
-select throws_ok('select pg_temp.post_meal(3,31,null,21)', '42501', null, 'trusted caller still needs an invited actor');
+select throws_ok('select pg_temp.post_meal(3,31,null,21)', '42501', null, 'trusted caller still needs an eligible actor');
 select throws_ok('select pg_temp.post_meal(1,31,null,null)', '22023', null, 'cannot publish without a recipe');
 select throws_ok('select pg_temp.post_meal(1,31,41,21)', '22023', null, 'cannot supply two recipes');
 select throws_ok('select pg_temp.post_meal(1,31,null,21,preview => null)', '22023', null, 'a private recipe requires explicit preview confirmation');
@@ -73,7 +74,9 @@ select throws_ok('select pg_temp.post_meal(2,31,null,22)', '23505', null, 'anoth
 select throws_ok($$select public.publish_social_meal(pg_temp.meal_test_id(1), pg_temp.meal_test_id(31),
   (select id from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21)),
   null, 'Lunch today', 1, null)$$, '23505', null, 'a retry cannot switch from Kitchen confirmation to linking');
+reset role;
 update public.social_recipes set title = 'Lunch updated' where source_recipe_id = pg_temp.meal_test_id(21);
+set local role service_role;
 select is(public.social_meal_recipe_preview(pg_temp.meal_test_id(1), pg_temp.meal_test_id(21)),
   '{"title":"Lunch updated","ingredients":["Bread","Tomatoes"],"instructions":["Toast.","Serve."]}'::jsonb,
   'an already-shared Kitchen recipe previews the current public snapshot, not the private original');
@@ -82,7 +85,9 @@ select lives_ok('select pg_temp.post_meal(1,31,null,21,''Lunch today'')',
 select throws_ok($$select pg_temp.post_meal(1,31,null,21,'Lunch today',preview =>
   '{"title":"Lunch updated","ingredients":["Bread","Tomatoes"],"instructions":["Toast.","Serve."]}')$$,
   '23505', null, 'a retry cannot replace the original confirmation with the edited public recipe');
+reset role;
 update public.social_recipes set title = 'Lunch' where source_recipe_id = pg_temp.meal_test_id(21);
+set local role service_role;
 select throws_ok('select pg_temp.post_meal(2,32,21,null)', '23503', null, 'a private ID is not a shared recipe ID');
 set local extra_float_digits = 3;
 select is(public.publish_social_meal(pg_temp.meal_test_id(2), pg_temp.meal_test_id(32),
@@ -106,19 +111,17 @@ select is(pg_temp.post_meal(1,33,null,21), pg_temp.meal_test_id(33), 'another me
 select is((select count(*) from public.social_recipes), 1::bigint, 'linking and reposting did not create copies');
 reset role;
 
-set local role anon;
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
+set local storage.operation = 'storage.object.get_authenticated';
 select throws_ok('select request_digest from public.social_meal_submissions', '42501', null,
-  'anonymous readers cannot access submission metadata');
+  'the cook cannot access submission metadata through the app');
 select results_eq('select title, ingredients, instructions from public.social_recipes',
   $$values ('Lunch'::text, array['Bread','Tomatoes'], array['Toast.','Serve.'])$$,
   'public snapshot includes only valid, ordered lines owned by the original cook');
 select is((select caption from public.social_meals where id = pg_temp.meal_test_id(32)), null::text, 'caption is optional, not the recipe');
 select is((select count(*) from public.social_meals), 3::bigint, 'retry did not create a second post');
 select is((select count(*) from storage.objects where bucket_id = 'social-meals'), 3::bigint, 'only posted meal photos become public');
-reset role;
-set local role authenticated;
-select throws_ok('select request_digest from public.social_meal_submissions', '42501', null,
-  'the cook cannot access submission metadata through the app');
 reset role;
 
 delete from public.social_recipes where source_recipe_id = pg_temp.meal_test_id(21);

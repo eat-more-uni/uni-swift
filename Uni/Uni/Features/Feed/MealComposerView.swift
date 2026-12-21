@@ -15,11 +15,10 @@ nonisolated struct MealComposerPresentation: Identifiable {
     let id: UUID
 }
 
-/// Presentation follows invitation status; the server independently checks it.
 struct MealPostingButton: View {
     let iconOnly: Bool
     let action: (UUID) -> Void
-    @State private var actorID: UUID?
+    @Environment(\.eligibleSocialAccountID) private var socialAccountID
 
     init(iconOnly: Bool = false, action: @escaping (UUID) -> Void) {
         self.iconOnly = iconOnly
@@ -27,31 +26,16 @@ struct MealPostingButton: View {
     }
 
     var body: some View {
-        if SocialFeedAvailability.canShowPublisher {
-            ZStack {
-                Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
-                if let actorID {
-                    Button { action(actorID) } label: {
-                        if iconOnly {
-                            Label("Post a Meal", systemImage: "camera").labelStyle(.iconOnly)
-                        } else {
-                            Label("Post a Meal", systemImage: "camera")
-                        }
-                    }
-                    .frame(minWidth: 44, minHeight: 44)
-                    .accessibilityIdentifier("post-meal")
+        if SocialFeedAvailability.canShowPublisher, let socialAccountID {
+            Button { action(socialAccountID) } label: {
+                if iconOnly {
+                    Label("Post a Meal", systemImage: "camera").labelStyle(.iconOnly)
+                } else {
+                    Label("Post a Meal", systemImage: "camera")
                 }
             }
-            .task {
-                do {
-                    let id = try await supabase.auth.session.user.id
-                    let invited = try await SocialFeedClient.ownProfile() != nil
-                    guard !Task.isCancelled else { return }
-                    actorID = invited ? id : nil
-                } catch {
-                    if !Task.isCancelled { actorID = nil }
-                }
-            }
+            .frame(minWidth: 44, minHeight: 44)
+            .accessibilityIdentifier("post-meal")
         }
     }
 }
@@ -296,7 +280,7 @@ struct MealComposerView: View {
                     outcome = switch code {
                     case "meal_photo", "meal_invalid": state.hasUncertainResult ? .unavailable : .rejected
                     case "meal_recipe_missing": .recipeMissing
-                    case "meal_invite", "meal_disabled": .unavailable
+                    case "meal_access", "meal_invite", "meal_disabled": .unavailable
                     default: .uncertain
                     }
                 } else {
