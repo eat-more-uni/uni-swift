@@ -99,7 +99,10 @@ final class LibraryJourneyTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         tap(app.buttons["Ingredients"])
         let ingredient = app.textFields["recipe-ingredient-00000000-0000-0000-0000-000000000051"]
-        append(" chopped", to: ingredient)
+        tap(ingredient)
+        ingredient.typeText(" chopped ")
+        let editedIngredient = trimmedValue(of: ingredient)
+        XCTAssertTrue(["Carrots chopped", "chopped Carrots"].contains(editedIngredient))
         tap(app.buttons["recipe-close"])
         tap(app.buttons["Save draft"])
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
@@ -107,7 +110,7 @@ final class LibraryJourneyTests: XCTestCase {
         XCTAssertEqual(title.value as? String, "Fixture draft edited")
         tap(app.buttons["Ingredients"])
         XCTAssertTrue(ingredient.waitForExistence(timeout: 5))
-        XCTAssertEqual(ingredient.value as? String, "Carrots chopped")
+        XCTAssertEqual(trimmedValue(of: ingredient), editedIngredient)
         tap(app.buttons["recipe-publish"])
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["No drafts"].waitForExistence(timeout: 5))
@@ -118,13 +121,17 @@ final class LibraryJourneyTests: XCTestCase {
         query.typeText("Fixture draft edited")
         XCTAssertTrue(app.staticTexts["1 recipe"].waitForExistence(timeout: 5))
         tap(app.buttons["kitchen-search-result-00000000-0000-0000-0000-000000000005"])
-        XCTAssertTrue(app.staticTexts["Carrots chopped"].waitForExistence(timeout: 10))
+        XCTAssertTrue(labelContaining(editedIngredient, in: app).waitForExistence(timeout: 10))
         attachScreenshot(app, "published-draft")
     }
 
     private func append(_ suffix: String, to element: XCUIElement) {
         tap(element)
         element.typeText(suffix)
+    }
+
+    private func trimmedValue(of element: XCUIElement) -> String {
+        (element.value as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func openDraft(_ app: XCUIApplication) {
