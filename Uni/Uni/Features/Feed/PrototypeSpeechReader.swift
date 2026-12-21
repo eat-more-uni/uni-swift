@@ -35,7 +35,7 @@ nonisolated enum PrototypeSpeechReader {
               let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current)
         else { throw Failure.unavailable }
 
-        let transcriber = SpeechTranscriber(locale: locale, preset: .offlineTranscription)
+        let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
         do {
             if let installation = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
                 try Task.checkCancellation()
