@@ -189,10 +189,7 @@ class XcodeCloudTests(unittest.TestCase):
         self.assertEqual(plan["version"], 1)
         configuration, = plan["configurations"]
         self.assertEqual(configuration["options"], {})
-        # One automatic retry; a retried pass is still reported in the result.
-        self.assertEqual(plan["defaultOptions"], {
-            "maximumTestRepetitions": 2, "testRepetitionMode": "retryOnFailure",
-        })
+        self.assertEqual(plan["defaultOptions"], {})
         self.assertNotIn("environmentVariableEntries", json.dumps(plan))
         targets = {target["target"]["name"]: target for target in plan["testTargets"]}
         self.assertEqual(set(targets), {"UniTests", "UniUITests"})

@@ -90,8 +90,7 @@ final class LibraryJourneyTests: XCTestCase {
 
     func testSaveReopenAndPublishEditedDraft() {
         let app = launchLibrary()
-        tap(app.buttons["library-new-recipe"])
-        tap(app.descendants(matching: .any)["library-drafts"].firstMatch)
+        showDrafts(app)
         openDraft(app)
         let title = app.textFields["recipe-title"]
         append(" edited", to: title)
@@ -126,6 +125,43 @@ final class LibraryJourneyTests: XCTestCase {
         attachScreenshot(app, "published-draft")
     }
 
+    func testCancelThenDeleteDraftWithoutChangingPublishedRecipes() {
+        let app = launchLibrary()
+        showDrafts(app)
+        let delete = app.buttons["Delete Fixture draft"]
+        tap(delete)
+        tap(app.buttons["Cancel"])
+        tap(delete)
+        tap(app.buttons["Delete Draft"])
+        XCTAssertTrue(app.staticTexts["No drafts"].waitForExistence(timeout: 10))
+        attachScreenshot(app, "draft-deleted")
+        tap(app.buttons["Close drafts"])
+        XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(recipe("Seeded toast", in: app).exists)
+    }
+
+    func testSaveAddedAndRemovedDraftTags() {
+        let app = launchLibrary()
+        showDrafts(app)
+        openDraft(app)
+        let input = app.textFields["recipe-tag-input"]
+        let original = app.buttons["Remove tag Weeknight"]
+        let added = app.buttons["Remove tag Tested"]
+        app.swipeUp()
+        tap(original)
+        tap(input)
+        input.typeText("Tested\n")
+        XCTAssertTrue(added.waitForExistence(timeout: 5))
+        tap(app.buttons["recipe-close"])
+        tap(app.buttons["Save draft"])
+        XCTAssertTrue(input.waitForNonExistence(timeout: 10))
+        openDraft(app)
+        app.swipeUp()
+        XCTAssertTrue(added.waitForExistence(timeout: 5))
+        XCTAssertFalse(original.exists)
+        attachScreenshot(app, "draft-tags-saved")
+    }
+
     private func append(_ suffix: String, to element: XCUIElement) {
         tap(element)
         element.typeText(suffix)
@@ -133,6 +169,11 @@ final class LibraryJourneyTests: XCTestCase {
 
     private func trimmedValue(of element: XCUIElement) -> String {
         (element.value as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func showDrafts(_ app: XCUIApplication) {
+        tap(app.buttons["library-new-recipe"])
+        tap(app.descendants(matching: .any)["library-drafts"].firstMatch)
     }
 
     private func openDraft(_ app: XCUIApplication) {

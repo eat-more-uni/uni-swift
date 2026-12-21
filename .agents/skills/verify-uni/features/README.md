@@ -10,6 +10,8 @@ Run `python3 scripts/verify_uni.py run <journey>` after `doctor`, with a dedicat
 | `recipe-edit-publish` | Open a seeded draft, edit title and ingredient, save, reopen, and publish it; read the updated recipe from Kitchen. | Manual creation, discarded edits, conflicts, undo/redo, annotations, cover upload, persistence across launches. |
 | `folder-membership` | File a published recipe in a seeded folder, see it in the folder, unfile it, and see it remain in Kitchen. | Folder creation, rename, deletion, moving or filing multiple recipes, drag and drop, permissions. |
 | `recipe-delete` | Cancel a published recipe deletion, then confirm it and see only that recipe disappear. | Draft deletion, failure recovery, cascades, server authorization. |
+| `draft-delete` | Cancel a draft deletion, confirm it, and see both published recipes remain in Kitchen. | Failure recovery and server authorization. |
+| `draft-tags` | Remove the original tag, add a new one, save, and verify both changes on reopen. | Live storage and editing tags on published recipes. |
 | `cook-mode` | Open a multi-step recipe in Cook mode, advance to the final step, and finish. | Timer chips, clock/expiry, progress restoration, interruptions, or actual notification delivery. |
 
 ## Other surfaces and checks
