@@ -4,10 +4,9 @@ import Testing
 
 @MainActor
 struct PlaceholderCoverTitleLayoutTests {
-    @Test func unusableBoundsDoNotLayOutText() {
-        #expect(PlaceholderCoverTitleLayout(title: "Seeded soup", width: 0).lines.isEmpty)
-        #expect(PlaceholderCoverTitleLayout(title: "Seeded soup", width: 200, height: 0).lines.isEmpty)
-        #expect(PlaceholderCoverTitleLayout(title: "Seeded soup", width: 0.01).lines.isEmpty)
+    @Test(arguments: [CGFloat(-1), .nan, .infinity])
+    func unusableHeightDoesNotLayOutText(height: CGFloat) {
+        #expect(PlaceholderCoverTitleLayout(title: "Seeded soup", width: 200, height: height).lines.isEmpty)
     }
 
     @Test func normalBoundsFitEveryWord() {

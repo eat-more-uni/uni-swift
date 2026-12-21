@@ -38,8 +38,33 @@ Most tests don't. Use the cheapest layer that can fail for the bug:
 - There is one default dataset. Add data only for a journey that needs it,
   with a comment naming that journey.
 - Attach a named screenshot (`attachScreenshot(app, name:)`) at the end of each
-  journey. PRs that change UI link those images as their after evidence.
+  journey. PRs that change UI can use those images as evidence (below).
 - A PR that changes a screen no journey reaches adds a journey for it.
+
+## What a PR brings
+
+**Before and after.** A PR that changes anything a person sees shows it: a
+screenshot or recording of the same screen and state on `main` (Before) and on
+the branch (After). Use a recording for motion, transitions or timing. For a
+new screen, Before is the screen it's reached from. Drag files into the PR
+description, or commit them to the `pr-evidence` branch under `PR-<number>/`
+and link them with `?raw=true`. Fixture data only: no real accounts, emails or
+credentials on screen. This is a review convention, not a merge gate.
+
+**Try it yourself.** Every PR says, under *Try it locally*, the exact commands
+to see the change in a simulator from a fresh worktree of the branch, and what
+to tap. If the change needs setup the repo can't already do (seed data, a
+fixture mode, a flag), the PR adds a script for it under `scripts/`. Start
+from:
+
+```sh
+scripts/run-simulator --fixture success   # fixture kitchen, no backend needed
+scripts/run-simulator                     # local backend (scripts/run-backend first)
+xcrun simctl io booted screenshot after.png
+xcrun simctl io booted recordVideo after.mov   # Ctrl-C to stop
+```
+
+Run the same commands in a worktree at `origin/main` for Before.
 
 ## Run locally
 
