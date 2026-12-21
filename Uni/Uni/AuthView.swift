@@ -10,6 +10,7 @@ struct AuthView: View {
     @Environment(\.isLaunching) private var isLaunching
     @State private var isLoading = false
     @State private var authError: Error?
+    @State private var showsEmailSignIn = false
     @State private var appleNonce: String?
     @State private var mascotCue: UniMascotCue?
 
@@ -65,6 +66,15 @@ struct AuthView: View {
                     )
                     .frame(width: 312, height: 48)
                     .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+
+                    Button("Sign in with email") {
+                        authError = nil
+                        showsEmailSignIn = true
+                    }
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(width: 312, height: 48)
+                    .disabled(isLoading)
+                    .accessibilityIdentifier("email-sign-in")
                 }
 
                 if isLoading {
@@ -84,6 +94,9 @@ struct AuthView: View {
             if failed {
                 mascotCue = UniMascotCue(.retry)
             }
+        }
+        .sheet(isPresented: $showsEmailSignIn) {
+            EmailSignInView()
         }
         .onOpenURL { url in
             _ = GIDSignIn.sharedInstance.handle(url)
