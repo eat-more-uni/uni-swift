@@ -1,4 +1,5 @@
 import Observation
+import PhotosUI
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -131,13 +132,16 @@ final class RecipeImportViewModel {
     private(set) var coverWarning: String?
     private(set) var failure: ImportFailure?
     private(set) var isImporting = false
+    private(set) var isPhotoImport = false
 
     private var activeRequestID: UUID?
 
-    func start(using store: RecipeStore) async {
+    func start(using store: RecipeStore, readPhoto: (@MainActor () async throws -> String)? = nil) async {
         let requestURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
         let requestText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard importingText ? !requestText.isEmpty : !requestURL.isEmpty else { return }
+        let usesText = importingText
+        let hasInput = readPhoto != nil || (usesText ? !requestText.isEmpty : !requestURL.isEmpty)
+        guard !Task.isCancelled, hasInput else { return }
 
         let requestID = UUID()
         activeRequestID = requestID
@@ -145,11 +149,32 @@ final class RecipeImportViewModel {
         coverData = nil
         coverWarning = nil
         failure = nil
+        isPhotoImport = readPhoto != nil
         isImporting = true
+        // Every exit releases only its own request, including cancellation.
+        defer {
+            if activeRequestID == requestID {
+                activeRequestID = nil
+                isImporting = false
+            }
+        }
 
         do {
             let imported: ImportedRecipe
-            if importingText {
+            if let readPhoto {
+                let recognized = try await readPhoto().trimmingCharacters(in: .whitespacesAndNewlines)
+                guard activeRequestID == requestID, !Task.isCancelled else { return }
+                guard !recognized.isEmpty else {
+                    throw ImportFailure(
+                        code: "no_recipe_found",
+                        message: "Choose a clear photo that shows the recipe text."
+                    )
+                }
+                guard recognized.unicodeScalars.count <= 8_000 else {
+                    throw ImportFailure(code: "too_large", message: "Crop the photo to one recipe and try again.")
+                }
+                imported = try await store.importRecipe(text: recognized, sourceURL: nil)
+            } else if usesText {
                 imported = try await store.importRecipe(
                     text: requestText,
                     sourceURL: requestURL.isEmpty ? nil : requestURL
@@ -158,15 +183,18 @@ final class RecipeImportViewModel {
                 imported = try await store.importRecipe(from: requestURL)
             }
             guard activeRequestID == requestID, !Task.isCancelled else { return }
+            var preparedCover: Data?
+            var preparedCoverWarning: String?
             if let imageURL = imported.imageURL {
                 do {
                     let cover = try await store.importCover(from: imageURL)
+                    guard activeRequestID == requestID, !Task.isCancelled else { return }
                     let mimeType = cover.contentType.split(separator: ";", maxSplits: 1)
                         .first.map(String.init) ?? ""
                     guard let contentType = UTType(mimeType: mimeType) else {
                         throw CoverError.notImage
                     }
-                    coverData = try CoverUpload.prepareImportedCover(
+                    preparedCover = try CoverUpload.prepareImportedCover(
                         data: cover.data,
                         contentTypes: [contentType],
                         sourceURL: imported.sourceURL
@@ -174,14 +202,21 @@ final class RecipeImportViewModel {
                 } catch is CancellationError {
                     return
                 } catch {
-                    coverWarning = "Cover image"
+                    preparedCoverWarning = "Cover image"
                 }
             }
             guard activeRequestID == requestID, !Task.isCancelled else { return }
+            // Superseded cover requests cannot overwrite the next import.
+            coverData = preparedCover
+            coverWarning = preparedCoverWarning
             result = imported
+        } catch is CancellationError {
+            return
         } catch {
             guard activeRequestID == requestID, !Task.isCancelled else { return }
             if case RecipeError.importFailed(let importFailure) = error {
+                failure = importFailure
+            } else if let importFailure = error as? ImportFailure {
                 failure = importFailure
             } else {
                 failure = ImportFailure(
@@ -190,10 +225,6 @@ final class RecipeImportViewModel {
                 )
             }
         }
-
-        guard activeRequestID == requestID else { return }
-        activeRequestID = nil
-        isImporting = false
     }
 
     func cancel() {
@@ -206,6 +237,7 @@ final class RecipeImportViewModel {
         url = ""
         text = ""
         importingText = false
+        isPhotoImport = false
         result = nil
         coverData = nil
         coverWarning = nil
@@ -221,6 +253,7 @@ final class RecipeImportViewModel {
 struct RecipeImportView: View {
     @State private var importer = RecipeImportViewModel()
     @State private var importTask: Task<Void, Never>?
+    @State private var selectedPhoto: PhotosPickerItem?
     @State private var editorDraft: RecipeWrite?
     @State private var editorWarnings: [String] = []
     @State private var editorCoverData: Data?
@@ -289,6 +322,12 @@ struct RecipeImportView: View {
         }
         .onChange(of: importer.isImporting) { _, importing in
             if importing { startedInitialURL = true }
+        }
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item else { return }
+            selectedPhoto = nil
+            guard !importer.isImporting, !showsEditor else { return }
+            startImport(readPhoto: { try await PhotoRecipeText.read(from: item) })
         }
         // Close is the only way out while the import runs, and it cancels
         // it. Cancelling on disappear instead broke the + panel: presenting
@@ -390,6 +429,15 @@ struct RecipeImportView: View {
                     Text("Paste a public recipe URL. Nothing is saved until you tap Save or Publish.")
                 }
             }
+
+            Section {
+                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                    Label("Choose a recipe photo", systemImage: "photo")
+                }
+                .accessibilityIdentifier("import-photo")
+            } footer: {
+                Text("Use a screenshot or photo with the recipe written on it.")
+            }
         }
     }
 
@@ -398,8 +446,9 @@ struct RecipeImportView: View {
     /// will.
     private var importingView: some View {
         ImportCard(
-            url: importer.url,
-            status: importer.importingText ? "Reading the recipe text" : "Reading the recipe",
+            url: importer.isPhotoImport ? "" : importer.url,
+            status: importer.isPhotoImport ? "Reading the recipe photo" :
+                (importer.importingText ? "Reading the recipe text" : "Reading the recipe"),
             recipeTitle: editorBuilt ? revealedResult.map { $0.title ?? "Untitled recipe" } : nil,
             finished: raiseEditor
         )
@@ -430,25 +479,37 @@ struct RecipeImportView: View {
         case "site_blocked": title = "Site blocked Uni"
         default: title = "Couldn't import recipe"
         }
+        let recovery: UniEmptyState.Action
+        if importer.isPhotoImport {
+            recovery = .init(title: "Back to import", perform: importer.reset)
+        } else if failure.code == "site_blocked" {
+            recovery = .init(title: "Import text", perform: importer.switchToText)
+        } else if failure.isRetryable {
+            recovery = .init(title: "Retry", perform: startImport)
+        } else {
+            recovery = manual
+        }
         return Color.clear.uniEmptyState(
             UniEmptyState(
                 title: title,
                 message: failure.message,
                 systemImage: "exclamationmark.triangle",
-                action: failure.code == "site_blocked"
-                    ? .init(title: "Import text", perform: importer.switchToText)
-                    : (failure.isRetryable ? .init(title: "Retry", perform: startImport) : manual),
-                secondaryAction: failure.isRetryable || failure.code == "site_blocked" ? manual : nil,
+                action: recovery,
+                secondaryAction: importer.isPhotoImport || failure.isRetryable || failure.code == "site_blocked"
+                    ? manual : nil,
                 mascot: .init(entrance: .retry)
             ),
             when: true
         )
     }
 
-    private func startImport() {
+    private func startImport() { startImport(readPhoto: nil) }
+
+    private func startImport(readPhoto: (@MainActor () async throws -> String)?) {
         importTask?.cancel()
         importTask = Task {
-            await importer.start(using: store)
+            await importer.start(using: store, readPhoto: readPhoto)
+            guard !Task.isCancelled else { return }
             if let result = importer.result {
                 revealedResult = result
                 buildEditor(

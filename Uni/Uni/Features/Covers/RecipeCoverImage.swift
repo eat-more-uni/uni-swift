@@ -203,23 +203,20 @@ struct PlaceholderCoverTitleLayout {
         }
     }
 
+    /// Text width grows almost linearly with font size, so scaling a
+    /// measurement converges in a few steps instead of a binary search's 20.
+    /// It stops just short of `width`, never past it.
     private static func fittedFontSize(for text: String, width: CGFloat) -> CGFloat {
-        var lowerBound = CGFloat.zero
-        var upperBound = max(width * 2, 1)
-
-        while measuredWidth(of: text, fontSize: upperBound) < width {
-            upperBound *= 2
+        var fontSize: CGFloat = 100
+        for _ in 0..<4 {
+            let measured = measuredWidth(of: text, fontSize: fontSize)
+            guard measured > 0 else { return 0 }
+            fontSize *= width / measured
         }
-
-        for _ in 0..<20 {
-            let candidate = (lowerBound + upperBound) / 2
-            if measuredWidth(of: text, fontSize: candidate) < width {
-                lowerBound = candidate
-            } else {
-                upperBound = candidate
-            }
+        while measuredWidth(of: text, fontSize: fontSize) > width {
+            fontSize *= 0.995
         }
-        return lowerBound
+        return fontSize
     }
 
     private static func totalHeight(_ lines: [Line], spacing: CGFloat) -> CGFloat {
