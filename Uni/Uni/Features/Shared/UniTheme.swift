@@ -156,10 +156,6 @@ enum UniMotion {
     /// Carries the dock's glass bubble between destinations with a slight
     /// liquid settle — the one place outside the pop that may overshoot.
     static let liquid = Animation.spring(duration: page, bounce: 0.18)
-    /// A folder's cover recipes flying from the mosaic to their places. The
-    /// flight starts while the zoom is still opening, so the two read as one
-    /// motion.
-    static let scatter = Animation.spring(duration: 0.42, bounce: 0.16)
     /// A folder cover squeezing in when tapped, then springing a little past
     /// full size as its zoom begins.
     static let contract = Animation.easeOut(duration: 0.08)
@@ -168,8 +164,6 @@ enum UniMotion {
     static let expand = Animation.spring(duration: 0.26, bounce: 0.45)
     static let expandScale: CGFloat = 1.03
     static let expandLead: Duration = .milliseconds(90)
-    static let scatterDelay: Duration = .milliseconds(90)
-    static let scatterDuration: Duration = .milliseconds(460)
     /// A top sheet dropping into place, and lifting away.
     static let drop = Animation.spring(duration: 0.38, bounce: 0.12)
     static let lift = Animation.easeIn(duration: 0.24)

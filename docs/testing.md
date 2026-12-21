@@ -1,0 +1,110 @@
+# Testing and verification
+
+Every PR is verified without a person installing the build. Two automatic
+suites run on each PR; a third, manual suite covers the real database.
+
+| Suite | What runs | Data | Where | When |
+|---|---|---|---|---|
+| **Uni Tests** (fast) | Every Swift unit test and every UI journey | Fixtures and stubs; no network, no database, no credentials | Xcode Cloud | Each PR update |
+| **Checks** | Backend pytest, Xcode Cloud script tests, share-extension JS tests | Fakes (`operations/tests/fake_supabase.py`) and saved pages | GitHub Actions (Linux) | Each PR update and push to `main` |
+| **Integration** (manual) | SQL tests (RLS, constraints), backend against real Postgres, a few end-to-end journeys | Local Supabase (`supabase start`) from `supabase/migrations` | A Mac, by hand | Before releases and when migrations or RLS change |
+
+Production is never a test target. The one hosted Supabase project is
+production; local Supabase is the development and test database.
+
+## When a test uses a database
+
+Most tests don't. Use the cheapest layer that can fail for the bug:
+
+- **Logic, decoding, view models**: unit tests in `Uni/UniTests` with values,
+  in-memory stores or a `URLProtocol` stub.
+- **What a person sees and taps**: UI journeys in `Uni/UniUITests`, against the
+  fixture dataset. They don't prove anything was saved.
+- **API handlers**: pytest in `operations/tests` with the fake Supabase client.
+- **Migrations, RLS, constraints, triggers**: SQL tests in `supabase/tests`
+  against local Supabase. Only these, the backend-on-Postgres tests and the few
+  end-to-end journeys use a database.
+
+## UI journeys
+
+- The test passes a launch argument; `UniApp` composes the normal app with
+  fixture services (see `Uni/Uni/PRImportFixture.swift`). Views never check for
+  test mode. Fixture code compiles only for Debug simulator builds.
+- Drive real controls by accessibility identifier and assert what is visible.
+  Don't add test-only views, overlays or counters to product code.
+- Fixture responses go through the real `APIClient` and decoders, shaped like
+  production responses. Any request the fixture doesn't answer fails, so a
+  journey can't reach a real service.
+- There is one default dataset. Add data only for a journey that needs it,
+  with a comment naming that journey.
+- Attach a named screenshot (`attachScreenshot(app, name:)`) at the end of each
+  journey. PRs that change UI link those images as their after evidence.
+- A PR that changes a screen no journey reaches adds a journey for it.
+
+## Run locally
+
+```sh
+scripts/verify-ios                     # the fast suite, as Xcode Cloud runs it
+scripts/verify-ios -only-testing:UniUITests/PRImportJourneyTests
+python3 -m unittest discover -s Uni/ci_scripts/tests
+(cd operations && python3 -m pytest -q)
+node --test tests/*.test.js
+```
+
+`scripts/verify-ios` picks an available iPhone simulator (or
+`UNI_SIMULATOR_ID`) and leaves the result bundle and screenshots in
+`.build/verify-ios`. It refuses to run unless the active Xcode matches
+`.xcode-version`, so a local pass means what a Cloud pass means.
+`UNI_ALLOW_XCODE_MISMATCH=1` runs it anyway, but that result isn't PR evidence.
+
+## Xcode version
+
+`.xcode-version` pins one Xcode for local runs and every Xcode Cloud workflow.
+Set each workflow's Environment to that exact version, never "Latest
+Release": Apple moves it without a commit, and a newer Xcode can resolve
+packages differently and fail on `Package.resolved` before any test runs.
+`scripts/verify-ios` enforces the pin locally; in Cloud, the workflow setting
+is the pin.
+
+To upgrade, do it in its own PR: install the new Xcode, change
+`.xcode-version`, resolve packages and commit `Package.resolved`, run
+`scripts/verify-ios`, then set every workflow's Environment to the new version
+before merging.
+
+## Merging
+
+A PR may merge without Anlon when all of these hold:
+
+- **Uni Tests** and **Checks** are green on the current head. A missing check
+  is not a pass.
+- An independent review found nothing unresolved.
+- The PR lists no manual steps: no migration, Supabase or dashboard change, new
+  secret or Xcode Cloud setting.
+- It is not the base of another open PR.
+
+UI PRs merge on a green fast suite; Anlon checks them afterwards in TestFlight.
+Anything with manual steps waits for him. When Xcode Cloud compute runs out,
+PRs that change no app code can still merge on **Checks** plus review; app
+changes wait for compute to come back.
+
+## Xcode Cloud
+
+The PR workflow runs the `Uni Tests` scheme's Test action with no custom
+environment variables. [Apple runs Test][actions] as `build-for-testing`
+followed by `test-without-building`. For those two actions
+`Uni/ci_scripts/ci_pre_xcodebuild.sh` rejects any service URL or key and
+refuses an existing `Secrets.xcconfig` or `Local.xcconfig`, so no credentials
+reach the test products. `archive`, `build` and `analyze` (TestFlight) still
+require and write the service configuration. Unknown actions fail closed.
+`Uni/ci_scripts/tests` checks all of this, plus that `Uni Tests` is the only
+scheme that runs tests.
+
+The plan retries a failed test once. A test that needs the retry twice in two
+weeks gets a card and is fixed or quarantined with a reason.
+
+If Xcode Cloud reports a stale `Package.resolved`, first check that the
+workflow uses the pinned Xcode. Then resolve packages on a Mac with that Xcode
+(`xcodebuild -resolvePackageDependencies`) and commit only that file's diff. Don't edit pins by hand or turn off [Cloud's lockfile check][deps].
+
+[actions]: https://developer.apple.com/documentation/xcode/configuring-your-xcode-cloud-workflow-s-actions
+[deps]: https://developer.apple.com/documentation/xcode/making-dependencies-available-to-xcode-cloud

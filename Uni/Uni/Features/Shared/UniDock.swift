@@ -41,7 +41,8 @@ struct UniDock: View {
                 }
                 .uniDockGlass(in: Capsule())
             } else {
-                picker(drawsGlass: true)
+                picker(drawsGlass: true, verticalInset: UniDockMetrics.navigationVerticalInset)
+                    .frame(width: UniDockMetrics.navigationWidth)
             }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.72), value: resumeCooking == nil)
@@ -49,14 +50,18 @@ struct UniDock: View {
         .scaleEffect(1 - (1 - minimumScale) * compactness, anchor: .bottom)
     }
 
-    private func picker(drawsGlass: Bool) -> some View {
+    private func picker(
+        drawsGlass: Bool,
+        verticalInset: CGFloat = UniDockMetrics.inset
+    ) -> some View {
         UniFloatingPicker(
             selection: $selection,
             items: UniDockItem.allCases,
             systemImage: { $0.systemImage },
             title: { $0.title },
             photo: { $0 == .profile ? profilePhoto : nil },
-            drawsGlass: drawsGlass
+            drawsGlass: drawsGlass,
+            verticalInset: verticalInset
         )
     }
 }

@@ -13,21 +13,8 @@ struct FolderDetailView: View {
     @FocusState private var isNameFocused: Bool
     @State private var isWorking = false
     @State private var errorMessage: String?
-    @State private var gatherPhase: RecipeGatherPhase
-    private let coverShape: FolderTileShape
-
     let store: RecipeStore
     let folder: Folder
-
-    /// - Parameter opensFrom: the shape of the cover a zoom opened this folder
-    ///   from. The page starts with the cover recipes in that mosaic, then
-    ///   scatters them to their places.
-    init(store: RecipeStore, folder: Folder, opensFrom coverShape: FolderTileShape? = nil) {
-        self.store = store
-        self.folder = folder
-        self.coverShape = coverShape ?? .landscape
-        _gatherPhase = State(initialValue: coverShape == nil ? .settled : .gathered)
-    }
 
     var body: some View {
         UniScreen(empty: members.isEmpty ? emptyState : nil) {
@@ -55,12 +42,6 @@ struct FolderDetailView: View {
             }
             .refreshable { await store.load() }
             .dockScrollTracking()
-            .overlayPreferenceValue(RecipeCoverAnchorsKey.self) { landings in
-                if gatherPhase != .settled {
-                    flyingCovers(to: landings)
-                }
-            }
-            .environment(\.recipeGathering, gathering)
         }
         .overlay {
             if isWorking {
@@ -109,13 +90,6 @@ struct FolderDetailView: View {
             selection.keepOnly(memberIDs)
         }
         .selectionDock(isActive: selection.isActive, actions: dockActions)
-        .task {
-            guard gatherPhase == .gathered else { return }
-            try? await Task.sleep(for: UniMotion.scatterDelay)
-            withAnimation(UniMotion.scatter) { gatherPhase = .scattering }
-            try? await Task.sleep(for: UniMotion.scatterDuration)
-            gatherPhase = .settled
-        }
         .onDisappear {
             selection.exit()
         }
@@ -183,51 +157,6 @@ struct FolderDetailView: View {
             }
             .disabled(members.isEmpty)
         }
-    }
-
-    private var coverRecipes: [Recipe] {
-        FolderPreview.coverRecipes(of: currentFolder, in: store.recipes)
-    }
-
-    private var gathering: RecipeGathering? {
-        guard gatherPhase != .settled else { return nil }
-        return RecipeGathering(flyingIDs: coverRecipes.map(\.id), phase: gatherPhase)
-    }
-
-    /// Copies of the cover recipes that start in the folder's mosaic at the
-    /// top of the page, filled and clipped as they were on the cover, and fly
-    /// to where each recipe sits in the page.
-    private func flyingCovers(to landings: [Recipe.ID: Anchor<CGRect>]) -> some View {
-        GeometryReader { proxy in
-            let mosaic = mosaicFrame(in: proxy.size)
-            ForEach(Array(coverRecipes.enumerated()), id: \.element.id) { index, recipe in
-                let cell = FolderMosaicGeometry.cell(index, of: coverShape, in: mosaic.size)
-                    .offsetBy(dx: mosaic.minX, dy: mosaic.minY)
-                let landing = landings[recipe.id].map { proxy[$0] } ?? cell
-                let frame = gatherPhase == .gathered ? cell : landing
-                RecipeCoverImage(
-                    path: recipe.coverPath,
-                    refreshID: store.coverRefreshID(for: recipe.id)
-                )
-                .frame(width: frame.width, height: frame.height)
-                .clipShape(RoundedRectangle(cornerRadius: gatherPhase == .gathered ? 0 : UniRadius.md))
-                .position(x: frame.midX, y: frame.midY)
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    /// The mosaic at the top of the page, as wide as the page allows but no
-    /// taller than it, so an upright cover still fits on screen.
-    private func mosaicFrame(in size: CGSize) -> CGRect {
-        let available = CGSize(width: size.width - UniSpace.s4 * 2, height: size.height - UniSpace.s4)
-        let width = min(available.width, available.height * coverShape.aspectRatio)
-        return CGRect(
-            x: (size.width - width) / 2,
-            y: UniSpace.s2 + UniSpace.s4,
-            width: width,
-            height: width / coverShape.aspectRatio
-        )
     }
 
     private var currentFolder: Folder {

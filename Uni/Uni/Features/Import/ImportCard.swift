@@ -21,10 +21,12 @@ struct ImportCard: View {
     let finished: () -> Void
 
     var body: some View {
+        let site = Self.site(of: url)
+        let progressLabel = site.isEmpty ? status : "\(status) from \(site)"
         ZStack { rig?.view }
             .frame(maxWidth: BounceRig.artboard.width * 1.4, maxHeight: .infinity)
             .accessibilityElement()
-            .accessibilityLabel(recipeTitle.map { "Imported \($0)" } ?? "\(status) from \(Self.site(of: url))")
+            .accessibilityLabel(recipeTitle.map { "Imported \($0)" } ?? progressLabel)
             .onAppear {
                 if rig == nil { rig = BounceRig() }
                 appearedAt = .now

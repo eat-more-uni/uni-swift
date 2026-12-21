@@ -6,6 +6,8 @@ struct FolderListView: View {
     @State private var folderToDelete: Folder?
     @State private var selectionSheet: FolderSelectionSheet?
     @State private var draftName = ""
+    @State private var createErrorMessage: String?
+    @State private var renameErrorMessage: String?
     @State private var isWorking = false
     @State private var errorMessage: String?
 
@@ -36,21 +38,30 @@ struct FolderListView: View {
         .sheet(item: $selectionSheet) { sheet in
             FolderRecipeSelectionView(store: store, folder: sheet.folder, mode: sheet.mode)
         }
-        .alert("New Folder", isPresented: $showsCreate) {
-            TextField("Folder name", text: $draftName)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") { Task { await create(draftName) } }
-                .disabled(draftName.trimmed.isEmpty)
+        .uniPanel(isPresented: $showsCreate, title: "New folder") { dismiss in
+            FolderCreationPanel(
+                name: $draftName,
+                errorMessage: createErrorMessage,
+                isCreating: isWorking,
+                create: { Task { await create(draftName, dismiss: dismiss) } },
+                cancel: dismiss
+            )
         }
-        .alert("Rename Folder", isPresented: showsRename) {
-            TextField("Folder name", text: $draftName)
-            Button("Cancel", role: .cancel) {}
-            Button("Rename") {
-                if let folderToRename {
-                    Task { await rename(folderToRename, to: draftName) }
-                }
-            }
-            .disabled(draftName.trimmed.isEmpty)
+        .uniPanel(isPresented: showsRename, title: "Rename folder") { dismiss in
+            FolderCreationPanel(
+                name: $draftName,
+                errorMessage: renameErrorMessage,
+                isCreating: isWorking,
+                message: nil,
+                actionTitle: "Save",
+                creatingTitle: "Saving…",
+                create: {
+                    if let folderToRename {
+                        Task { await rename(folderToRename, to: draftName, dismiss: dismiss) }
+                    }
+                },
+                cancel: dismiss
+            )
         }
         .confirmationDialog(
             "Delete \(folderToDelete?.name ?? "folder")?",
@@ -137,12 +148,14 @@ struct FolderListView: View {
 
     private func beginCreating() {
         draftName = ""
+        createErrorMessage = nil
         showsCreate = true
     }
 
     private func beginRenaming(_ folder: Folder) {
         guard !folder.isPermanent else { return }
         draftName = folder.name
+        renameErrorMessage = nil
         folderToRename = folder
     }
 
@@ -154,12 +167,26 @@ struct FolderListView: View {
         }
     }
 
-    private func create(_ name: String) async {
-        await perform { try await store.createFolder(named: name) }
+    private func create(_ name: String, dismiss: @escaping () -> Void) async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await store.createFolder(named: name)
+            dismiss()
+        } catch {
+            createErrorMessage = error.localizedDescription
+        }
     }
 
-    private func rename(_ folder: Folder, to name: String) async {
-        await perform { try await store.renameFolder(folder, to: name) }
+    private func rename(_ folder: Folder, to name: String, dismiss: @escaping () -> Void) async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await store.renameFolder(folder, to: name)
+            dismiss()
+        } catch {
+            renameErrorMessage = error.localizedDescription
+        }
     }
 
     private func delete(_ folder: Folder) async {
