@@ -1,0 +1,23 @@
+#!/bin/sh
+# Manual integration check against LOCAL Supabase only (never production).
+# Starts local Supabase, rebuilds the local database from supabase/migrations
+# (supabase db reset applies every migration and seed from scratch), and runs
+# the SQL tests in supabase/tests. Needs Docker and the Supabase CLI.
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+supabase start >/dev/null
+api_url=$(supabase status -o env 2>/dev/null | sed -n 's/^API_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p')
+case "$api_url" in
+    http://127.0.0.1:*|http://localhost:*) ;;
+    *) echo "Refusing to run: Supabase API is '${api_url:-unknown}', not local." >&2; exit 1 ;;
+esac
+echo "Local Supabase at $api_url"
+
+echo "== Rebuilding the local database from supabase/migrations"
+supabase db reset --local
+echo "== SQL tests (supabase/tests)"
+supabase test db --local
+echo "Integration checks passed."

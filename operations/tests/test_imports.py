@@ -153,8 +153,7 @@ def test_import_image_returns_bytes_without_writing() -> None:
 
 def test_social_import_is_disabled_until_egress_is_verified(monkeypatch) -> None:
     monkeypatch.delenv("SOCIAL_EGRESS_VERIFIED", raising=False)
-
-    response = post_import({"url": "https://www.instagram.com/reel/AbCd12345/"})
+    response = post_import({"url": "https://www.youtube.com/watch?v=abcdefghijk"})
 
     assert response.status_code == 422
     assert response.json()["code"] == "social_unavailable"
@@ -169,7 +168,7 @@ def test_social_import_uses_existing_response_shape(monkeypatch) -> None:
         lambda url, _client: {"source_url": url, "ingredients": [{"text": "flour"}], "warnings": ["missing_instructions"]},
     )
 
-    response = post_import({"url": "https://www.instagram.com/reel/AbCd12345/"})
+    response = post_import({"url": "https://www.youtube.com/watch?v=abcdefghijk"})
 
     assert response.status_code == 200
     assert response.json()["ingredients"] == [{"text": "flour"}]

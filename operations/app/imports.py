@@ -12,6 +12,7 @@ from .fetch import FetchError, RateLimiter, fetch_html, fetch_image
 from .page_metadata import PageMetadata, enrich_recipe, extract_page_metadata, safe_image_url
 from .recipes import RecipeAPIError
 from .social_import import SocialImportError, import_social_caption, social_platform
+from .social_post import CaptionImportError, CaptionSource, caption_source, import_pasted_caption
 from .web_text_import import MAX_PROMPT_CHARS, WebTextImportError, import_recipe_text, import_web_text
 
 
@@ -20,8 +21,8 @@ logger = logging.getLogger(__name__)
 Authenticated = Annotated[tuple[Client, str], Depends(current_user)]
 limiter = RateLimiter()
 image_limiter = RateLimiter()
-# Social sites whose caption import has been checked against a live public post.
-SOCIAL_PLATFORMS = frozenset({"instagram", "tiktok", "youtube"})
+# Preserve the pre-existing gated YouTube route; TikTok/Instagram never use it.
+LEGACY_SOCIAL_PLATFORMS = frozenset({"youtube"})
 
 
 class ImportRequest(BaseModel):
@@ -36,7 +37,14 @@ class TextImportRequest(BaseModel):
     image_url: str | None = None
 
 
-def imported_html(request: ImportRequest, authenticated: Authenticated) -> str | FetchError | None:
+def _caption_source(url: str) -> CaptionSource | None:
+    try:
+        return caption_source(url)
+    except CaptionImportError as error:
+        raise RecipeAPIError(error.code, error.message, 422) from error
+
+
+def imported_html(request: ImportRequest, authenticated: Authenticated) -> str | FetchError | CaptionSource | None:
     _, user_id = authenticated
     if not limiter.allow(user_id):
         raise RecipeAPIError(
@@ -44,6 +52,8 @@ def imported_html(request: ImportRequest, authenticated: Authenticated) -> str |
             "import rate limit exceeded; try again in a minute",
             429,
         )
+    if source := _caption_source(request.url):
+        return source
     try:
         if social_platform(request.url):
             return None
@@ -53,7 +63,7 @@ def imported_html(request: ImportRequest, authenticated: Authenticated) -> str |
     try:
         return fetch_html(request.url)
     except FetchError as error:
-        if request.shared_text and error.code not in {"invalid_url", "blocked_address"}:
+        if request.shared_text and error.code not in {"invalid_url", "blocked_address", "unsupported_social_link"}:
             return error
         raise RecipeAPIError(
             error.code,
@@ -86,11 +96,17 @@ def imported_image(
 @router.post("/import")
 def import_recipe(
     request: ImportRequest,
-    html: Annotated[str | FetchError | None, Depends(imported_html)],
+    html: Annotated[str | FetchError | CaptionSource | None, Depends(imported_html)],
 ) -> dict[str, Any]:
+    if isinstance(html, CaptionSource):
+        raise RecipeAPIError(
+            "social_caption_required",
+            "Uni can't read this post directly. Paste the written recipe caption in Uni to make a draft.",
+            422,
+        )
     platform = social_platform(request.url)
     if platform:
-        if os.getenv("SOCIAL_EGRESS_VERIFIED") != "1" or platform not in SOCIAL_PLATFORMS:
+        if os.getenv("SOCIAL_EGRESS_VERIFIED") != "1" or platform not in LEGACY_SOCIAL_PLATFORMS:
             raise RecipeAPIError(
                 "social_unavailable",
                 "Import from this social site is not available yet. Create manually.",
@@ -173,6 +189,12 @@ def import_text_recipe(request: TextImportRequest, authenticated: Authenticated)
         raise RecipeAPIError("too_large", "Recipe text is too long. Select a shorter excerpt.", 413)
     if request.source_url and (len(request.source_url) > 2048 or not request.source_url.startswith(("https://", "http://"))):
         raise RecipeAPIError("invalid_url", "Enter a valid source URL.", 422)
+    if request.source_url and (source := _caption_source(request.source_url)):
+        # Only the explicitly supplied text participates; ignore cover hints.
+        try:
+            return import_pasted_caption(request.text, source)
+        except CaptionImportError as error:
+            raise RecipeAPIError(error.code, error.message, 422) from error
     if os.getenv("IMPORT_DEBUG_LOG_TEXT") == "1":
         logger.warning("text_import source_url_present=%s shared_text=%r", bool(request.source_url), request.text)
     client = None
