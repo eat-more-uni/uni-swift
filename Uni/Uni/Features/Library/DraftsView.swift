@@ -122,18 +122,16 @@ struct DraftsView: View {
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
-            .confirmationDialog(
+            .alert(
                 "Delete \(draftToDelete?.displayTitle ?? "draft")?",
                 isPresented: showsDeleteConfirmation,
-                titleVisibility: .visible
-            ) {
+                presenting: draftToDelete
+            ) { draft in
                 Button("Delete Draft", role: .destructive) {
-                    if let draftToDelete {
-                        Task { await delete(draftToDelete) }
-                    }
+                    Task { await delete(draft) }
                 }
                 Button("Cancel", role: .cancel) {}
-            } message: {
+            } message: { _ in
                 Text("This cannot be undone.")
             }
             .alert("Couldn’t Delete Draft", isPresented: showsError) {

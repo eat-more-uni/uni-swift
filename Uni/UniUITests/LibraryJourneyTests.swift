@@ -129,10 +129,12 @@ final class LibraryJourneyTests: XCTestCase {
         let app = launchLibrary()
         showDrafts(app)
         let delete = app.buttons["Delete Fixture draft"]
+        let confirmation = app.alerts["Delete Fixture draft?"]
         tap(delete)
-        tap(app.buttons["Cancel"])
+        tap(confirmation.buttons["Cancel"])
+        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
         tap(delete)
-        tap(app.buttons["Delete Draft"])
+        tap(confirmation.buttons["Delete Draft"])
         XCTAssertTrue(app.staticTexts["No drafts"].waitForExistence(timeout: 10))
         attachScreenshot(app, "draft-deleted")
         tap(app.buttons["Close drafts"])
@@ -147,7 +149,8 @@ final class LibraryJourneyTests: XCTestCase {
         let input = app.textFields["recipe-tag-input"]
         let original = app.buttons["Remove tag Weeknight"]
         let added = app.buttons["Remove tag Tested"]
-        app.swipeUp()
+        let cover = app.scrollViews["recipe-cover-page"]
+        scroll(cover, to: original)
         tap(original)
         tap(input)
         input.typeText("Tested\n")
@@ -156,10 +159,16 @@ final class LibraryJourneyTests: XCTestCase {
         tap(app.buttons["Save draft"])
         XCTAssertTrue(input.waitForNonExistence(timeout: 10))
         openDraft(app)
-        app.swipeUp()
-        XCTAssertTrue(added.waitForExistence(timeout: 5))
-        XCTAssertFalse(original.exists)
+        scroll(cover, to: input)
+        let savedTags = cover.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Remove tag "))
+        XCTAssertEqual(savedTags.allElementsBoundByIndex.map(\.label), ["Remove tag Tested"])
         attachScreenshot(app, "draft-tags-saved")
+    }
+
+    private func scroll(_ view: XCUIElement, to element: XCUIElement) {
+        XCTAssertTrue(view.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !element.isHittable { view.swipeUp() }
+        XCTAssertTrue(element.isHittable, "Not visible after scrolling: \(element)")
     }
 
     private func append(_ suffix: String, to element: XCUIElement) {
