@@ -4,19 +4,19 @@ create schema kitchen_query;
 revoke all on schema kitchen_query from public, anon, authenticated;
 grant usage on schema kitchen_query to authenticated;
 
-create function kitchen_query.tag_case_key(tag_name text) returns text
+create function kitchen_query.unicode_case_key(input_text text) returns text
 language sql immutable strict security invoker
 set search_path = ''
 as $$
   select normalize(array_to_string(array(
     select replace(lower(upper(replace(part, 'ẞ', 'ß') collate pg_catalog."und-x-icu")), 'ς', 'σ')
-    from unnest(string_to_array(normalize(tag_name, NFD), 'ı')) with ordinality as segments(part, ordinal)
+    from unnest(string_to_array(normalize(input_text, NFD), 'ı')) with ordinality as segments(part, ordinal)
     order by ordinal
   ), 'ı'));
 $$;
 
-revoke all on function kitchen_query.tag_case_key(text) from public, anon, authenticated;
-grant execute on function kitchen_query.tag_case_key(text) to authenticated;
+revoke all on function kitchen_query.unicode_case_key(text) from public, anon, authenticated;
+grant execute on function kitchen_query.unicode_case_key(text) to authenticated;
 
 create function kitchen_query.matching_recipes(
   requested_status public.recipe_status,
@@ -29,8 +29,8 @@ as $$
   select recipe.*
   from public.recipes recipe
   cross join lateral (
-    select normalize(lower(btrim(coalesce(search_text, ''),
-      U&'\0009\000A\000B\000C\000D\0020\0085\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000')))
+    select kitchen_query.unicode_case_key(btrim(coalesce(search_text, ''),
+      U&'\0009\000A\000B\000C\000D\0020\0085\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000'))
       as needle
   ) query
   where recipe.user_id = (select auth.uid())
@@ -46,17 +46,17 @@ as $$
       where not exists (
         select 1 from public.recipe_tags tag
         where tag.recipe_id = recipe.id and tag.user_id = recipe.user_id
-          and kitchen_query.tag_case_key(tag.name::text) collate "C" = kitchen_query.tag_case_key(selected.name)
+          and kitchen_query.unicode_case_key(tag.name::text) collate "C" = kitchen_query.unicode_case_key(selected.name)
       )
     )
-    and (query.needle = '' or strpos(normalize(lower(recipe.title)), query.needle) > 0 or exists (
+    and (query.needle = '' or strpos(kitchen_query.unicode_case_key(recipe.title) collate "C", query.needle) > 0 or exists (
       select 1 from public.recipe_tags tag
       where tag.recipe_id = recipe.id and tag.user_id = recipe.user_id
-        and strpos(normalize(lower(tag.name::text)), query.needle) > 0
+        and strpos(kitchen_query.unicode_case_key(tag.name::text) collate "C", query.needle) > 0
     ) or exists (
       select 1 from public.recipe_ingredients ingredient
       where ingredient.recipe_id = recipe.id and ingredient.user_id = recipe.user_id
-        and strpos(normalize(lower(ingredient.text)), query.needle) > 0
+        and strpos(kitchen_query.unicode_case_key(ingredient.text) collate "C", query.needle) > 0
     ));
 $$;
 
@@ -141,7 +141,7 @@ as $$
     select min(tag.name::text collate "C") as name, count(distinct recipe.id) as recipe_count
     from matching recipe
     join public.recipe_tags tag on tag.recipe_id = recipe.id and tag.user_id = recipe.user_id
-    group by kitchen_query.tag_case_key(tag.name::text) collate "C"
+    group by kitchen_query.unicode_case_key(tag.name::text) collate "C"
   ), member_counts as (
     select member.folder_id, count(*) as recipe_count
     from matching recipe

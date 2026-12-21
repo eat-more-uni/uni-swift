@@ -9,6 +9,9 @@ insert into public.recipes (id, user_id, title, status, updated_at)
 select ('b2000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid,
   'b1000000-0000-0000-0000-000000000001',
   case when n = 1 then 'LaTe Harvest 100%_' when n = 5 then '100abc'
+    when n = 10 then 'Σαλάτες 200%_ bowl'
+    when n = 13 then 'Σαλάτες 200abc bowl'
+    when n = 14 then 'Σαλατες 200%_ bowl'
     when n between 6 and 9 then 'Fold fixture ' || n else 'Recipe ' || n end,
   'published', '2026-01-01 00:00:00+00'::timestamptz + ((n - 1) / 40) * interval '1 hour'
 from generate_series(1, 500) as n;
@@ -149,12 +152,33 @@ select is(jsonb_array_length(public.kitchen_recipe_page(selected_tags => array['
   'selecting the alternate spelling finds the same recipes');
 select is(public.kitchen_recipe_summary(search_text => 'Fold fixture', selected_tags => array['straße'])->'tags',
   '[{"name":"STRASSE","recipe_count":2}]'::jsonb, 'filtered summaries use the same Unicode equality as pages');
-select is(kitchen_query.tag_case_key('ẞ ﬁ ΟΣ'), kitchen_query.tag_case_key('ss FI οσ'),
+select is(
+  array(select item->>'title' from jsonb_array_elements(public.kitchen_recipe_page(
+    search_text => 'STRASSE')->'recipes') as r(item)),
+  array['Fold fixture 9', 'Fold fixture 7', 'Fold fixture 6'],
+  'text search folds sharp S and permits substrings but not the accented variant');
+select is(kitchen_query.unicode_case_key('ẞ ﬁ ΟΣ'), kitchen_query.unicode_case_key('ss FI οσ'),
   'case keys also fold capital sharp S, ligatures and final sigma');
-select is(kitchen_query.tag_case_key('CAFÉ'), kitchen_query.tag_case_key(U&'cafe\0301'),
+select is(kitchen_query.unicode_case_key('CAFÉ'), kitchen_query.unicode_case_key(U&'cafe\0301'),
   'case keys unify canonically equivalent accents');
-select isnt(kitchen_query.tag_case_key('ı'), kitchen_query.tag_case_key('I'),
+select isnt(kitchen_query.unicode_case_key('ı'), kitchen_query.unicode_case_key('I'),
   'locale-independent tag keys keep dotless i distinct');
+
+insert into public.recipe_tags (recipe_id, user_id, name) values
+  ('b2000000-0000-0000-0000-000000000011', 'b1000000-0000-0000-0000-000000000001', 'Fresh Σαλάτες 200%_');
+
+insert into public.recipe_ingredients (recipe_id, user_id, position, text) values
+  ('b2000000-0000-0000-0000-000000000012', 'b1000000-0000-0000-0000-000000000001', 0, 'Fresh Σαλάτες 200%_ mix');
+
+select is(
+  array(select item->>'id' from jsonb_array_elements(public.kitchen_recipe_page(
+    search_text => U&'σαλα\0301τεσ 200%_')->'recipes') as r(item)),
+  array['b2000000-0000-0000-0000-000000000012', 'b2000000-0000-0000-0000-000000000011',
+    'b2000000-0000-0000-0000-000000000010'],
+  'text search folds final sigma in title, tag and ingredient while preserving accents and literal wildcards');
+select is(public.kitchen_recipe_summary(search_text => 'σαλάτεσ 200%_')->'tags',
+  '[{"name":"Fresh Σαλάτες 200%_","recipe_count":1}]'::jsonb,
+  'summary uses the same folded substring search as pages');
 
 set local request.jwt.claim.sub = 'b1000000-0000-0000-0000-000000000002';
 select is(jsonb_array_length(public.kitchen_recipe_page()->'recipes'), 1, 'the second owner sees only their recipe');
