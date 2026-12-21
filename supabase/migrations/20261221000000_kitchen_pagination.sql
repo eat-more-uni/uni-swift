@@ -4,6 +4,20 @@ create schema kitchen_query;
 revoke all on schema kitchen_query from public, anon, authenticated;
 grant usage on schema kitchen_query to authenticated;
 
+create function kitchen_query.tag_case_key(tag_name text) returns text
+language sql immutable strict security invoker
+set search_path = ''
+as $$
+  select normalize(array_to_string(array(
+    select replace(lower(upper(replace(part, 'ẞ', 'ß') collate pg_catalog."und-x-icu")), 'ς', 'σ')
+    from unnest(string_to_array(normalize(tag_name, NFD), 'ı')) with ordinality as segments(part, ordinal)
+    order by ordinal
+  ), 'ı'));
+$$;
+
+revoke all on function kitchen_query.tag_case_key(text) from public, anon, authenticated;
+grant execute on function kitchen_query.tag_case_key(text) to authenticated;
+
 create function kitchen_query.matching_recipes(
   requested_status public.recipe_status,
   requested_folder_id uuid,
@@ -32,7 +46,7 @@ as $$
       where not exists (
         select 1 from public.recipe_tags tag
         where tag.recipe_id = recipe.id and tag.user_id = recipe.user_id
-          and normalize(lower(tag.name::text)) = normalize(lower(selected.name))
+          and kitchen_query.tag_case_key(tag.name::text) collate "C" = kitchen_query.tag_case_key(selected.name)
       )
     )
     and (query.needle = '' or strpos(normalize(lower(recipe.title)), query.needle) > 0 or exists (
@@ -127,7 +141,7 @@ as $$
     select min(tag.name::text collate "C") as name, count(distinct recipe.id) as recipe_count
     from matching recipe
     join public.recipe_tags tag on tag.recipe_id = recipe.id and tag.user_id = recipe.user_id
-    group by normalize(lower(tag.name::text))
+    group by kitchen_query.tag_case_key(tag.name::text) collate "C"
   ), member_counts as (
     select member.folder_id, count(*) as recipe_count
     from matching recipe

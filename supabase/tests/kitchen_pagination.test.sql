@@ -8,7 +8,8 @@ insert into auth.users (id, email) values
 insert into public.recipes (id, user_id, title, status, updated_at)
 select ('b2000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid,
   'b1000000-0000-0000-0000-000000000001',
-  case n when 1 then 'LaTe Harvest 100%_' when 5 then '100abc' else 'Recipe ' || n end,
+  case when n = 1 then 'LaTe Harvest 100%_' when n = 5 then '100abc'
+    when n between 6 and 9 then 'Fold fixture ' || n else 'Recipe ' || n end,
   'published', '2026-01-01 00:00:00+00'::timestamptz + ((n - 1) / 40) * interval '1 hour'
 from generate_series(1, 500) as n;
 
@@ -127,6 +128,33 @@ select is(
   array(select 'b2000000-0000-0000-0000-' || lpad(n::text, 12, '0') from generate_series(500, 1, -1) as n),
   'tied timestamps and an insert ahead cause no skips, repeats or order changes');
 select is(public.kitchen_recipe_page()#>>'{recipes,0,title}', 'Inserted ahead', 'refresh sees the insert');
+
+insert into public.recipe_tags (recipe_id, user_id, name) values
+  ('b2000000-0000-0000-0000-000000000006', 'b1000000-0000-0000-0000-000000000001', 'Straße'),
+  ('b2000000-0000-0000-0000-000000000007', 'b1000000-0000-0000-0000-000000000001', 'STRASSE'),
+  ('b2000000-0000-0000-0000-000000000008', 'b1000000-0000-0000-0000-000000000001', 'Strásse'),
+  ('b2000000-0000-0000-0000-000000000009', 'b1000000-0000-0000-0000-000000000001', 'Nebenstrasse');
+
+create temp table k1_fold_summary as
+select public.kitchen_recipe_summary(search_text => 'Fold fixture')->'tags' as tags;
+select is((select jsonb_array_length(tags) from k1_fold_summary), 3,
+  'case-fold variants form one chip without grouping accent or substring variants');
+select is((select tags->0 from k1_fold_summary), '{"name":"STRASSE","recipe_count":2}'::jsonb,
+  'the folded chip counts both recipes and retains a deterministic original spelling');
+select is(
+  array(select item->>'title' from jsonb_array_elements(public.kitchen_recipe_page(
+    selected_tags => array[(select tags#>>'{0,name}' from k1_fold_summary)])->'recipes') as r(item)),
+  array['Fold fixture 7', 'Fold fixture 6'], 'selecting the returned chip finds exactly its two recipes');
+select is(jsonb_array_length(public.kitchen_recipe_page(selected_tags => array['straße'])->'recipes'), 2,
+  'selecting the alternate spelling finds the same recipes');
+select is(public.kitchen_recipe_summary(search_text => 'Fold fixture', selected_tags => array['straße'])->'tags',
+  '[{"name":"STRASSE","recipe_count":2}]'::jsonb, 'filtered summaries use the same Unicode equality as pages');
+select is(kitchen_query.tag_case_key('ẞ ﬁ ΟΣ'), kitchen_query.tag_case_key('ss FI οσ'),
+  'case keys also fold capital sharp S, ligatures and final sigma');
+select is(kitchen_query.tag_case_key('CAFÉ'), kitchen_query.tag_case_key(U&'cafe\0301'),
+  'case keys unify canonically equivalent accents');
+select isnt(kitchen_query.tag_case_key('ı'), kitchen_query.tag_case_key('I'),
+  'locale-independent tag keys keep dotless i distinct');
 
 set local request.jwt.claim.sub = 'b1000000-0000-0000-0000-000000000002';
 select is(jsonb_array_length(public.kitchen_recipe_page()->'recipes'), 1, 'the second owner sees only their recipe');
