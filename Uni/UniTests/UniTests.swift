@@ -125,6 +125,22 @@ struct CoverPresentationTests {
         #expect(layout.lines.map(\.text).joined(separator: " ") == title)
     }
 
+    @Test(arguments: [CGFloat(0), -10, 0.5, .nan, .infinity])
+    func placeholder_layout_finishes_for_degenerate_width(width: CGFloat) {
+        let layout = PlaceholderCoverTitleLayout(title: "Roast chicken", width: width)
+
+        for line in layout.lines {
+            #expect(line.fontSize.isFinite)
+            #expect(line.fontSize >= 0)
+        }
+    }
+
+    @Test func placeholder_layout_finishes_for_zero_height() {
+        let layout = PlaceholderCoverTitleLayout(title: "Roast chicken", width: 180, height: 0)
+
+        #expect(layout.lines.isEmpty)
+    }
+
     @Test func fits_single_word_within_placeholder_height() {
         let layout = PlaceholderCoverTitleLayout(title: "I", width: 180)
         let lineHeight = UIFont.systemFont(

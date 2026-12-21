@@ -145,7 +145,8 @@ struct PlaceholderCoverTitleLayout {
         let words = title.split(whereSeparator: \Character.isWhitespace).map(String.init)
         let availableWidth = width * 0.8
         let availableHeight = (height ?? width) * 0.8
-        guard !words.isEmpty, availableWidth.isFinite, availableWidth > 0,
+        guard !words.isEmpty,
+              availableWidth.isFinite, availableWidth > 0,
               availableHeight.isFinite, availableHeight > 0 else {
             lines = []
             return
@@ -160,7 +161,6 @@ struct PlaceholderCoverTitleLayout {
                 Self.balancedLines(words: words, count: count),
                 availableWidth: availableWidth
             )
-            guard candidate.allSatisfy({ $0.fontSize > 0 }) else { continue }
             let candidateHeight = Self.totalHeight(candidate, spacing: spacing)
             if candidateHeight <= availableHeight, candidateHeight > bestHeight {
                 bestLines = candidate
@@ -173,10 +173,6 @@ struct PlaceholderCoverTitleLayout {
                 [words.joined(separator: " ")],
                 availableWidth: availableWidth
             )
-            guard singleLine.allSatisfy({ $0.fontSize > 0 }) else {
-                lines = []
-                return
-            }
             let scale = availableHeight / Self.totalHeight(singleLine, spacing: spacing)
             lines = singleLine.map { Line(text: $0.text, fontSize: $0.fontSize * scale) }
         } else {
@@ -233,18 +229,17 @@ struct PlaceholderCoverTitleLayout {
     /// measurement converges in a few steps instead of a binary search's 20.
     /// It stops just short of `width`, never past it.
     private static func fittedFontSize(for text: String, width: CGFloat) -> CGFloat {
+        guard width.isFinite, width > 0 else { return 0 }
         var fontSize: CGFloat = 100
         for _ in 0..<4 {
             let measured = measuredWidth(of: text, fontSize: fontSize)
             guard measured > 0 else { return 0 }
             fontSize *= width / measured
         }
-        for _ in 0..<32 {
-            guard fontSize.isFinite, fontSize >= 1 else { return 0 }
-            if measuredWidth(of: text, fontSize: fontSize) <= width { return fontSize }
+        for _ in 0..<64 where measuredWidth(of: text, fontSize: fontSize) > width {
             fontSize *= 0.995
         }
-        return 0
+        return fontSize
     }
 
     private static func totalHeight(_ lines: [Line], spacing: CGFloat) -> CGFloat {
