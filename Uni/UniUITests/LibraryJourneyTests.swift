@@ -89,7 +89,7 @@ final class LibraryJourneyTests: XCTestCase {
 
     func testSaveReopenAndPublishEditedDraft() {
         let app = launchLibrary()
-        openDraft(app, title: "Fixture draft")
+        openDraft(app)
         let title = app.textFields["recipe-title"]
         append(" edited", to: title)
         tap(app.buttons["Ingredients"])
@@ -97,14 +97,14 @@ final class LibraryJourneyTests: XCTestCase {
         append(" chopped", to: ingredient)
         tap(app.buttons["recipe-close"])
         tap(app.buttons["Save draft"])
-        openDraft(app, title: "Fixture draft edited")
+        openDraft(app)
         XCTAssertEqual(title.value as? String, "Fixture draft edited")
         tap(app.buttons["Ingredients"])
         XCTAssertTrue(ingredient.waitForExistence(timeout: 5))
         XCTAssertEqual(ingredient.value as? String, "Carrots chopped")
         tap(app.buttons["recipe-publish"])
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Fixture draft edited"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["No drafts"].waitForExistence(timeout: 5))
         tap(app.buttons["Close drafts"])
         tap(app.buttons["Search Kitchen"])
         let query = app.textFields["kitchen-search-query"]
@@ -121,12 +121,12 @@ final class LibraryJourneyTests: XCTestCase {
         element.typeText(suffix)
     }
 
-    private func openDraft(_ app: XCUIApplication, title: String) {
+    private func openDraft(_ app: XCUIApplication) {
         if !app.navigationBars["Drafts"].exists {
             tap(app.buttons["library-new-recipe"])
             tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Drafts,")).firstMatch)
         }
-        tap(app.staticTexts[title])
+        tap(app.descendants(matching: .any)["draft-recipe-00000000-0000-0000-0000-000000000005"].firstMatch)
         XCTAssertTrue(app.textFields["recipe-title"].waitForExistence(timeout: 10))
     }
 
