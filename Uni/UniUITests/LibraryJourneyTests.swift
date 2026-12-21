@@ -63,6 +63,77 @@ final class LibraryJourneyTests: XCTestCase {
         attachScreenshot(app, "cook-completed")
     }
 
+    func testFileAndUnfileRecipe() {
+        let app = launchLibrary()
+        openSoup(app)
+        setFolderMembership(app, assigned: true)
+        tap(app.buttons["Back"])
+        openFolder(app)
+        XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
+        attachScreenshot(app, "recipe-in-folder")
+        openSoup(app)
+        setFolderMembership(app, assigned: false)
+        tap(app.buttons["Back"])
+        XCTAssertTrue(app.staticTexts["Empty folder"].waitForExistence(timeout: 10))
+        tap(app.buttons["Back"])
+        XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
+    }
+
+    func testSaveReopenAndPublishEditedDraft() {
+        let app = launchLibrary()
+        openDraft(app, title: "Fixture draft")
+        let title = app.textFields["recipe-title"]
+        append(" edited", to: title)
+        tap(app.buttons["Ingredients"])
+        append(" chopped", to: app.textFields["recipe-ingredient-00000000-0000-0000-0000-000000000051"])
+        tap(app.buttons["recipe-close"])
+        tap(app.buttons["Save draft"])
+        openDraft(app, title: "Fixture draft edited")
+        XCTAssertEqual(title.value as? String, "Fixture draft edited")
+        tap(app.buttons["recipe-publish"])
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10))
+        tap(app.buttons["Close drafts"])
+        XCTAssertEqual(app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Fixture draft edited")).count, 1)
+        let published = recipe("Fixture draft edited", in: app)
+        tap(published)
+        XCTAssertTrue(app.staticTexts["Carrots chopped"].waitForExistence(timeout: 10))
+        attachScreenshot(app, "published-draft")
+    }
+
+    private func append(_ suffix: String, to element: XCUIElement) {
+        tap(element)
+        element.typeText(suffix)
+    }
+
+    private func openDraft(_ app: XCUIApplication, title: String) {
+        if !app.navigationBars["Drafts"].exists {
+            tap(app.buttons["library-new-recipe"])
+            tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Drafts,")).firstMatch)
+        }
+        tap(app.staticTexts[title])
+        XCTAssertTrue(app.textFields["recipe-title"].waitForExistence(timeout: 10))
+    }
+
+    private func setFolderMembership(_ app: XCUIApplication, assigned: Bool) {
+        tap(app.buttons["recipe-save"])
+        let heading = app.staticTexts["Save to folders"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 10))
+        let folder = app.buttons["folder-membership-Fixture favorites"]
+        XCTAssertEqual(folder.isSelected, !assigned)
+        tap(folder)
+        XCTAssertTrue(folder.wait(for: \.isSelected, toEqual: assigned, timeout: 5))
+        let start = heading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.94)))
+        XCTAssertTrue(heading.waitForNonExistence(timeout: 5))
+    }
+
+    private func openFolder(_ app: XCUIApplication) {
+        let folder = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Fixture favorites,")).firstMatch
+        tap(folder)
+    }
+
     private func launchLibrary() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--pr-import-fixture", "library"]

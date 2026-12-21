@@ -28,7 +28,7 @@ final class PRImportFixture {
     /// - `Seeded soup`: one published recipe, so the import journeys can
     ///   assert the library is unchanged after dismiss, cancel and success.
     private(set) lazy var store: RecipeStore = {
-        let seed = try! JSONDecoder().decode(Recipe.self, from: Data(#"""
+        let soupJSON = #"""
         {"id":"00000000-0000-0000-0000-000000000001",
          "user_id":"00000000-0000-0000-0000-000000000002",
          "title":"Seeded soup", "status":"published", "version":1,
@@ -46,7 +46,8 @@ final class PRImportFixture {
                           "user_id":"00000000-0000-0000-0000-000000000002",
                           "position":1,"text":"Simmer the soup."}],
          "tags":[{"name":"Weeknight"}]}
-        """#.utf8))
+        """#
+        let seed = try! JSONDecoder().decode(Recipe.self, from: Data(soupJSON.utf8))
         var other = try! JSONDecoder().decode(Recipe.self, from: Data(#"""
         {"id":"00000000-0000-0000-0000-000000000003",
          "user_id":"00000000-0000-0000-0000-000000000002",
@@ -54,7 +55,24 @@ final class PRImportFixture {
          "created_at":"2026-01-01T00:00:00Z", "updated_at":"2026-01-01T00:00:00Z"}
         """#.utf8))
         other.tags = ["Breakfast"]
-        let seeds = PRFixtureURLProtocol.mode == .library ? [seed, other] : [seed]
+        let draftJSON = soupJSON
+            .replacingOccurrences(of: "000000000001", with: "000000000005")
+            .replacingOccurrences(of: "000000000011", with: "000000000051")
+            .replacingOccurrences(of: "000000000012", with: "000000000052")
+            .replacingOccurrences(of: "000000000013", with: "000000000053")
+            .replacingOccurrences(of: "Seeded soup", with: "Fixture draft")
+            .replacingOccurrences(of: "published", with: "draft")
+        let draft = try! JSONDecoder().decode(Recipe.self, from: Data(draftJSON.utf8))
+        let seeds = PRFixtureURLProtocol.mode == .library ? [seed, other, draft] : [seed]
+        let folders: [Folder] = PRFixtureURLProtocol.mode == .library ? [try! JSONDecoder().decode(
+            Folder.self, from: Data(#"""
+            {"id":"00000000-0000-0000-0000-000000000004",
+             "user_id":"00000000-0000-0000-0000-000000000002",
+             "name":"Fixture favorites","created_at":"2026-01-01T00:00:00Z"}
+            """#.utf8)
+        )] : []
+        let state = FixtureLibrary(recipes: seeds)
+        PRFixtureURLProtocol.library = state
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [PRFixtureURLProtocol.self]
         return RecipeStore(
@@ -64,12 +82,12 @@ final class PRImportFixture {
                 accessToken: { "fixture-token" }
             ),
             recipes: seeds,
-            loadLibrary: { (seeds, []) },
-            fetchRecipe: { id in
-                guard let recipe = seeds.first(where: { $0.id == id }) else {
-                    throw URLError(.fileDoesNotExist)
-                }
-                return recipe
+            folders: folders,
+            loadLibrary: { (state.all(), folders) },
+            fetchRecipe: { try state.recipe($0) },
+            writeFolderMembership: { folder, recipe, assigned in
+                guard folders.contains(where: { $0.id == folder }) else { throw URLError(.fileDoesNotExist) }
+                try state.setFolder(folder, for: recipe, assigned: assigned)
             }
         )
     }()
@@ -84,6 +102,7 @@ final class PRImportFixture {
 nonisolated final class PRFixtureURLProtocol: URLProtocol, @unchecked Sendable {
     enum Mode: String { case cancel, success, library }
     nonisolated(unsafe) static var mode = Mode.success
+    fileprivate nonisolated(unsafe) static var library: FixtureLibrary?
 
     private static let body = Data(#"""
     {"source_url":"https://fixture.invalid/recipe","source_name":"Synthetic fixture",
@@ -101,8 +120,21 @@ nonisolated final class PRFixtureURLProtocol: URLProtocol, @unchecked Sendable {
             return
         case (.success, "POST", "/v1/import"):
             body = Self.body
-        case (.library, "DELETE", "/v1/recipes/00000000-0000-0000-0000-000000000001"):
-            body = Data(#"{"id":"00000000-0000-0000-0000-000000000001","deleted":true}"#.utf8)
+        case (.library, "PUT", let path?) where path.hasPrefix("/v1/recipes/"):
+            guard let id = request.url.flatMap({ UUID(uuidString: $0.lastPathComponent) }),
+                  let input = try? requestBody(), let library = Self.library,
+                  let updated = try? library.update(id, with: input) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.cannotParseResponse))
+                return
+            }
+            body = updated
+        case (.library, "DELETE", let path?) where path.hasPrefix("/v1/recipes/"):
+            guard let id = request.url.flatMap({ UUID(uuidString: $0.lastPathComponent) }),
+                  Self.library?.delete(id) == true else {
+                client?.urlProtocol(self, didFailWithError: URLError(.fileDoesNotExist))
+                return
+            }
+            body = Data("{\"id\":\"\(id.uuidString)\",\"deleted\":true}".utf8)
         default:
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
@@ -116,6 +148,83 @@ nonisolated final class PRFixtureURLProtocol: URLProtocol, @unchecked Sendable {
         client?.urlProtocolDidFinishLoading(self)
     }
 
+    private func requestBody() throws -> Data {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { throw URLError(.cannotDecodeRawData) }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count == 0 { return data }
+            guard count > 0 else { throw URLError(.cannotDecodeRawData) }
+            data.append(contentsOf: buffer.prefix(count))
+        }
+    }
+
     override func stopLoading() {}
+}
+
+nonisolated private final class FixtureLibrary: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recipes: [Recipe]
+
+    init(recipes: [Recipe]) {
+        self.recipes = recipes
+    }
+
+    func all() -> [Recipe] {
+        lock.withLock { recipes }
+    }
+
+    func recipe(_ id: UUID) throws -> Recipe {
+        guard let recipe = all().first(where: { $0.id == id }) else { throw URLError(.fileDoesNotExist) }
+        return recipe
+    }
+
+    func setFolder(_ folder: UUID, for id: UUID, assigned: Bool) throws {
+        try lock.withLock {
+            guard let index = recipes.firstIndex(where: { $0.id == id }) else {
+                throw URLError(.fileDoesNotExist)
+            }
+            recipes[index].folderIDs = FolderMembership.setting(folder, assigned: assigned, in: recipes[index].folderIDs)
+        }
+    }
+
+    func update(_ id: UUID, with data: Data) throws -> Data {
+        try lock.withLock {
+            guard let index = recipes.firstIndex(where: { $0.id == id }),
+                  let body = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  body["expected_version"] as? Int == recipes[index].version,
+                  let tags = body["tags"] as? [String],
+                  var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(recipes[index])) as? [String: Any]
+            else { throw URLError(.cannotDecodeContentData) }
+            let original = recipes[index]
+            for field in ["title", "source_url", "source_name", "notes", "status"] {
+                json[field] = body[field]
+            }
+            for field in ["ingredients", "instructions"] {
+                guard let children = body[field] as? [[String: Any]] else { throw URLError(.cannotDecodeContentData) }
+                json[field] = children.enumerated().map { position, child in
+                    child.merging(["recipe_id": id.uuidString, "user_id": original.userID.uuidString,
+                                   "position": position]) { _, value in value }
+                }
+            }
+            json["tags"] = tags.map { ["name": $0] }
+            json["version"] = original.version + 1
+            let response = try JSONSerialization.data(withJSONObject: json)
+            recipes[index] = try JSONDecoder().decode(Recipe.self, from: response)
+            return response
+        }
+    }
+
+    func delete(_ id: UUID) -> Bool {
+        lock.withLock {
+            guard let index = recipes.firstIndex(where: { $0.id == id }) else { return false }
+            recipes.remove(at: index)
+            return true
+        }
+    }
 }
 #endif

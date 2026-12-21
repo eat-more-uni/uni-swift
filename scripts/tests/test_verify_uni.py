@@ -16,8 +16,9 @@ class EvidenceTests(unittest.TestCase):
         self.folder.mkdir()
         self.cases: list[dict[str, object]] = []
         self.manifest = []
-        for index, (test, name) in enumerate(verify_uni.TESTS.items()):
-            identifier = f"{verify_uni.SUITE}/{test}()"
+        self.expected = verify_uni.JOURNEYS["recipe-import"]
+        for index, (test, name) in enumerate(self.expected.items()):
+            identifier = f"{test}()"
             self.cases.append({"nodeType": "Test Case", "nodeIdentifier": identifier, "result": "Passed"})
             if name:
                 filename = f"{index}.png"
@@ -31,7 +32,7 @@ class EvidenceTests(unittest.TestCase):
     def read(self, valid_png=True):
         (self.folder / "manifest.json").write_text(json.dumps(self.manifest))
         with patch.object(verify_uni, "is_png", return_value=valid_png):
-            return verify_uni.read_evidence({"testNodes": [{"nodeType": "Test Suite", "children": self.cases}]}, self.folder)
+            return verify_uni.read_evidence({"testNodes": [{"nodeType": "Test Suite", "children": self.cases}]}, self.folder, self.expected)
 
     def test_pass_preserves_test_and_artifact_names(self):
         result = self.read()
@@ -78,6 +79,19 @@ class EvidenceTests(unittest.TestCase):
 
 
 class JourneyTests(unittest.TestCase):
+    def test_all_selects_every_mapped_test_with_unique_artifacts(self):
+        mapped = verify_uni.mapped_tests("all")
+        self.assertEqual(len(mapped), sum(map(len, verify_uni.JOURNEYS.values())))
+        artifacts = [name for name in mapped.values() if name is not None]
+        self.assertEqual(len(artifacts), len(set(artifacts)))
+
+    def test_selected_journey_invokes_only_its_mapped_method(self):
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 65)) as run:
+            result = verify_uni.execute_journey(self.folder, self.runner, "recipe-tags")
+        selection = [arg for arg in run.call_args.args[0] if arg.startswith("-only-testing:")]
+        self.assertEqual(selection, ["-only-testing:UniUITests/LibraryJourneyTests/testFilterByTagAndRestoreLibrary"])
+        self.assertEqual(result["journey"], "recipe-tags")
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -98,7 +112,7 @@ class JourneyTests(unittest.TestCase):
                 verify_uni, output=Mock(return_value=report),
                 read_evidence=Mock(return_value={}), revision=Mock(return_value=changed),
             ), patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
-                result = verify_uni.execute_journey(self.folder, self.runner)
+                result = verify_uni.execute_journey(self.folder, self.runner, "recipe-import")
                 self.assertEqual(result["status"], "blocked")
                 self.assertIn("changed", result["error"])
 
@@ -107,7 +121,7 @@ class JourneyTests(unittest.TestCase):
         with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 65)), \
                 patch.object(verify_uni, "simulator_details", return_value={"state": "Booted"}), \
                 patch.object(verify_uni, "output") as command:
-            result = verify_uni.execute_journey(self.folder, self.runner)
+            result = verify_uni.execute_journey(self.folder, self.runner, "recipe-import")
         command.assert_called_once_with("xcrun", "simctl", "shutdown", "test-device")
         self.assertEqual(result["status"], "blocked")
         self.assertIn("65", json.loads(Path(result["evidence"]).read_text())["error"])

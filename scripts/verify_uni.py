@@ -9,12 +9,30 @@ import uuid
 
 
 ROOT = Path(__file__).resolve().parents[1]
-JOURNEY = "recipe-import"
-SUITE = "PRImportJourneyTests"
-TESTS = {
-    "testEnterDismissReopenHasOneImportRoute": None,
-    "testCancelImportLeavesSeededLibraryUnchanged": "cancel-library-unchanged",
-    "testSuccessOpensExactlyOneEditableUnpublishedDraft": "single-editable-unpublished-draft",
+JOURNEYS = {
+    "recipe-import": {
+        "PRImportJourneyTests/testEnterDismissReopenHasOneImportRoute": None,
+        "PRImportJourneyTests/testCancelImportLeavesSeededLibraryUnchanged": "cancel-library-unchanged",
+        "PRImportJourneyTests/testSuccessOpensExactlyOneEditableUnpublishedDraft": "single-editable-unpublished-draft",
+    },
+    "recipe-read-search": {
+        "LibraryJourneyTests/testReadRecipeFromIngredientSearch": "recipe-instructions",
+    },
+    "recipe-tags": {
+        "LibraryJourneyTests/testFilterByTagAndRestoreLibrary": "weeknight-filter",
+    },
+    "recipe-delete": {
+        "LibraryJourneyTests/testCancelThenConfirmRecipeDeletion": "recipe-deleted",
+    },
+    "recipe-edit-publish": {
+        "LibraryJourneyTests/testSaveReopenAndPublishEditedDraft": "published-draft",
+    },
+    "folder-membership": {
+        "LibraryJourneyTests/testFileAndUnfileRecipe": "recipe-in-folder",
+    },
+    "cook-mode": {
+        "LibraryJourneyTests/testAdvanceAndFinishCookMode": "cook-completed",
+    },
 }
 RUN_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError)
 
@@ -74,8 +92,7 @@ def is_png(path):
     )
 
 
-def read_evidence(report, folder):
-    expected = {f"{SUITE}/{test}": screenshot for test, screenshot in TESTS.items()}
+def read_evidence(report, folder, expected):
     cases = list(test_cases(report["testNodes"]))
     observed = {case["nodeIdentifier"].removesuffix("()"): case["result"] for case in cases}
     if len(cases) != len(expected) or observed != dict.fromkeys(expected, "Passed"):
@@ -117,15 +134,22 @@ def restore_shutdown(simulator):
             raise
 
 
-def execute_journey(folder, runner):
+def mapped_tests(journey):
+    if journey != "all":
+        return JOURNEYS[journey]
+    return {test: artifact for tests in JOURNEYS.values() for test, artifact in tests.items()}
+
+
+def execute_journey(folder, runner, journey):
     simulator = runner["simulator"]
     env = {**os.environ, "UNI_VERIFY_OUTPUT": str(folder), "UNI_SIMULATOR_ID": simulator,
            "UNI_ALLOW_XCODE_MISMATCH": "0"}
-    args = [str(ROOT / "scripts" / "verify-ios"), f"-only-testing:UniUITests/{SUITE}",
-            "-parallel-testing-enabled", "NO"]
+    expected = mapped_tests(journey)
+    args = [str(ROOT / "scripts" / "verify-ios"), "-parallel-testing-enabled", "NO",
+            *(f"-only-testing:UniUITests/{test}" for test in expected)]
     result = folder / "Uni Tests.xcresult"
     log_path = folder / "run.log"
-    record = {"schema": 1, "journey": JOURNEY, **runner, "status": "blocked", "log": log_path.name}
+    record = {"schema": 1, "journey": journey, **runner, "status": "blocked", "log": log_path.name}
     record.pop("state")
     try:
         with log_path.open("w") as log:
@@ -135,7 +159,7 @@ def execute_journey(folder, runner):
         report = json.loads(output("xcrun", "xcresulttool", "get", "test-results", "tests", "--path", str(result)))
         if {device["deviceId"] for device in report["devices"]} != {simulator}:
             raise ValueError("Result bundle does not match the selected simulator")
-        record.update(read_evidence(report, folder / "attachments"))
+        record.update(read_evidence(report, folder / "attachments", expected))
         if revision() != {"commit": runner["commit"], "clean": True}:
             raise ValueError("Commit or worktree changed during the run")
         record["status"] = "passed"
@@ -153,7 +177,7 @@ def execute_journey(folder, runner):
     return {**record, "evidence": str(folder / "evidence.json")}
 
 
-def run_journey(simulator):
+def run_journey(simulator, journey):
     locks = Path.home() / "Library" / "Caches" / "uni-verification" / "locks"
     locks.mkdir(parents=True, exist_ok=True)
     lock_path = locks / f"{simulator}.lock"
@@ -167,8 +191,8 @@ def run_journey(simulator):
             raise ValueError("Verification requires a clean worktree so evidence identifies the exact commit")
         base = ROOT / ".build" / "verification"
         base.mkdir(parents=True, exist_ok=True)
-        folder = Path(tempfile.mkdtemp(prefix=f"{JOURNEY}-", dir=base))
-        return execute_journey(folder, runner)
+        folder = Path(tempfile.mkdtemp(prefix=f"{journey}-", dir=base))
+        return execute_journey(folder, runner, journey)
 
 
 def main():
@@ -176,18 +200,22 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("doctor", help="Check Xcode and an available simulator without booting it")
     run = commands.add_parser("run", help="Run a mapped fixture journey")
-    run.add_argument("journey", choices=[JOURNEY])
+    run.add_argument("journey", choices=(*JOURNEYS, "all"))
+    commands.add_parser("list", help="List mapped journeys and their required evidence")
     for command in (check, run):
         command.add_argument("--simulator", default=os.environ.get("UNI_SIMULATOR_ID"),
                              help="Dedicated iPhone simulator UDID (or set UNI_SIMULATOR_ID)")
     args = parser.parse_args()
+    if args.command == "list":
+        print(json.dumps(JOURNEYS, indent=2))
+        return 0
     try:
         if not args.simulator:
             raise ValueError("Choose a dedicated iPhone simulator with --simulator or UNI_SIMULATOR_ID")
         simulator = str(uuid.UUID(args.simulator)).upper()
         require_fixture_checkout()
         result = ({"status": "ready", **doctor(simulator)} if args.command == "doctor"
-                  else run_journey(simulator))
+                  else run_journey(simulator, args.journey))
     except RUN_ERRORS as error:
         result = {"status": "blocked", "error": str(error)}
     print(json.dumps(result, indent=2))

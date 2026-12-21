@@ -26,6 +26,7 @@ final class RecipeStore {
     private let importURL: ((String) async throws -> ImportedRecipe)?
     private let sleep: (Duration) async throws -> Void
     private let ensuresPermanentFolders: Bool
+    private let writeFolderMembership: ((UUID, UUID, Bool) async throws -> Void)?
     private var offlineCache: OfflineRecipeCache?
     private var detailPrefetch: Task<Void, Never>?
     private var coverPrefetch: Task<Void, Never>?
@@ -39,6 +40,7 @@ final class RecipeStore {
         importURL = nil
         sleep = { try await Task.sleep(for: $0) }
         ensuresPermanentFolders = true
+        writeFolderMembership = nil
     }
 
     init(
@@ -48,7 +50,8 @@ final class RecipeStore {
         loadLibrary: @escaping () async throws -> ([Recipe], [Folder]) = RecipeStore.fetchLibrary,
         fetchRecipe: @escaping (UUID) async throws -> Recipe = RecipeStore.fetchRecipe,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        importURL: ((String) async throws -> ImportedRecipe)? = nil
+        importURL: ((String) async throws -> ImportedRecipe)? = nil,
+        writeFolderMembership: ((UUID, UUID, Bool) async throws -> Void)? = nil
     ) {
         self.apiClient = apiClient
         self.recipes = recipes
@@ -58,6 +61,7 @@ final class RecipeStore {
         self.sleep = sleep
         self.importURL = importURL
         ensuresPermanentFolders = false
+        self.writeFolderMembership = writeFolderMembership
     }
 
     func load() async {
@@ -498,28 +502,10 @@ final class RecipeStore {
 
     func setFolder(_ folderID: UUID, for recipeID: UUID, assigned: Bool) async throws {
         do {
-            if assigned {
-                do {
-                    try await supabase
-                        .from("recipe_folders")
-                        .insert(
-                            RecipeFolderWrite(
-                                recipeID: recipeID,
-                                folderID: folderID,
-                                userID: try userID()
-                            )
-                        )
-                        .execute()
-                } catch let error as PostgrestError where error.code == "23505" {
-                    // Already filed there, perhaps from another device.
-                }
+            if let writeFolderMembership {
+                try await writeFolderMembership(folderID, recipeID, assigned)
             } else {
-                try await supabase
-                    .from("recipe_folders")
-                    .delete()
-                    .eq("recipe_id", value: recipeID.uuidString)
-                    .eq("folder_id", value: folderID.uuidString)
-                    .execute()
+                try await persistFolderMembership(folderID, recipeID, assigned)
             }
 
             guard let index = recipes.firstIndex(where: { $0.id == recipeID }) else { return }
@@ -533,6 +519,32 @@ final class RecipeStore {
             persistLibrary()
         } catch {
             throw FolderError.wrapping(error)
+        }
+    }
+
+    private func persistFolderMembership(_ folderID: UUID, _ recipeID: UUID, _ assigned: Bool) async throws {
+        if assigned {
+            do {
+                try await supabase
+                    .from("recipe_folders")
+                    .insert(
+                        RecipeFolderWrite(
+                            recipeID: recipeID,
+                            folderID: folderID,
+                            userID: try userID()
+                        )
+                    )
+                    .execute()
+            } catch let error as PostgrestError where error.code == "23505" {
+                // Already filed there, perhaps from another device.
+            }
+        } else {
+            try await supabase
+                .from("recipe_folders")
+                .delete()
+                .eq("recipe_id", value: recipeID.uuidString)
+                .eq("folder_id", value: folderID.uuidString)
+                .execute()
         }
     }
 
