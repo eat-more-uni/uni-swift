@@ -265,6 +265,7 @@ struct MainTabView: View {
                 ProfileView(store: store)
             }
         }
+        .environment(store)
     }
 
     /// Destinations wait just off to the side they sit on in the dock, so an
