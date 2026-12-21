@@ -721,7 +721,7 @@ struct RecipeEditorView: View {
                 VStack(alignment: .leading, spacing: UniSpace.s6) {
                     coverFeedback
                     importSummary
-                    feedback
+                    feedback(on: .cover)
                     recipeFields
                     notesSection
                     tagsSection
@@ -743,7 +743,7 @@ struct RecipeEditorView: View {
                     }
                 }
                 .accessibilityIdentifier("recipe-manage-ingredients")
-                feedback
+                feedback(on: .ingredients)
                 ingredientsEditor
             }
             .padding(.horizontal, UniSpace.s4)
@@ -767,7 +767,7 @@ struct RecipeEditorView: View {
                     }
                 }
                 .accessibilityIdentifier("recipe-manage-instructions")
-                feedback
+                feedback(on: .instructions)
                 instructionsEditor
             }
             .padding(.horizontal, UniSpace.s4)
@@ -952,6 +952,13 @@ struct RecipeEditorView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
         }
+    }
+
+    /// The pager retains every page, but only the current one should expose
+    /// the shared message and conflict recovery action.
+    @ViewBuilder
+    private func feedback(on feedbackPage: RecipeEditorPage) -> some View {
+        if page == feedbackPage { feedback }
     }
 
     @ViewBuilder
