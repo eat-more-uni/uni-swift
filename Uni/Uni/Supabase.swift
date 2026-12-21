@@ -23,12 +23,17 @@ enum Secrets {
   }
 }
 
-let supabase = SupabaseClient(
-  supabaseURL: URL(string: Secrets.supabaseURL)!,
-  supabaseKey: Secrets.supabasePublishableKey,
-  options: SupabaseClientOptions(
-    auth: .init(emitLocalSessionAsInitialSession: true)
+let supabase: SupabaseClient = {
+  #if DEBUG && targetEnvironment(simulator)
+  precondition(PRImportFixture.current == nil, "Supabase is unavailable in the PR import journey")
+  #endif
+  return SupabaseClient(
+    supabaseURL: URL(string: Secrets.supabaseURL)!,
+    supabaseKey: Secrets.supabasePublishableKey,
+    options: SupabaseClientOptions(
+      auth: .init(emitLocalSessionAsInitialSession: true)
+    )
   )
-)
+}()
 
 // APIClient will send supabase.auth.session.accessToken as a bearer token.

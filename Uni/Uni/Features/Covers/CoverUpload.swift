@@ -39,8 +39,8 @@ nonisolated enum CoverUpload {
         }
     }
 
-    static func prepare(data: Data, contentTypes: [UTType]) throws -> Data {
-        try prepare(data: data, contentTypes: contentTypes, cropThreeByFour: false)
+    static func prepare(data: Data, contentTypes: [UTType], maxPixels: Int = maxPixelSize) throws -> Data {
+        try prepare(data: data, contentTypes: contentTypes, cropThreeByFour: false, maxPixels: maxPixels)
     }
 
     static func prepareImportedCover(
@@ -59,7 +59,8 @@ nonisolated enum CoverUpload {
     private static func prepare(
         data: Data,
         contentTypes: [UTType],
-        cropThreeByFour: Bool
+        cropThreeByFour: Bool,
+        maxPixels: Int = maxPixelSize
     ) throws -> Data {
         try validate(byteCount: data.count, contentTypes: contentTypes)
 
@@ -69,7 +70,7 @@ nonisolated enum CoverUpload {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceThumbnailMaxPixelSize: min(max(1, maxPixels), maxPixelSize),
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(
             source,

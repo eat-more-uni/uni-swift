@@ -1,6 +1,6 @@
 # Social Feed: TestFlight checklist
 
-This is the browse-and-save checklist. The stacked [meal photo publisher](social-meal-publish.md) has a separate off-by-default switch and rollout checklist. These slices do not issue invitations. Social content uses separate records and a separate photo bucket. A private Kitchen recipe never becomes public by being saved, finished, or imported.
+This is the browse, bookmark, and copy checklist. The [meal photo publisher](social-meal-publish.md) has a separate off-by-default switch and rollout checklist. These slices do not issue invitations. Social content uses separate records and a separate photo bucket. A private Kitchen recipe never becomes public by being saved, finished, or imported.
 
 ## Before installing a test build
 
@@ -12,12 +12,28 @@ This is the browse-and-save checklist. The stacked [meal photo publisher](social
 
 1. Scroll Feed: meal photos use Kitchen’s masonry layout, fixed at two columns. A sparse “Recipes to try” shelf is inserted in the same scroll and is absent on a short feed. Tap a meal or recommendation to open the linked recipe.
 2. Open the cook on a meal. Their Profile → Meals shows that cook’s posts, never their Kitchen. Check that the recipe's author is still credited if another cook posted the photo.
-3. With an invited account, save a recipe and reopen it. It shows “Remove from Saved,” and Kitchen → Folders → Saved has one read-only entry, not an editable copy. On a slow connection, open a saved recipe, go back before its status loads, and open an unsaved recipe. Check that the second button shows “Save.” Remove the first entry, then refresh the folder. Make a copy is not part of this slice.
-4. With an uninvited account, browse and verify Save is not shown. Check that the app still opens with the flag off. Enable airplane mode after loading Feed and refresh: the already-loaded gallery remains. Try offline first launch (which should offer Retry), a slow connection, VoiceOver and large text.
-5. On staging, withdraw a recipe. Its reference disappears from Saved and linked meals and photos stop being available to new reads. A cook’s linked meal is retained privately for a future relink workflow. This does not revoke content people already downloaded.
+3. With an invited account, save a recipe and reopen it. It shows “Remove from Saved,” and Kitchen → Folders → Saved has one read-only entry, not an editable copy. On a slow connection, open a saved recipe, go back before its status loads, and open an unsaved recipe. Check that the second button shows “Save.”
+4. Open **Make a copy**, change the title, then discard. Nothing new should appear in Kitchen or Drafts. Open it again (from Saved as well as Feed), change an ingredient, and save a draft. Only the new private draft has that change. Remove the original from Saved and refresh; the copy remains, and the original is unchanged when re-opened from Feed.
+5. With an uninvited account, browse and verify Save and Make a copy are not shown. Check that the app still opens with the flag off. Enable airplane mode after loading Feed and refresh: the already-loaded gallery remains. Try offline first launch (which should offer Retry), a slow connection, VoiceOver and large text.
+6. On staging, withdraw a recipe. Its reference disappears from Saved and linked meals and photos stop being available to new reads. A cook’s linked meal is retained privately for a future relink workflow. This does not revoke content people already downloaded.
+
+## Host check
+
+With Swift 6.2, from the repository root:
+
+```sh
+scratch=$(mktemp -d)
+swiftc -parse-as-library -default-isolation MainActor \
+  Uni/Uni/{Models,InstructionAnnotation,RecipeWrite}.swift \
+  Uni/Uni/Features/Feed/SocialFeed.swift tests/social_feed_harness.swift \
+  -o "$scratch/social-feed-test"
+"$scratch/social-feed-test"
+```
+
+This exercises production decoding, feed ordering and the draft payload. It does not run SwiftUI navigation or persist data.
 
 ## Still required before release
 
 - Verify real PostgREST relation embeds, SwiftUI and Storage behavior against staging and a native build. Database-level anonymous reads are covered by the migration; the signed-out app entry point is not implemented.
-- Invite redemption, moderation/reporting, recipe suggestions from a photo, relinking, and an explicit editable-copy flow are separate slices. Do not seed or migrate real user data as part of this draft.
+- Invite redemption, moderation/reporting, recipe suggestions from a photo, and relinking are separate slices. Do not seed or migrate real user data as part of this draft.
 - Social and direct-media import are separate. TikTok **and** Instagram, plus direct photo, audio and video, need actual end-to-end evidence. A successful caption fixture is not proof that the platform grants usable media. See [import handoff](social-recipe-import-handoff.md).

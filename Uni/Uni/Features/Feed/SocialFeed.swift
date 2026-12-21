@@ -22,6 +22,19 @@ nonisolated struct SharedRecipe: Decodable, Identifiable, Sendable {
     let ingredients: [String]
     let instructions: [String]
     let cook: SocialCook
+
+    /// Prefill a new Kitchen draft, not an update to this public recipe.
+    func makeKitchenDraft() -> RecipeWrite {
+        RecipeWrite(
+            title: title,
+            sourceURL: nil,
+            sourceName: nil,
+            notes: nil,
+            status: .draft,
+            ingredients: ingredients.map { IngredientWrite(id: UUID(), text: $0, quantity: nil, unit: nil) },
+            instructions: instructions.map { InstructionWrite(id: UUID(), text: $0) }
+        )
+    }
 }
 
 nonisolated struct SocialMeal: Decodable, Hashable, Identifiable, Sendable {
