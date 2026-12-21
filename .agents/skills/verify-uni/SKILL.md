@@ -23,7 +23,7 @@ Pick the affected user path from the [feature map](features/README.md) and run t
 
 A run emits JSON on stdout and writes `evidence.json` in a fresh directory under `.build/verification`. `passed` requires every mapped test to pass on its first attempt and the required screenshots to exist. `blocked` is nonzero; inspect `run.log` and the `.xcresult` if present. Share the tested commit, outcomes, and relevant fixture screenshots with the reviewer, not raw logs or complete result bundles by default. Paths in `evidence.json` are relative to its containing directory. For a UI change, run the same journey at base and head on the same device and compare the matched screenshots; never label head-only artifacts as before and after. If a base cannot run the same journey, say so and capture equivalent baseline evidence separately.
 
-The CLI serializes its own runs per simulator. A run that starts with a shut-down simulator returns it to that state; it leaves an already booted simulator alone. Keep the evidence directory after teardown.
+Use an isolated checkout and do not edit it during a run. The revision check verifies that the checkout starts and ends clean at the same commit; it is not a build attestation. The CLI serializes its own runs per simulator. It installs and drives the fixture app, and restores the original boot state, not installed apps or data. Keep the evidence directory after teardown.
 
 ## Maintain on demand
 

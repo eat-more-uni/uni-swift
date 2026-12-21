@@ -66,6 +66,14 @@ def test_cases(nodes):
             yield from test_cases(node.get("children", []))
 
 
+def is_png(path):
+    properties = output("sips", "-g", "format", "-g", "pixelWidth", "-g", "pixelHeight", str(path))
+    fields = dict(line.strip().split(": ", 1) for line in properties.splitlines()[1:] if ": " in line)
+    return fields.get("format") == "png" and all(
+        int(fields.get(dimension, "0")) > 0 for dimension in ("pixelWidth", "pixelHeight")
+    )
+
+
 def read_evidence(report, folder):
     expected = {f"{SUITE}/{test}": screenshot for test, screenshot in TESTS.items()}
     cases = list(test_cases(report["testNodes"]))
@@ -92,7 +100,7 @@ def read_evidence(report, folder):
                 filename = attachment["exportedFileName"]
                 path = folder / filename
                 if (path.name == filename and path.suffix == ".png" and not path.is_symlink()
-                        and path.is_file() and path.stat().st_size):
+                        and path.is_file() and is_png(path)):
                     screenshots[name] = str(path.relative_to(folder.parent))
         if name not in screenshots:
             raise ValueError(f"Missing screenshot: {name}")
@@ -146,7 +154,9 @@ def execute_journey(folder, runner):
 
 
 def run_journey(simulator):
-    lock_path = Path(tempfile.gettempdir()) / f"uni-verify-{os.getuid()}-{simulator}.lock"
+    locks = Path.home() / "Library" / "Caches" / "uni-verification" / "locks"
+    locks.mkdir(parents=True, exist_ok=True)
+    lock_path = locks / f"{simulator}.lock"
     with lock_path.open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

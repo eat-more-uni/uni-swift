@@ -28,9 +28,10 @@ class EvidenceTests(unittest.TestCase):
                     "isAssociatedWithFailure": False,
                 }]})
 
-    def read(self):
+    def read(self, valid_png=True):
         (self.folder / "manifest.json").write_text(json.dumps(self.manifest))
-        return verify_uni.read_evidence({"testNodes": [{"nodeType": "Test Suite", "children": self.cases}]}, self.folder)
+        with patch.object(verify_uni, "is_png", return_value=valid_png):
+            return verify_uni.read_evidence({"testNodes": [{"nodeType": "Test Suite", "children": self.cases}]}, self.folder)
 
     def test_pass_preserves_test_and_artifact_names(self):
         result = self.read()
@@ -70,6 +71,10 @@ class EvidenceTests(unittest.TestCase):
         (self.folder / "1.png").rename(self.folder / "unexported.png")
         with self.assertRaisesRegex(ValueError, "Missing screenshot"):
             self.read()
+
+    def test_unreadable_screenshot_is_not_evidence(self):
+        with self.assertRaisesRegex(ValueError, "Missing screenshot"):
+            self.read(valid_png=False)
 
 
 class JourneyTests(unittest.TestCase):
