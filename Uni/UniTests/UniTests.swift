@@ -125,8 +125,6 @@ struct CoverPresentationTests {
         #expect(layout.lines.map(\.text).joined(separator: " ") == title)
     }
 
-    /// A cover can be laid out at zero size mid-transition. The fitter once
-    /// looped forever there and froze the app (watchdog 0x8BADF00D).
     @Test(arguments: [CGFloat(0), -10, 0.5, .nan, .infinity])
     func placeholder_layout_finishes_for_degenerate_width(width: CGFloat) {
         let layout = PlaceholderCoverTitleLayout(title: "Roast chicken", width: width)

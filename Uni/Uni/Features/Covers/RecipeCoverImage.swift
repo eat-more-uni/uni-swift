@@ -145,8 +145,6 @@ struct PlaceholderCoverTitleLayout {
         let words = title.split(whereSeparator: \Character.isWhitespace).map(String.init)
         let availableWidth = width * 0.8
         let availableHeight = (height ?? width) * 0.8
-        // GeometryReader can report a zero or non-finite size mid-transition;
-        // there is no room for a title then, and fitting would not terminate.
         guard !words.isEmpty,
               availableWidth.isFinite, availableWidth > 0,
               availableHeight.isFinite, availableHeight > 0 else {
@@ -229,10 +227,7 @@ struct PlaceholderCoverTitleLayout {
 
     /// Text width grows almost linearly with font size, so scaling a
     /// measurement converges in a few steps instead of a binary search's 20.
-    /// It stops just short of `width`, never past it, within the bound below.
-    /// This runs on the main thread during layout, so the final shrink is
-    /// bounded: an unbounded loop here froze the app until the watchdog
-    /// killed it.
+    /// It stops just short of `width`, never past it.
     private static func fittedFontSize(for text: String, width: CGFloat) -> CGFloat {
         guard width.isFinite, width > 0 else { return 0 }
         var fontSize: CGFloat = 100
