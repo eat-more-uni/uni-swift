@@ -10,6 +10,8 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
+from scripts.verify_uni import mapped_tests
+
 
 UNI = Path(__file__).resolve().parents[2]
 SCRIPTS = UNI / "ci_scripts"
@@ -204,15 +206,20 @@ class XcodeCloudTests(unittest.TestCase):
             self.assertIn(f'{target["target"]["identifier"]} /* {name} */ = {{', project)
 
     def test_ui_tests_are_journeys_not_template_placeholders(self):
-        ui_tests = sorted(path.name for path in (UNI / "UniUITests").glob("*.swift"))
-        self.assertEqual(ui_tests, ["PRImportJourneyTests.swift"])
-        tests = (UNI / "UniUITests/PRImportJourneyTests.swift").read_text()
-        self.assertCountEqual(re.findall(r"func (test\w+)\(", tests), [
-            "testEnterDismissReopenHasOneImportRoute",
-            "testCancelImportLeavesSeededLibraryUnchanged",
-            "testSuccessOpensExactlyOneEditableUnpublishedDraft",
-        ])
-        self.assertNotIn("XCTSkip", tests)
+        observed = []
+        for path in (UNI / "UniUITests").glob("*.swift"):
+            tests = path.read_text()
+            cases = re.findall(r"func (test\w+)\(", tests)
+            self.assertTrue(cases, path.name)
+            self.assertNotIn("XCTSkip", tests)
+            self.assertNotIn("testLaunchPerformance", cases)
+            observed.extend(f"{path.stem}/{case}" for case in cases)
+        self.assertCountEqual(observed, mapped_tests("all"))
+        self.assertTrue({
+            "PRImportJourneyTests/testEnterDismissReopenHasOneImportRoute",
+            "PRImportJourneyTests/testCancelImportLeavesSeededLibraryUnchanged",
+            "PRImportJourneyTests/testSuccessOpensExactlyOneEditableUnpublishedDraft",
+        }.issubset(observed))
 
 if __name__ == "__main__":
     unittest.main()
