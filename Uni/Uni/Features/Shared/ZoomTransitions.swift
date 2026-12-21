@@ -13,12 +13,22 @@ extension View {
     }
 
     /// Zooms this destination out of the view marked with `zoomSource`.
-    @ViewBuilder
     func zoomDestination(id: some Hashable, in namespace: Namespace.ID) -> some View {
-        if #available(iOS 18, *) {
-            navigationTransition(.zoom(sourceID: id, in: namespace))
+        modifier(ZoomDestination(id: id, namespace: namespace))
+    }
+}
+
+private struct ZoomDestination<ID: Hashable>: ViewModifier {
+    let id: ID
+    let namespace: Namespace.ID
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *), !reduceMotion {
+            content.navigationTransition(.zoom(sourceID: id, in: namespace))
         } else {
-            self
+            content
         }
     }
 }
@@ -28,25 +38,39 @@ extension View {
 private struct ContractExpandTap: ViewModifier {
     let action: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scale: CGFloat = 1
+    @State private var openingTask: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         content
             .scaleEffect(scale)
             .onTapGesture { open() }
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { action() }
+            .accessibilityAction { open() }
+            .onDisappear {
+                openingTask?.cancel()
+                openingTask = nil
+                scale = 1
+            }
     }
 
     private func open() {
-        Task { @MainActor in
-            withAnimation(UniMotion.contract) { scale = UniMotion.contractScale }
-            try? await Task.sleep(for: UniMotion.contractDuration)
-            withAnimation(UniMotion.expand) { scale = UniMotion.expandScale }
-            try? await Task.sleep(for: UniMotion.expandLead)
+        guard openingTask == nil else { return }
+        openingTask = Task { @MainActor in
+            defer {
+                scale = 1
+                openingTask = nil
+            }
+            guard !Task.isCancelled else { return }
+            if !reduceMotion {
+                withAnimation(UniMotion.contract) { scale = UniMotion.contractScale }
+                do { try await Task.sleep(for: UniMotion.contractDuration) } catch { return }
+                withAnimation(UniMotion.expand) { scale = UniMotion.expandScale }
+                do { try await Task.sleep(for: UniMotion.expandLead) } catch { return }
+            }
             action()
             try? await Task.sleep(for: .milliseconds(500))
-            scale = 1
         }
     }
 }
