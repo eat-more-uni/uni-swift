@@ -5,7 +5,7 @@ description: Use when verifying Uni iOS changes. Run mapped journeys.
 
 # Verify Uni
 
-Use the repository's CLI on a Mac with the Xcode version pinned in `.xcode-version`, Python 3.9 or later, and an available iPhone simulator. Use a clean worktree at the exact commit under review. Pick a dedicated simulator from `xcrun simctl list devices available`; do not drive a device someone else is using. If the Mac is unavailable, report the local journey as blocked rather than substituting a build or inferring a pass from CI.
+Use the repository's CLI on a Mac with the Xcode version pinned in `.xcode-version`, Python 3.9 or later, and an available iPhone simulator. Use a clean checkout at the exact commit under review, without service environment variables, `Uni/Secrets.xcconfig`, or `Uni/Local.xcconfig`. If your worktree hook links service configuration, use a separate fresh clone. Pick a dedicated simulator from `xcrun simctl list devices available`; do not drive a device someone else is using. If the Mac is unavailable, report the local journey as blocked rather than substituting a build or inferring a pass from CI.
 
 ## Doctor and launch
 
@@ -21,7 +21,7 @@ Pick the affected user path from the [feature map](features/README.md) and run t
 
 ## Evidence and cleanup
 
-A run emits JSON on stdout and writes `evidence.json` in a fresh directory under `.build/verification`. `passed` requires every mapped test to pass and the required screenshots to exist. `blocked` is nonzero; inspect `run.log` and the `.xcresult` if present. Share the tested commit, outcomes, and relevant fixture screenshots with the reviewer, not raw logs or complete result bundles by default. Paths in `evidence.json` are relative to its containing directory. For a UI change, run the same journey at base and head on the same device and compare the matched screenshots; never label head-only artifacts as before and after. If a base cannot run the same journey, say so and capture equivalent baseline evidence separately.
+A run emits JSON on stdout and writes `evidence.json` in a fresh directory under `.build/verification`. `passed` requires every mapped test to pass on its first attempt and the required screenshots to exist. `blocked` is nonzero; inspect `run.log` and the `.xcresult` if present. Share the tested commit, outcomes, and relevant fixture screenshots with the reviewer, not raw logs or complete result bundles by default. Paths in `evidence.json` are relative to its containing directory. For a UI change, run the same journey at base and head on the same device and compare the matched screenshots; never label head-only artifacts as before and after. If a base cannot run the same journey, say so and capture equivalent baseline evidence separately.
 
 The CLI serializes its own runs per simulator. A run that starts with a shut-down simulator returns it to that state; it leaves an already booted simulator alone. Keep the evidence directory after teardown.
 

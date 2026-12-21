@@ -50,6 +50,14 @@ def doctor(simulator):
     return {**revision(), "xcode": version, "simulator": simulator, **device}
 
 
+def require_fixture_checkout():
+    try:
+        output("env", "CI_XCODEBUILD_ACTION=build-for-testing",
+               "sh", str(ROOT / "Uni" / "ci_scripts" / "ci_pre_xcodebuild.sh"))
+    except subprocess.CalledProcessError as error:
+        raise ValueError("Use a clean checkout without app service configuration for verification") from error
+
+
 def test_cases(nodes):
     for node in nodes:
         if node["nodeType"] == "Test Case":
@@ -80,7 +88,8 @@ def read_evidence(report, folder):
                     continue
                 filename = attachment["exportedFileName"]
                 path = folder / filename
-                if path.name == filename and path.suffix == ".png" and not path.is_symlink() and path.is_file() and path.stat().st_size:
+                if (path.name == filename and path.suffix == ".png" and not path.is_symlink()
+                        and path.is_file() and path.stat().st_size):
                     screenshots[name] = str(path.relative_to(folder.parent))
         if name not in screenshots:
             raise ValueError(f"Missing screenshot: {name}")
@@ -92,7 +101,7 @@ def execute_journey(folder, runner):
     env = {**os.environ, "UNI_VERIFY_OUTPUT": str(folder), "UNI_SIMULATOR_ID": simulator,
            "UNI_ALLOW_XCODE_MISMATCH": "0"}
     args = [str(ROOT / "scripts" / "verify-ios"), f"-only-testing:UniUITests/{SUITE}",
-            "-parallel-testing-enabled", "NO"]
+            "-parallel-testing-enabled", "NO", "-test-iterations", "1"]
     result = folder / "Uni Tests.xcresult"
     log_path = folder / "run.log"
     record = {"schema": 1, "journey": JOURNEY, **runner, "status": "blocked", "log": log_path.name}
@@ -154,6 +163,7 @@ def main():
         if not args.simulator:
             raise ValueError("Choose a dedicated iPhone simulator with --simulator or UNI_SIMULATOR_ID")
         simulator = str(uuid.UUID(args.simulator)).upper()
+        require_fixture_checkout()
         result = ({"status": "ready", **doctor(simulator)} if args.command == "doctor"
                   else run_journey(simulator))
     except RUN_ERRORS as error:
