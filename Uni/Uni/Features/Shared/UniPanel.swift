@@ -332,6 +332,7 @@ struct UniPanelActionList: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(UniPanelRowStyle())
+                .accessibilityIdentifier("panel-action-\(action.id)")
             }
         }
         .padding(.horizontal, UniSpace.s5)
