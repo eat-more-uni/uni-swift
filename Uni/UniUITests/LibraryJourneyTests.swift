@@ -92,6 +92,9 @@ final class LibraryJourneyTests: XCTestCase {
         openDraft(app)
         let title = app.textFields["recipe-title"]
         append(" edited", to: title)
+        XCTAssertEqual(title.value as? String, "Fixture draft edited")
+        title.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         tap(app.buttons["Ingredients"])
         let ingredient = app.textFields["recipe-ingredient-00000000-0000-0000-0000-000000000051"]
         append(" chopped", to: ingredient)
