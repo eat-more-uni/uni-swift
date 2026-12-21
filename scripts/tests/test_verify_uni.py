@@ -1,0 +1,93 @@
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from scripts import verify_uni
+
+
+class EvidenceTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name) / "attachments"
+        self.folder.mkdir()
+        self.cases = []
+        self.manifest = []
+        for index, (test, name) in enumerate(verify_uni.TESTS.items()):
+            identifier = f"{verify_uni.SUITE}/{test}()"
+            self.cases.append({"nodeType": "Test Case", "nodeIdentifier": identifier, "result": "Passed"})
+            if name:
+                filename = f"{index}.png"
+                (self.folder / filename).write_bytes(b"attachment")
+                self.manifest.append({"testIdentifier": identifier, "attachments": [{
+                    "exportedFileName": filename,
+                    "suggestedHumanReadableName": f"{name}_0.png",
+                    "isAssociatedWithFailure": False,
+                }]})
+
+    def read(self):
+        (self.folder / "manifest.json").write_text(json.dumps(self.manifest))
+        return verify_uni.read_evidence({"testNodes": [{"nodeType": "Test Suite", "children": self.cases}]}, self.folder)
+
+    def test_pass_preserves_test_and_artifact_names(self):
+        result = self.read()
+        self.assertEqual(len(result["tests"]), 3)
+        self.assertEqual(result["screenshots"]["cancel-library-unchanged"], "attachments/1.png")
+
+    def test_skipped_or_failed_test_is_not_evidence(self):
+        for status in ("Skipped", "Failed", "Expected Failure"):
+            with self.subTest(status=status), self.assertRaisesRegex(ValueError, "mapped test"):
+                self.cases[0]["result"] = status
+                self.read()
+
+    def test_no_tests_is_not_evidence(self):
+        self.cases.clear()
+        with self.assertRaisesRegex(ValueError, "mapped test"):
+            self.read()
+
+    def test_duplicate_test_is_not_evidence(self):
+        self.cases.append(self.cases[0])
+        with self.assertRaisesRegex(ValueError, "mapped test"):
+            self.read()
+
+    def test_screenshot_must_belong_to_its_test(self):
+        self.manifest[0]["testIdentifier"] = self.cases[0]["nodeIdentifier"]
+        with self.assertRaisesRegex(ValueError, "Missing screenshot"):
+            self.read()
+
+    def test_manifest_does_not_substitute_for_an_artifact(self):
+        (self.folder / "1.png").rename(self.folder / "unexported.png")
+        with self.assertRaisesRegex(ValueError, "Missing screenshot"):
+            self.read()
+
+
+class JourneyTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.runner = {"simulator": "test-device", "commit": "abc", "clean": True, "state": "Booted"}
+
+    def test_rejects_commit_or_worktree_change(self):
+        report = json.dumps({"devices": [{"deviceId": "test-device"}]})
+        for changed in ({"commit": "def", "clean": True}, {"commit": "abc", "clean": False}):
+            with self.subTest(changed=changed), patch.multiple(
+                verify_uni, output=Mock(return_value=report),
+                read_evidence=Mock(return_value={}), revision=Mock(return_value=changed),
+            ), patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
+                result = verify_uni.execute_journey(self.folder, self.runner)
+                self.assertEqual(result["status"], "blocked")
+                self.assertIn("changed", result["error"])
+
+    def test_failed_harness_still_records_evidence_and_cleans_up_owned_simulator(self):
+        self.runner["state"] = "Shutdown"
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 65)), \
+                patch.object(verify_uni, "simulator_details", return_value={"state": "Booted"}), \
+                patch.object(verify_uni, "output") as command:
+            result = verify_uni.execute_journey(self.folder, self.runner)
+        command.assert_called_once_with("xcrun", "simctl", "shutdown", "test-device")
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("65", json.loads(Path(result["evidence"]).read_text())["error"])
