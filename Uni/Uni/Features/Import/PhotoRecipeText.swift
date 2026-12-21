@@ -2,6 +2,7 @@ import CoreTransferable
 import Foundation
 import ImageIO
 import PhotosUI
+import SwiftUI // PhotosPickerItem lives in the PhotosUI + SwiftUI overlay
 import UniformTypeIdentifiers
 import Vision
 

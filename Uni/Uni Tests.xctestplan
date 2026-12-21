@@ -1,0 +1,31 @@
+{
+  "configurations" : [
+    {
+      "id" : "17D5B813-6454-4676-B22B-7C407120DFFD",
+      "name" : "Default",
+      "options" : {}
+    }
+  ],
+  "defaultOptions" : {
+    "maximumTestRepetitions" : 2,
+    "testRepetitionMode" : "retryOnFailure"
+  },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:Uni.xcodeproj",
+        "identifier" : "09E69A0430552DF200BE6700",
+        "name" : "UniTests"
+      }
+    },
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:Uni.xcodeproj",
+        "identifier" : "09E69A0E30552DF200BE6700",
+        "name" : "UniUITests"
+      }
+    }
+  ],
+  "version" : 1
+}

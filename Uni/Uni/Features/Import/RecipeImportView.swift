@@ -329,10 +329,10 @@ struct RecipeImportView: View {
             guard !importer.isImporting, !showsEditor else { return }
             startImport(readPhoto: { try await PhotoRecipeText.read(from: item) })
         }
-        .onDisappear {
-            importTask?.cancel()
-            importer.cancel()
-        }
+        // Close is the only way out while the import runs, and it cancels
+        // it. Cancelling on disappear instead broke the + panel: presenting
+        // removes and re-adds this screen, which cancelled the import.
+        .interactiveDismissDisabled(importer.isImporting)
     }
 
     /// The editor pops up from the bottom of the panel over the import.
