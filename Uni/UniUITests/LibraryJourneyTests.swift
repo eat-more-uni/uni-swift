@@ -36,6 +36,7 @@ final class LibraryJourneyTests: XCTestCase {
         attachScreenshot(app, "weeknight-filter")
         tap(app.buttons["All"])
         XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        XCTAssertTrue(soup.waitForExistence(timeout: 5))
     }
 
     func testCancelThenConfirmRecipeDeletion() {
