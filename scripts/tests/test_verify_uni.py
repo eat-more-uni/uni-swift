@@ -71,6 +71,13 @@ class JourneyTests(unittest.TestCase):
         self.folder = Path(tmp.name)
         self.runner = {"simulator": "test-device", "commit": "abc", "clean": True, "state": "Booted"}
 
+    def test_xcode_can_shut_down_between_state_check_and_cleanup(self):
+        error = subprocess.CalledProcessError(149, "simctl shutdown")
+        with patch.object(verify_uni, "output", side_effect=error), patch.object(
+            verify_uni, "simulator_details", side_effect=[{"state": "Booted"}, {"state": "Shutdown"}]
+        ):
+            verify_uni.restore_shutdown("test-device")
+
     def test_rejects_commit_or_worktree_change(self):
         report = json.dumps({"devices": [{"deviceId": "test-device"}]})
         for changed in ({"commit": "def", "clean": True}, {"commit": "abc", "clean": False}):

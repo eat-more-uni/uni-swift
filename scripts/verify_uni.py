@@ -96,6 +96,16 @@ def read_evidence(report, folder):
     return {"tests": observed, "screenshots": screenshots}
 
 
+def restore_shutdown(simulator):
+    if simulator_details(simulator)["state"] == "Shutdown":
+        return
+    try:
+        output("xcrun", "simctl", "shutdown", simulator)
+    except subprocess.CalledProcessError:
+        if simulator_details(simulator)["state"] != "Shutdown":
+            raise
+
+
 def execute_journey(folder, runner):
     simulator = runner["simulator"]
     env = {**os.environ, "UNI_VERIFY_OUTPUT": str(folder), "UNI_SIMULATOR_ID": simulator,
@@ -123,8 +133,7 @@ def execute_journey(folder, runner):
     finally:
         if runner["state"] == "Shutdown":
             try:
-                if simulator_details(simulator)["state"] != "Shutdown":
-                    output("xcrun", "simctl", "shutdown", simulator)
+                restore_shutdown(simulator)
             except RUN_ERRORS as error:
                 record.update(status="blocked", cleanup_error=str(error))
         if result.is_dir():
