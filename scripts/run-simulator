@@ -1,0 +1,71 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    cat >&2 <<'EOF'
+Usage: scripts/run-simulator [--fixture success|cancel] [-- app launch arguments...]
+
+Builds this worktree's app (Debug, simulator), installs it on a booted iPhone
+simulator and launches it so you can try the change by hand.
+
+  --fixture success|cancel  Start in the fixture kitchen used by the UI
+                            journeys: seeded library, stubbed network, no
+                            backend or sign-in needed.
+  (no --fixture)            Talk to the local backend; run scripts/run-backend
+                            in another terminal first.
+
+UNI_SIMULATOR_ID picks the simulator; otherwise the first available iPhone.
+EOF
+    exit 2
+}
+
+launch_arguments=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --fixture)
+            [ $# -ge 2 ] || usage
+            launch_arguments="--pr-import-fixture $2"
+            shift 2
+            ;;
+        --)
+            shift
+            launch_arguments="$launch_arguments $*"
+            break
+            ;;
+        -h|--help) usage ;;
+        *) usage ;;
+    esac
+done
+
+root=$(git rev-parse --show-toplevel)
+if [ -z "$launch_arguments" ] && [ ! -f "$root/Uni/Local.xcconfig" ]; then
+    echo "Uni/Local.xcconfig is missing: run scripts/run-backend first, or pass --fixture success." >&2
+    exit 1
+fi
+
+simulator=${UNI_SIMULATOR_ID:-$(xcrun simctl list devices available -j | /usr/bin/python3 -c '
+import json, sys
+devices = json.load(sys.stdin)["devices"]
+ids = [d["udid"] for runtime, found in sorted(devices.items(), reverse=True)
+       if "iOS" in runtime for d in found if d["name"].startswith("iPhone")]
+print(ids[0] if ids else "")
+')}
+[ -n "$simulator" ] || { echo "No available iPhone simulator; set UNI_SIMULATOR_ID" >&2; exit 1; }
+
+derived=${UNI_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/UniRunSimulator-$(basename "$root")}
+xcodebuild build \
+    -project "$root/Uni/Uni.xcodeproj" \
+    -scheme "Uni Local" \
+    -configuration Debug \
+    -destination "platform=iOS Simulator,id=$simulator,arch=arm64" \
+    -derivedDataPath "$derived" \
+    -quiet
+
+app="$derived/Build/Products/Debug-iphonesimulator/Uni.app"
+xcrun simctl boot "$simulator" 2>/dev/null || true
+open -a Simulator --args -CurrentDeviceUDID "$simulator"
+xcrun simctl install "$simulator" "$app"
+bundle=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Info.plist")
+xcrun simctl terminate "$simulator" "$bundle" 2>/dev/null || true
+xcrun simctl launch "$simulator" "$bundle" $launch_arguments
+echo "Running $(git -C "$root" rev-parse --short HEAD) on simulator $simulator. Screenshot: xcrun simctl io $simulator screenshot shot.png  Recording: xcrun simctl io $simulator recordVideo clip.mov"
