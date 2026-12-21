@@ -82,6 +82,10 @@ node --test tests/*.test.js
 `.xcode-version`, so a local pass means what a Cloud pass means.
 `UNI_ALLOW_XCODE_MISMATCH=1` runs it anyway, but that result isn't PR evidence.
 
+For targeted UI evidence, see the [Uni verification skill](../.agents/skills/verify-uni/SKILL.md).
+Its CLI checks the simulator and pinned Xcode, runs a mapped journey, then records
+the tested commit and artifacts as JSON. It does not replace the full fast suite.
+
 ## Xcode version
 
 `.xcode-version` pins one Xcode for local runs and every Xcode Cloud workflow.
