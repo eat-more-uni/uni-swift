@@ -1,4 +1,5 @@
 #if DEBUG && targetEnvironment(simulator)
+import CoreGraphics
 import XCTest
 
 @MainActor
@@ -20,7 +21,7 @@ final class LibraryJourneyTests: XCTestCase {
         tap(soupSearchResult(app))
         XCTAssertTrue(app.staticTexts["Carrots"].waitForExistence(timeout: 10))
         tap(app.buttons["Instructions"])
-        XCTAssertTrue(app.staticTexts["Chop the carrots."].waitForExistence(timeout: 10))
+        XCTAssertTrue(labelContaining("Chop the carrots.", in: app).waitForExistence(timeout: 10))
         attachScreenshot(app, "recipe-instructions")
     }
 
@@ -55,9 +56,14 @@ final class LibraryJourneyTests: XCTestCase {
         let app = launchLibrary()
         openSoup(app)
         tap(app.buttons["recipe-cook"])
-        let first = app.staticTexts["Chop the carrots."]
-        XCTAssertTrue(first.waitForExistence(timeout: 10))
-        first.swipeLeft()
+        let progress = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Step")).firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 10))
+        XCTAssertEqual(progress.value as? String, "1 of 2")
+        app.swipeUp()
+        let finalStep = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ AND value == %@", "Step", "2 of 2")).firstMatch
+        XCTAssertTrue(finalStep.waitForExistence(timeout: 10))
         tap(app.buttons["cook-finish"])
         XCTAssertTrue(app.staticTexts["Completed!"].waitForExistence(timeout: 10))
         attachScreenshot(app, "cook-completed")
@@ -142,6 +148,11 @@ final class LibraryJourneyTests: XCTestCase {
         app.launch()
         XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
         return app
+    }
+
+    private func labelContaining(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
     private func recipe(_ title: String, in app: XCUIApplication) -> XCUIElement {
