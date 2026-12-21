@@ -520,6 +520,10 @@ private extension UTType {
 }
 
 struct RecipeEditorView: View {
+    struct MealRecipeHandoff {
+        let saved: (UUID) -> Void
+    }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editor: RecipeEditorViewModel
@@ -553,6 +557,7 @@ struct RecipeEditorView: View {
     /// False while an import builds the editor out of sight; the cover
     /// blooms once it rises.
     let isRaised: Bool
+    let mealRecipe: MealRecipeHandoff?
     let onSaved: () -> Void
 
     init(
@@ -563,6 +568,7 @@ struct RecipeEditorView: View {
         showsImportSummary: Bool = false,
         importWarnings: [String] = [],
         isRaised: Bool = true,
+        mealRecipe: MealRecipeHandoff? = nil,
         onSaved: @escaping () -> Void = {}
     ) {
         self.store = store
@@ -571,6 +577,7 @@ struct RecipeEditorView: View {
         self.importWarnings = importWarnings
         showsSourceURLField = draft != nil || recipe?.sourceURL?.nilIfBlank != nil
         self.isRaised = isRaised
+        self.mealRecipe = mealRecipe
         self.onSaved = onSaved
         if let recipe {
             _editor = State(initialValue: RecipeEditorViewModel(recipe: recipe))
@@ -612,7 +619,7 @@ struct RecipeEditorView: View {
             }
         }
         .navigationBarBackButtonHidden(true)
-        .interactiveDismissDisabled(editor.isDirty)
+        .interactiveDismissDisabled(editor.isDirty || (mealRecipe != nil && editor.isSaving))
         .confirmationDialog(
             exitTitle,
             isPresented: $showsExitConfirmation,
@@ -1239,6 +1246,7 @@ struct RecipeEditorView: View {
     private var topControls: some View {
         HStack(spacing: UniSpace.s2) {
             UniFloatingButton("Close", systemImage: "xmark", action: close)
+                .disabled(mealRecipe != nil && editor.isSaving)
                 .accessibilityIdentifier("recipe-close")
 
             Spacer()
@@ -1255,7 +1263,7 @@ struct RecipeEditorView: View {
                 primaryActionTitle,
                 tint: UniColor.selected,
                 filled: true,
-                widestTitle: "Publish"
+                widestTitle: mealRecipe == nil ? "Publish" : "Save Recipe"
             ) {
                 submit(as: .published)
             }
@@ -1267,7 +1275,8 @@ struct RecipeEditorView: View {
     }
 
     private var primaryActionTitle: String {
-        editor.status == .published ? "Update" : "Publish"
+        if mealRecipe != nil { return "Save Recipe" }
+        return editor.status == .published ? "Update" : "Publish"
     }
 
     private var activeInstructionID: UUID? {
@@ -1547,6 +1556,7 @@ struct RecipeEditorView: View {
         Task {
             guard await editor.confirmCurrentRecipe(using: store) else { return }
             if await editor.save(using: store, status: status) {
+                if status == .published, let id = editor.recipeID { mealRecipe?.saved(id) }
                 onSaved()
                 dismiss()
             }

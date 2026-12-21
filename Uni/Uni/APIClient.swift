@@ -5,6 +5,7 @@ nonisolated enum RecipeError: Error {
     case conflict
     case incomplete([String])
     case importFailed(ImportFailure)
+    case mealPublish(code: String, message: String)
     case offline
     case unauthorized
     case unknown(Error)
@@ -20,6 +21,8 @@ nonisolated enum RecipeError: Error {
             return .conflict
         case "incomplete":
             return .incomplete(envelope?.missing ?? [])
+        case let code? where code.hasPrefix("meal_"):
+            return .mealPublish(code: code, message: envelope?.message ?? "Meal posting is unavailable.")
         case let code? where ImportFailure.codes.contains(code):
             return .importFailed(
                 ImportFailure(
@@ -62,6 +65,8 @@ extension RecipeError: LocalizedError {
             "This recipe is not ready to publish."
         case .importFailed(let failure):
             failure.message
+        case .mealPublish(_, let message):
+            message
         case .offline:
             "You appear to be offline. Check your connection and try again."
         case .unauthorized:
@@ -172,6 +177,20 @@ struct APIClient {
         )
     }
 
+    func mealRecipePreview(id: UUID) async throws -> MealRecipePreview {
+        let (data, _) = try await sendData(
+            method: "GET", path: "v1/social/kitchen-recipes/\(id.uuidString)/meal-preview",
+            body: nil as EmptyRequest?
+        )
+        return try JSONDecoder().decode(MealRecipePreview.self, from: data)
+    }
+
+    func publishMeal(_ submission: MealSubmission) async throws -> UUID {
+        // send decodes with plain JSONDecoder so the explicit meal_id key matches.
+        let result: MealPublishResponse = try await send(method: "POST", path: "v1/social/meals", body: submission)
+        return result.mealID
+    }
+
     private func send<Response: Decodable, Body: Encodable>(
         method: String,
         path: String,
@@ -192,19 +211,21 @@ struct APIClient {
     private func sendData<Body: Encodable>(
         method: String,
         path: String,
-        body: Body
+        body: Body?
     ) async throws -> (Data, HTTPURLResponse) {
         do {
             var request = URLRequest(url: baseURL.appending(path: path))
             request.httpMethod = method
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue(
                 "Bearer \(try await accessToken())",
                 forHTTPHeaderField: "Authorization"
             )
-            let encoder = JSONEncoder()
-            encoder.keyEncodingStrategy = .convertToSnakeCase
-            request.httpBody = try encoder.encode(body)
+            if let body {
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                let encoder = JSONEncoder()
+                encoder.keyEncodingStrategy = .convertToSnakeCase
+                request.httpBody = try encoder.encode(body)
+            }
 
             let (data, response) = try await session.data(for: request)
             guard let response = response as? HTTPURLResponse else {
@@ -223,6 +244,8 @@ struct APIClient {
         }
     }
 }
+
+nonisolated private struct EmptyRequest: Encodable {}
 
 nonisolated struct ImportedCover {
     let data: Data

@@ -1,8 +1,8 @@
 import Foundation
 import Supabase
 
-/// Reads the social publication, never a private RecipeStore row. Bookmarks
-/// are the only client writes, scoped by RLS and unique per cook and recipe.
+/// Reads the social publication, never a private RecipeStore row. Direct
+/// client writes are limited to bookmarks; meal publishing uses APIClient.
 enum SocialFeedClient {
     private static let cookColumns = "id,handle,display_name"
     private static let mealColumns = "id,caption,photo_path,photo_ratio,"
@@ -79,5 +79,9 @@ enum SocialFeedClient {
 enum SocialFeedAvailability {
     static var isEnabled: Bool {
         Bundle.main.object(forInfoDictionaryKey: "UNI_SOCIAL_FEED") as? String == "YES"
+    }
+
+    static var canShowPublisher: Bool {
+        isEnabled && Bundle.main.object(forInfoDictionaryKey: "UNI_SOCIAL_MEAL_PUBLISH") as? String == "YES"
     }
 }

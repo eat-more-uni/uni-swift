@@ -1,6 +1,6 @@
 # Social Feed: TestFlight checklist
 
-This draft is the browse, bookmark, and copy slice. It does not issue invitations or publish from the app. The preview uses separate social records and a separate photo bucket. A private Kitchen recipe never becomes public by being saved, finished, or imported.
+This is the browse, bookmark, and copy checklist. The [meal photo publisher](social-meal-publish.md) has a separate off-by-default switch and rollout checklist. These slices do not issue invitations. Social content uses separate records and a separate photo bucket. A private Kitchen recipe never becomes public by being saved, finished, or imported.
 
 ## Before installing a test build
 
@@ -35,5 +35,5 @@ This exercises production decoding, feed ordering and the draft payload. It does
 ## Still required before release
 
 - Verify real PostgREST relation embeds, SwiftUI and Storage behavior against staging and a native build. Database-level anonymous reads are covered by the migration; the signed-out app entry point is not implemented.
-- Invite redemption, moderation/reporting, owner posting (choose or create a recipe), recipe suggestions from a photo, and relinking are separate slices. Do not seed or migrate real user data as part of this draft.
+- Invite redemption, moderation/reporting, recipe suggestions from a photo, and relinking are separate slices. Do not seed or migrate real user data as part of this draft.
 - Social and direct-media import are separate. TikTok **and** Instagram, plus direct photo, audio and video, need actual end-to-end evidence. A successful caption fixture is not proof that the platform grants usable media. See [import handoff](social-recipe-import-handoff.md).

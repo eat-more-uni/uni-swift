@@ -9,6 +9,7 @@ from .account import router as account_router
 from .auto_annotate import router as auto_annotate_router
 from .deps import current_user
 from .imports import router as import_router
+from .meal_publish import router as meal_publish_router
 from .recipes import RecipeAPIError, error_response, router
 
 app = FastAPI()
@@ -16,6 +17,7 @@ app.include_router(router)
 app.include_router(account_router)
 app.include_router(import_router)
 app.include_router(auto_annotate_router)
+app.include_router(meal_publish_router)
 
 
 @app.exception_handler(RecipeAPIError)

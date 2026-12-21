@@ -3,11 +3,24 @@ import SwiftUI
 import UIKit
 
 struct SocialMealFeedView: View {
-    var cook: SocialCook? = nil
+    let cook: SocialCook?
+    let kitchen: RecipeStore?
+    @Environment(MealFeedRefresh.self) private var feedRefresh: MealFeedRefresh?
+    @State private var composer: MealComposerPresentation?
+
+    init(cook: SocialCook? = nil, kitchen: RecipeStore? = nil) {
+        self.cook = cook
+        self.kitchen = kitchen
+    }
 
     var body: some View {
-        UniScreen(cook?.displayName ?? "Feed", showsBack: cook != nil) {
-            SocialRemote(load: { try await SocialFeedClient.meals(profileID: cook?.id) }, keepsOfflineContent: true) { meals in
+        UniScreen(cook?.displayName ?? "Feed", showsBack: cook != nil, trailing: {
+            if cook == nil, kitchen != nil {
+                MealPostingButton(iconOnly: true) { composer = .init(id: $0) }
+            }
+        }) {
+            SocialRemote(load: { try await SocialFeedClient.meals(profileID: cook?.id) },
+                         keepsOfflineContent: true, refreshID: feedRefresh?.revision) { meals in
                 let sections = SocialFeedSection(meals: meals)
                 ScrollView {
                     VStack(alignment: .leading, spacing: UniSpace.s6) {
@@ -34,6 +47,9 @@ struct SocialMealFeedView: View {
                 .uniEmptyState(UniEmptyState(title: "No meals yet", systemImage: "photo.on.rectangle"), when: meals.isEmpty)
             }
             .id(cook?.id)
+        }
+        .sheet(item: $composer) { presentation in
+            if let kitchen { MealComposerView(actorID: presentation.id, store: kitchen) }
         }
     }
 
@@ -180,6 +196,9 @@ struct OwnSocialMealsView: View {
 
 private struct SharedRecipeView: View {
     let summary: SharedRecipeSummary
+    @State private var composer: MealComposerPresentation?
+
+    init(summary: SharedRecipeSummary) { self.summary = summary }
 
     var body: some View {
         UniScreen(summary.title, showsBack: true) {
@@ -194,11 +213,15 @@ private struct SharedRecipeView: View {
                         }
                         SharedRecipeActions(recipe: recipe)
                             .id(recipe.id)
+                        MealPostingButton { composer = .init(id: $0) }
                         lines("Ingredients", recipe.ingredients)
                         lines("Instructions", recipe.instructions)
                     }
                     .padding(UniSpace.s4)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .sheet(item: $composer) { presentation in
+                    MealComposerView(actorID: presentation.id, sharedRecipe: recipe)
                 }
             }
             .id(summary.id)
@@ -288,9 +311,10 @@ private struct SocialRemote<Value: Sendable, Content: View>: View {
     let load: () async throws -> Value
     var pendingTitle: String? = nil
     var keepsOfflineContent = false
+    var refreshID: UUID? = nil
     @ViewBuilder let content: (Value) -> Content
     @State private var result: Result<Value, Error>?
-    @State private var isLoading = false
+    @State private var loadingTicket: UUID?
 
     var body: some View {
         Group {
@@ -305,12 +329,12 @@ private struct SocialRemote<Value: Sendable, Content: View>: View {
                 }
             }
         }
-        .task { await reload() }
+        .task(id: refreshID) { await reload(replacing: true) }
         .refreshable { await reload() }
     }
 
     @ViewBuilder private var pending: some View {
-        if result == nil || isLoading {
+        if result == nil || loadingTicket != nil {
             ProgressView()
         } else {
             Color.clear.uniEmptyState(UniEmptyState(
@@ -321,16 +345,17 @@ private struct SocialRemote<Value: Sendable, Content: View>: View {
         }
     }
 
-    @MainActor private func reload() async {
-        guard !isLoading else { return }
-        isLoading = true
-        defer { isLoading = false }
+    @MainActor private func reload(replacing: Bool = false) async {
+        guard !Task.isCancelled, replacing || loadingTicket == nil else { return }
+        let ticket = UUID()
+        loadingTicket = ticket
+        defer { if loadingTicket == ticket { loadingTicket = nil } }
         do {
             let value = try await load()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, loadingTicket == ticket else { return }
             result = .success(value)
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, loadingTicket == ticket else { return }
             if keepsOfflineContent, case .success = result,
                SocialRefreshFailure.keepsPreviousContent(error) { return }
             result = .failure(error)
