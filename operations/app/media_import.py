@@ -27,9 +27,15 @@ VISUAL_PRECISION = re.compile(
     r"[\d¼½¾⅐-⅞°º]|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|dozen|half|"
     r"eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|"
     r"fifty|sixty|seventy|eighty|ninety|hundred|thousand|quarter|cups?|teaspoons?|tablespoons?|ounces?|"
-    r"pounds?|grams?|kilograms?|milliliters?|liters?|"
-    r"degrees?|celsius|fahrenheit|seconds?|minutes?|hours?)\b", re.IGNORECASE,
+    r"pounds?|grams?|kilograms?|milliliters?|liters?|tsp|tbsp|oz|lbs?|mg|g|kg|ml|l|"
+    r"degrees?|celsius|fahrenheit|seconds?|minutes?|hours?|doneness|cooked through|fully cooked|"
+    r"safe to eat|medium[- ]rare|well[- ]done)\b", re.IGNORECASE,
 )
+TEXT_QUALIFIER = re.compile(
+    r"\b(?:not|never|without|avoid|omit|skip|unless|only|if|optional(?:ly)?|instead|rather|except)\b"
+    r"|\b\w+n['’]t\b", re.IGNORECASE,
+)
+IMAGE_SIGNATURES = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff"}
 
 
 @dataclass(frozen=True)
@@ -94,24 +100,30 @@ def _input_parts(sources: tuple[Evidence, ...]) -> tuple[MediaParts, MediaParts]
     text_chars = 0
     images = 0
     for source_id, source in enumerate(sources):
+        if not isinstance(source, (TextEvidence, ImageEvidence)):
+            raise _input_error()
         if source.at_ms is not None and (type(source.at_ms) is not int or source.at_ms < 0):
             raise _input_error()
         label = f"Source ID {source_id}, {source.kind}"
         if source.at_ms is not None:
             label += f", at {source.at_ms} ms"
         if isinstance(source, TextEvidence):
-            if source.kind not in {"caption", "transcript", "ocr"}:
+            if source.kind not in {"caption", "transcript", "ocr"} or not isinstance(source.text, str):
                 raise _input_error()
             text_chars += len(source.text)
-            if not source.text.strip() or text_chars > MAX_TEXT_CHARS:
+            if text_chars > MAX_TEXT_CHARS:
                 raise _input_error()
+            if not source.text.strip():
+                continue
             text.append({"type": "input_text", "text": f"{label}:\n{source.text}"})
             continue
         images += 1
         if (
             source.kind not in {"photo", "frame"}
-            or source.mime_type not in {"image/jpeg", "image/png"}
-            or not 0 < len(source.data) <= MAX_IMAGE_BYTES
+            or source.mime_type not in IMAGE_SIGNATURES
+            or not isinstance(source.data, bytes)
+            or len(source.data) > MAX_IMAGE_BYTES
+            or not source.data.startswith(IMAGE_SIGNATURES[source.mime_type])
             or images > MAX_IMAGES
         ):
             raise _input_error()
@@ -120,7 +132,19 @@ def _input_parts(sources: tuple[Evidence, ...]) -> tuple[MediaParts, MediaParts]
             {"type": "input_text", "text": label},
             {"type": "input_image", "image_url": f"data:{source.mime_type};base64,{data}", "detail": "auto"},
         ))
+    if not (text or visual):
+        raise _input_error()
     return text, visual
+
+
+def _supported_quote(value: str, text: str) -> str | None:
+    for sentence in re.split(r"(?<=[.!?])\s+|\r?\n", text):
+        original = " ".join(sentence.split())
+        for quote in re.finditer(rf"(?<![\w./]){re.escape(value)}(?![\w/]|[.,]\d)", original, re.IGNORECASE):
+            omitted = f"{original[:quote.start()]} {original[quote.end():]}"
+            if not TEXT_QUALIFIER.search(omitted):
+                return quote.group()
+    return None
 
 
 def _ground_field(
@@ -135,11 +159,10 @@ def _ground_field(
     if isinstance(source, TextEvidence):
         if route == "visual":
             return None
-        original = " ".join(source.text.split())
-        quote = re.search(rf"(?<![\w./]){re.escape(value)}(?![\w/]|[.,]\d)", original, re.IGNORECASE)
+        quote = _supported_quote(value, source.text)
         if quote is None:
             return None
-        value = quote.group()
+        value = quote
     elif route == "text" or VISUAL_PRECISION.search(value):
         return None
     return MediaRecipeField(value, field.source_id, source.kind, source.at_ms)

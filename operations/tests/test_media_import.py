@@ -26,7 +26,7 @@ def frame():
 
 
 class RecipeTransport:
-    def __init__(self, route, *, unsafe=False, refusal=False, unavailable=False, **output):
+    def __init__(self, route, *, unsafe=False, refusal=False, unavailable=False, confidence=0.97, **output):
         self.requests = []
         self.unavailable = unavailable
         self.answers = [
@@ -40,7 +40,8 @@ class RecipeTransport:
         ]
         self.answers.append(choice("recipe_count", "one"))
         self.answers.append(
-            {"type": "refusal", "name": "evidence_route"} if refusal else choice("evidence_route", route)
+            {"type": "refusal", "name": "evidence_route"}
+            if refusal else {**choice("evidence_route", route), "confidence": confidence}
         )
         self.output = {"recipe_count": "one", "title": None, "ingredients": [], "instructions": [], **output}
 
@@ -118,14 +119,43 @@ def test_spoken_only_transcript_yields_timed_recipe_without_images():
 
 def test_visual_only_leaves_out_unsupported_precision(frame):
     provider = RecipeTransport(
-        "visual", ingredients=[field(0, "Shallots"), field(0, "Half a cup of oil")],
-        instructions=[field(0, "Dice the shallots"), field(0, "Bake at 350 degrees")],
+        "visual", ingredients=[field(0, "Shallots"), field(0, "Half a cup of oil"), field(0, "tbsp of butter")],
+        instructions=[field(0, "Dice the shallots"), field(0, "Bake at 350 degrees"), field(0, "Cook until fully cooked")],
     )
     result = provider.run(frame)
     assert result.evidence_route == "visual"
     assert [item.text for item in result.ingredients] == ["Shallots"]
     assert [item.text for item in result.instructions] == ["Dice the shallots"]
     assert result.partial
+
+
+def test_low_confidence_uses_combined_screened_evidence(frame):
+    provider = RecipeTransport("none", confidence=0.4, instructions=[field(1, "Fold the batter")])
+    result = provider.run(TextEvidence("caption", "Weekend baking"), frame)
+    assert result.evidence_route == "combined"
+    assert result.instructions[0].text == "Fold the batter"
+    decision, extraction = (body for _, body in provider.requests)
+    assert extraction["input"][1]["content"] == decision["input"][0]["content"]
+
+
+def test_ungrounded_substrings_cannot_drop_a_qualifier():
+    provider = RecipeTransport(
+        "text", ingredients=[field(0, "2 cloves of garlic"), field(0, "1 cup rice")],
+        instructions=[field(0, "Warm the chicken for 5 minutes"), field(0, "Mix the rice")],
+    )
+    result = provider.run(TextEvidence(
+        "transcript", "Don't add 2 cloves of garlic. Add 1 cup rice. "
+        "Warm the chicken for 5 minutes only if already cooked. Mix the rice.",
+    ))
+    assert [item.text for item in result.ingredients] == ["1 cup rice"]
+    assert [item.text for item in result.instructions] == ["Mix the rice"]
+
+
+def test_blank_ocr_does_not_prevent_visual_import(frame):
+    provider = RecipeTransport("visual", instructions=[field(1, "Fold the batter")])
+    result = provider.run(TextEvidence("ocr", " "), frame)
+    assert result.instructions[0].source_id == 1
+    assert [part["type"] for part in provider.requests[0][1]["input"][0]["content"]] == ["input_text", "input_image"]
 
 
 @pytest.mark.parametrize(("route", "flags", "code"), [
@@ -153,7 +183,10 @@ def test_no_actionable_fields_is_not_a_recipe(frame):
 
 def test_evidence_bounds_precede_network(frame):
     provider = RecipeTransport("text")
-    for sources in ((), (TextEvidence("caption", "x" * (MAX_TEXT_CHARS + 1)),), (frame,) * (MAX_IMAGES + 1)):
+    for sources in (
+        (), (TextEvidence("caption", "x" * (MAX_TEXT_CHARS + 1)),), (frame,) * (MAX_IMAGES + 1),
+        (ImageEvidence("photo", "image/jpeg", frame.data),),
+    ):
         with pytest.raises(ImportAIError) as failure:
             provider.run(*sources)
         assert failure.value.code == "invalid_media_evidence"

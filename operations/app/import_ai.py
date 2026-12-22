@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 DECISION_MODEL = "gpt-6-luna"
 SAFETY_THRESHOLD = 0.9
 RECIPE_COUNT_THRESHOLD = 0.9
+ROUTE_CONFIDENCE_THRESHOLD = 0.9
 MIN_RECIPE_EVIDENCE = 0.2
 RECIPE_COUNTS = {"none", "one", "multiple", "unclear"}
 QUESTIONS: list[dict[str, Any]] = [
@@ -215,7 +216,8 @@ class OpenAIImportGateway:
                 selection = getattr(choice, "choice", None)
                 if getattr(choice, "type", None) != "choice" or selection not in eligible:
                     raise ValueError("Ineligible evidence route")
-                _choice_confidence(choice)
+                if _choice_confidence(choice) < ROUTE_CONFIDENCE_THRESHOLD:
+                    selection = "combined" if "combined" in eligible else eligible[0]
                 answers = [answer for answer in answers if answer is not choice]
             injection, unsafe, route = _route(answers)
         except ValueError as error:
