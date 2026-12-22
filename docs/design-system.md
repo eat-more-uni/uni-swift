@@ -11,7 +11,7 @@ a value or a control that isn't here, add it here first, then build it.
 ## Principles
 
 - **Photos carry the page.** Chrome stays flat and quiet so recipe covers do
-  the work. Glass appears only on chrome that floats over photos.
+  the work. Glass appears only on floating chrome: the docks and controls over photos.
 - **Name the role, not the value.** Views ask for `UniColor.selected` or
   `UniFont.cardTitle`, never a hex code or a point size.
 - **One way to do each thing.** One press style per kind of control, one sheet
@@ -195,7 +195,7 @@ All live in `Uni/Uni/Features/Shared/` and appear in the component catalog
   active.
 - **`UniToggleIconButton`** is an outlined symbol that fills in `tint` while
   on, with a bounce and a selection tick as it changes. Save uses it, in
-  teal; later row actions like like and share will too.
+  teal; later row actions such as share will too.
 - **`UniTagChip`** is a capsule filter tag, filled when selected.
 - **`UniSegmentedPicker`** switches between a few pages of one thing, like a
   recipe's ingredients and instructions: segments in a capsule track, the
