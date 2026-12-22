@@ -19,6 +19,7 @@ struct BackspaceTextField: UIViewRepresentable {
         field.font = .preferredFont(forTextStyle: .body)
         field.textColor = .label
         field.placeholder = placeholder
+        field.accessibilityIdentifier = "kitchen-search-query"
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         Task { @MainActor [weak field] in
             field?.becomeFirstResponder()
@@ -235,6 +236,7 @@ struct KitchenSearchDropdown: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("kitchen-search-result-\(result.recipe.id)")
     }
 
     private var noMatches: some View {

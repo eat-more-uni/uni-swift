@@ -1,0 +1,217 @@
+#if DEBUG && targetEnvironment(simulator)
+import CoreGraphics
+import XCTest
+
+@MainActor
+final class LibraryJourneyTests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    func testReadRecipeFromIngredientSearch() {
+        let app = launchLibrary()
+        tap(app.buttons["Search Kitchen"])
+        let search = app.textFields["kitchen-search-query"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.typeText("unfindable")
+        XCTAssertTrue(app.staticTexts["No matching recipes"].waitForExistence(timeout: 5))
+        tap(app.buttons["Clear search"])
+        search.typeText("carrots")
+        XCTAssertTrue(app.staticTexts["Ingredient · Carrots"].waitForExistence(timeout: 5))
+        tap(soupSearchResult(app))
+        XCTAssertTrue(app.staticTexts["Carrots"].waitForExistence(timeout: 10))
+        tap(app.buttons["Instructions"])
+        XCTAssertTrue(labelContaining("Chop the carrots.", in: app).waitForExistence(timeout: 10))
+        attachScreenshot(app, "recipe-instructions")
+    }
+
+    func testFilterByTagAndRestoreLibrary() {
+        let app = launchLibrary()
+        let soup = recipe("Seeded soup", in: app)
+        let toast = recipe("Seeded toast", in: app)
+        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        tap(app.buttons["Weeknight"])
+        XCTAssertTrue(toast.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(soup.exists)
+        attachScreenshot(app, "weeknight-filter")
+        tap(app.buttons["All"])
+        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        XCTAssertTrue(soup.waitForExistence(timeout: 5))
+    }
+
+    func testCancelThenConfirmRecipeDeletion() {
+        let app = launchLibrary()
+        openSoup(app)
+        openDeleteConfirmation(app)
+        tap(app.buttons["Cancel"])
+        XCTAssertTrue(app.staticTexts["Delete Seeded soup?"].waitForNonExistence(timeout: 5))
+        tap(app.buttons["Back"])
+        XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(recipe("Seeded toast", in: app).exists)
+        openSoup(app)
+        openDeleteConfirmation(app)
+        tap(app.buttons["Delete"])
+        XCTAssertTrue(app.buttons["library-new-recipe"].waitForExistence(timeout: 10))
+        XCTAssertTrue(recipe("Seeded soup", in: app).waitForNonExistence(timeout: 5))
+        XCTAssertTrue(recipe("Seeded toast", in: app).exists)
+        attachScreenshot(app, "recipe-deleted")
+    }
+
+    func testAdvanceAndFinishCookMode() {
+        let app = launchLibrary()
+        openSoup(app)
+        tap(app.buttons["recipe-cook"])
+        let progress = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Step")).firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 10))
+        XCTAssertEqual(progress.value as? String, "1 of 2")
+        app.swipeUp()
+        let finalStep = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ AND value == %@", "Step", "2 of 2")).firstMatch
+        XCTAssertTrue(finalStep.waitForExistence(timeout: 10))
+        tap(app.buttons["cook-finish"])
+        XCTAssertTrue(app.staticTexts["Completed!"].waitForExistence(timeout: 10))
+        attachScreenshot(app, "cook-completed")
+    }
+
+    func testFileAndUnfileRecipe() {
+        let app = launchLibrary()
+        openSoup(app)
+        setFolderMembership(app, assigned: true)
+        tap(app.buttons["Back"])
+        openFolder(app)
+        XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
+        attachScreenshot(app, "recipe-in-folder")
+        tap(app.buttons["Back"])
+        openSoup(app)
+        setFolderMembership(app, assigned: false)
+        tap(app.buttons["Back"])
+        openFolder(app)
+        XCTAssertTrue(app.staticTexts["Empty folder"].waitForExistence(timeout: 10))
+        tap(app.buttons["Back"])
+        XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
+    }
+
+    func testSaveReopenAndPublishEditedDraft() {
+        let app = launchLibrary()
+        tap(app.buttons["library-new-recipe"])
+        tap(app.descendants(matching: .any)["library-drafts"].firstMatch)
+        openDraft(app)
+        let title = app.textFields["recipe-title"]
+        append(" edited", to: title)
+        XCTAssertEqual(title.value as? String, "Fixture draft edited")
+        title.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        tap(app.buttons["Ingredients"])
+        let ingredient = app.textFields["recipe-ingredient-00000000-0000-0000-0000-000000000051"]
+        tap(ingredient)
+        ingredient.typeText(" chopped ")
+        let editedIngredient = trimmedValue(of: ingredient)
+        XCTAssertTrue(["Carrots chopped", "chopped Carrots"].contains(editedIngredient))
+        tap(app.buttons["recipe-close"])
+        tap(app.buttons["Save draft"])
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10))
+        openDraft(app)
+        XCTAssertEqual(title.value as? String, "Fixture draft edited")
+        tap(app.buttons["Ingredients"])
+        XCTAssertTrue(ingredient.waitForExistence(timeout: 5))
+        XCTAssertEqual(trimmedValue(of: ingredient), editedIngredient)
+        tap(app.buttons["recipe-publish"])
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["No drafts"].waitForExistence(timeout: 5))
+        tap(app.buttons["Close drafts"])
+        tap(app.buttons["Search Kitchen"])
+        let query = app.textFields["kitchen-search-query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        query.typeText("Fixture draft edited")
+        XCTAssertTrue(app.staticTexts["1 recipe"].waitForExistence(timeout: 5))
+        tap(app.buttons["kitchen-search-result-00000000-0000-0000-0000-000000000005"])
+        XCTAssertTrue(labelContaining(editedIngredient, in: app).waitForExistence(timeout: 10))
+        attachScreenshot(app, "published-draft")
+    }
+
+    private func append(_ suffix: String, to element: XCUIElement) {
+        tap(element)
+        element.typeText(suffix)
+    }
+
+    private func trimmedValue(of element: XCUIElement) -> String {
+        (element.value as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func openDraft(_ app: XCUIApplication) {
+        tap(app.descendants(matching: .any)["draft-recipe-00000000-0000-0000-0000-000000000005"].firstMatch)
+        XCTAssertTrue(app.textFields["recipe-title"].waitForExistence(timeout: 10))
+    }
+
+    private func setFolderMembership(_ app: XCUIApplication, assigned: Bool) {
+        tap(app.buttons["recipe-save"])
+        let heading = app.staticTexts["Save to folders"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 10))
+        let folder = app.buttons["folder-membership-Fixture favorites"]
+        XCTAssertEqual(folder.isSelected, !assigned)
+        tap(folder)
+        XCTAssertTrue(folder.wait(for: \.isSelected, toEqual: assigned, timeout: 5))
+        let start = heading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.94)))
+        XCTAssertTrue(heading.waitForNonExistence(timeout: 5))
+    }
+
+    private func openFolder(_ app: XCUIApplication) {
+        let folder = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Fixture favorites,")).firstMatch
+        tap(folder)
+    }
+
+    private func launchLibrary() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--pr-import-fixture", "library"]
+        app.launch()
+        XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
+        return app
+    }
+
+    private func labelContaining(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    private func recipe(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+    }
+
+    private func openSoup(_ app: XCUIApplication) {
+        tap(app.buttons["Search Kitchen"])
+        let query = app.textFields["kitchen-search-query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        query.typeText("Seeded soup")
+        XCTAssertTrue(app.staticTexts["Title match"].waitForExistence(timeout: 5))
+        tap(soupSearchResult(app))
+        XCTAssertTrue(app.buttons["recipe-cook"].waitForExistence(timeout: 10))
+    }
+
+    private func soupSearchResult(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons["kitchen-search-result-00000000-0000-0000-0000-000000000001"]
+    }
+
+    private func openDeleteConfirmation(_ app: XCUIApplication) {
+        tap(app.buttons["Recipe options"])
+        tap(app.buttons["panel-action-Delete recipe"])
+        XCTAssertTrue(app.staticTexts["Delete Seeded soup?"].waitForExistence(timeout: 5))
+    }
+
+    private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 10),
+                      "Not hittable: \(element)", file: file, line: line)
+        element.tap()
+    }
+
+    private func attachScreenshot(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+#endif

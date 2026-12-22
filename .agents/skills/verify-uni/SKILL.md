@@ -17,7 +17,7 @@ Set `UNI_SIMULATOR_ID` to the chosen simulator UUID first. `doctor` reports Xcod
 
 ## Drive
 
-Pick the affected user path from the [feature map](features/README.md) and run the mapped command. Do not bypass the UI with state setters or production data. Keep the full fast suite in Xcode Cloud and use `scripts/integration` separately when the change needs real local database evidence.
+Pick the affected user path from the [feature map](features/README.md). `python3 scripts/verify_uni.py list` shows the selectable journeys and expected attachments without requiring a simulator. Run `python3 scripts/verify_uni.py run <journey>` with the simulator set above; use `run all` to collect all mapped fixture journeys in one invocation. `all` means the CLI map, not every product path. Use the coverage gaps in the map to pick separate checks. Do not bypass the UI with state setters or production data. Keep the full fast suite in Xcode Cloud and use `scripts/integration` separately when the change needs real local database evidence.
 
 ## Evidence and cleanup
 
