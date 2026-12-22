@@ -115,8 +115,10 @@ A PR may merge without Anlon when all of these hold:
   A missing check is not a pass.
 - An independent review of that exact head found nothing unresolved.
 - It does not carry the `needs-human-review` label. Apply the label when the PR
-  needs a manual step: a hosted Supabase or dashboard change, a new secret, an
-  Xcode Cloud setting, or a product decision still open.
+  needs a manual step: a dashboard change, a new secret, an Xcode Cloud setting,
+  or a product decision still open. A Supabase migration is not a manual step:
+  it deploys on merge, so label the PR `supabase-change` instead. That label
+  records the change and does not block the merge.
 - If it is stacked, its parent is merged first. Merge a parent with a merge
   commit so the child keeps a clean diff, retarget the child to `main`, and wait
   for fresh green checks and review on the child's head.
@@ -139,6 +141,7 @@ Supabase GitHub integration, so a migration is live as soon as its PR merges.
   PRIMARY KEY to an existing column, and UPDATE or DELETE without WHERE. A
   destructive migration that is intended carries a `-- allow-destructive:
   <reason>` line and the `needs-human-review` label.
+- A PR that adds a migration carries the `supabase-change` label.
 - **Migration deploy watch** runs after a push to `main` that changes
   migrations. It waits up to 15 minutes for the Supabase check on that commit
   and opens an issue if it did not succeed. Stop merging migrations until the
