@@ -102,11 +102,14 @@ final class RecipeEditorViewModel {
 
     private var needsInitialLoad: Bool
     private var loadedSnapshot: RecipeSnapshot?
+    private var newRecipeOrigin: RecipeOrigin?
+    private var copiedFromRecipeID: UUID?
 
     init(recipe: Recipe? = nil) {
         recipeID = recipe?.id
         expectedVersion = recipe?.version
         needsInitialLoad = recipe != nil
+        newRecipeOrigin = recipe == nil ? .original : nil
         if let recipe {
             apply(recipe)
             needsInitialLoad = true
@@ -121,6 +124,8 @@ final class RecipeEditorViewModel {
         sourceName = draft.sourceName
         notes = draft.notes ?? ""
         tags = draft.tags
+        newRecipeOrigin = draft.origin
+        copiedFromRecipeID = draft.copiedFromRecipeID
         ingredients = draft.ingredients.map(EditableIngredient.init)
         instructions = draft.instructions.map(EditableInstruction.init)
         status = draft.status
@@ -391,6 +396,8 @@ final class RecipeEditorViewModel {
 
     private func apply(_ recipe: Recipe) {
         recipeID = recipe.id
+        newRecipeOrigin = nil
+        copiedFromRecipeID = nil
         expectedVersion = recipe.version
         status = recipe.status
         coverPath = recipe.coverPath
@@ -416,6 +423,8 @@ final class RecipeEditorViewModel {
             sourceName: sourceName,
             notes: notes.nilIfBlank,
             status: status,
+            origin: newRecipeOrigin,
+            copiedFromRecipeID: copiedFromRecipeID,
             tags: tags,
             ingredients: ingredients.map {
                 IngredientWrite(

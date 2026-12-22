@@ -19,10 +19,11 @@ update uni_social_private.rollout set mode = 'open', rules_version = 1;
 insert into public.social_profiles (id, user_id, handle, display_name, accepted_rules_version, rules_accepted_at) values
   (pg_temp.meal_test_id(11), pg_temp.meal_test_id(1), 'meal_a', 'Meal A', 1, now()),
   (pg_temp.meal_test_id(12), pg_temp.meal_test_id(2), 'meal_b', 'Meal B', 1, now());
-insert into public.recipes (id, user_id, title, notes) values
-  (pg_temp.meal_test_id(21), pg_temp.meal_test_id(1), 'Lunch', 'Private note'),
-  (pg_temp.meal_test_id(22), pg_temp.meal_test_id(2), 'Other kitchen', null),
-  (pg_temp.meal_test_id(23), pg_temp.meal_test_id(1), 'Incomplete draft', null);
+insert into public.recipes (id, user_id, title, notes, status) values
+  (pg_temp.meal_test_id(21), pg_temp.meal_test_id(1), 'Lunch', 'Private note', 'published'),
+  (pg_temp.meal_test_id(22), pg_temp.meal_test_id(2), 'Other kitchen', null, 'published'),
+  (pg_temp.meal_test_id(23), pg_temp.meal_test_id(1), 'Incomplete recipe', null, 'published'),
+  (pg_temp.meal_test_id(24), pg_temp.meal_test_id(1), 'Draft', null, 'draft');
 insert into public.recipe_ingredients (recipe_id, user_id, position, text) values
   (pg_temp.meal_test_id(21), pg_temp.meal_test_id(1), 1, ' Tomatoes '),
   (pg_temp.meal_test_id(21), pg_temp.meal_test_id(1), 0, ' Bread '),
@@ -60,6 +61,7 @@ select throws_ok('select pg_temp.post_meal(1,31,null,21,preview => null)', '2202
 select throws_ok('select pg_temp.post_meal(1,36,null,21)', '22023', null, 'cannot publish without a staged photo');
 select throws_ok('select pg_temp.post_meal(2,31,null,21)', 'P0002', null, 'an invite cannot publish another private recipe');
 select throws_ok('select pg_temp.post_meal(1,31,null,23)', '23514', null, 'an incomplete recipe cannot be shared');
+select throws_ok('select pg_temp.post_meal(1,31,null,24)', 'P0002', null, 'a draft cannot be shared');
 select throws_ok('select pg_temp.post_meal(1,31,null,21,null,10)', '23514', null, 'invalid photo geometry fails the whole write');
 select throws_ok($$select pg_temp.post_meal(1,34,null,21,preview =>
   '{"title":"Lunch","ingredients":["Bread"],"instructions":["Toast.","Serve."]}')$$,

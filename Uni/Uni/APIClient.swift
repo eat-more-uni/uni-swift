@@ -314,6 +314,7 @@ nonisolated private struct RecipeUpdate: Encodable {
     let sourceName: String?
     let notes: String?
     let status: RecipeStatus
+    let socialAudience: RecipeSocialAudience?
     let tags: [String]
     let ingredients: [IngredientWrite]
     let instructions: [InstructionWrite]
@@ -325,6 +326,7 @@ nonisolated private struct RecipeUpdate: Encodable {
         sourceName = values.sourceName
         notes = values.notes
         status = values.status
+        socialAudience = values.socialAudience
         tags = values.tags
         ingredients = values.ingredients
         instructions = values.instructions

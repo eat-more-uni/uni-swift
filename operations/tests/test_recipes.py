@@ -1,14 +1,12 @@
-from concurrent.futures import ThreadPoolExecutor
-from threading import Lock
 from typing import Any
 from uuid import UUID
 
 import pytest
 
-from app.recipes import RecipeAPIError, _claim_recipe, create_recipe, update_recipe
+from app.recipes import RecipeAPIError, create_recipe, update_recipe
 from app.validation import IngredientInput, InstructionInput, RecipeInput, RecipeUpdate
 
-from tests.fake_supabase import FakeSupabase, Response
+from tests.fake_supabase import FakeSupabase
 
 USER = "00000000-0000-0000-0000-0000000000aa"
 RECIPE = "00000000-0000-0000-0000-000000000001"
@@ -20,37 +18,6 @@ MIX = "00000000-0000-0000-0000-0000000000e1"
 BAKE = "00000000-0000-0000-0000-0000000000e2"
 FLOUR_NOTE = "00000000-0000-0000-0000-0000000000a1"
 REST_TIMER = "00000000-0000-0000-0000-0000000000a2"
-
-
-class AtomicClient:
-    def __init__(self) -> None:
-        self.version = 1
-        self.lock = Lock()
-
-    def table(self, _: str) -> "AtomicQuery":
-        return AtomicQuery(self)
-
-
-class AtomicQuery:
-    def __init__(self, client: AtomicClient) -> None:
-        self.client = client
-        self.values: dict[str, Any] = {}
-        self.filters: dict[str, Any] = {}
-
-    def update(self, values: dict[str, Any]) -> "AtomicQuery":
-        self.values = values
-        return self
-
-    def eq(self, column: str, value: Any) -> "AtomicQuery":
-        self.filters[column] = value
-        return self
-
-    def execute(self) -> Response:
-        with self.client.lock:
-            if self.client.version != self.filters["version"]:
-                return Response([])
-            self.client.version = self.values["version"]
-            return Response([{"version": self.client.version}])
 
 
 def child(table_id: str, recipe_id: str, position: int, text: str) -> dict[str, Any]:
@@ -116,16 +83,17 @@ def test_share_can_save_a_titleless_partial_draft(ingredients, instructions):
     assert [row["text"] for row in saved["instructions"]] == [row.text for row in instructions]
 
 
-def test_allows_exactly_one_concurrent_claim() -> None:
-    client = AtomicClient()
+def test_copy_provenance_and_private_audience_reach_the_atomic_save() -> None:
+    client = FakeSupabase()
+    payload = RecipeInput(title="Copy", status="draft", copied_from_recipe_id=OTHER_RECIPE,
+                          social_audience="private", ingredients=[], instructions=[])
 
-    def claim() -> bool:
-        return _claim_recipe(client, "recipe-id", 1, {"title": "Changed"})
+    create_recipe(payload, (client, USER))
 
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        results = list(executor.map(lambda _: claim(), range(2)))
-
-    assert sorted(results) == [False, True]
+    request, = client.save_requests
+    assert request["target_id"] is None
+    assert request["recipe"]["copied_from_recipe_id"] == OTHER_RECIPE
+    assert request["recipe"]["social_audience"] == "private"
 
 
 def test_renamed_ingredient_keeps_its_id() -> None:

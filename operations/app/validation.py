@@ -56,6 +56,9 @@ class RecipeInput(BaseModel):
     source_name: str | None = None
     notes: str | None = None
     status: Literal["draft", "published"] = "draft"
+    social_audience: Literal["private", "public"] | None = None
+    origin: Literal["original", "import"] | None = None
+    copied_from_recipe_id: UUID | None = None
     tags: list[str] = Field(default_factory=list)
     ingredients: list[IngredientInput] = Field(default_factory=list)
     instructions: list[InstructionInput] = Field(default_factory=list)
@@ -83,9 +86,23 @@ class RecipeInput(BaseModel):
                 raise ValueError(f"two {kind}s share an id")
         return self
 
+    @model_validator(mode="after")
+    def validate_social_intent(self) -> Self:
+        if self.social_audience == "public" and self.status == "draft":
+            raise ValueError("drafts cannot be public")
+        if self.origin is not None and self.copied_from_recipe_id is not None:
+            raise ValueError("a copy gets its origin from the shared recipe")
+        return self
+
 
 class RecipeUpdate(RecipeInput):
     expected_version: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def preserve_origin(self) -> Self:
+        if self.origin is not None or self.copied_from_recipe_id is not None:
+            raise ValueError("recipe origin cannot be changed")
+        return self
 
 
 class RecipeDelete(BaseModel):

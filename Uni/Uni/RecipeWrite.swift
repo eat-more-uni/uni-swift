@@ -6,6 +6,9 @@ nonisolated struct RecipeWrite: Encodable {
     let sourceName: String?
     let notes: String?
     let status: RecipeStatus
+    let origin: RecipeOrigin?
+    let copiedFromRecipeID: UUID?
+    let socialAudience: RecipeSocialAudience?
     let tags: [String]
     let ingredients: [IngredientWrite]
     let instructions: [InstructionWrite]
@@ -16,6 +19,9 @@ nonisolated struct RecipeWrite: Encodable {
         sourceName: String?,
         notes: String?,
         status: RecipeStatus,
+        origin: RecipeOrigin? = nil,
+        copiedFromRecipeID: UUID? = nil,
+        socialAudience: RecipeSocialAudience? = nil,
         tags: [String] = [],
         ingredients: [IngredientWrite],
         instructions: [InstructionWrite]
@@ -25,6 +31,9 @@ nonisolated struct RecipeWrite: Encodable {
         self.sourceName = sourceName
         self.notes = notes
         self.status = status
+        self.origin = origin
+        self.copiedFromRecipeID = copiedFromRecipeID
+        self.socialAudience = socialAudience
         self.tags = tags
         self.ingredients = ingredients
         self.instructions = instructions
@@ -36,10 +45,24 @@ nonisolated struct RecipeWrite: Encodable {
         sourceName = recipe.sourceName
         notes = recipe.notes
         status = recipe.status
+        origin = nil
+        copiedFromRecipeID = nil
+        socialAudience = nil
         tags = recipe.tags
         ingredients = recipe.ingredients.map(IngredientWrite.init)
         instructions = recipe.instructions.map(InstructionWrite.init)
     }
+}
+
+nonisolated enum RecipeOrigin: String, Codable, Sendable {
+    case original
+    case imported = "import"
+    case copy
+}
+
+nonisolated enum RecipeSocialAudience: String, Codable, Sendable {
+    case `private`
+    case `public`
 }
 
 nonisolated struct IngredientWrite: Encodable {

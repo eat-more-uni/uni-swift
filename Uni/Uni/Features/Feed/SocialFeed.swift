@@ -22,6 +22,18 @@ nonisolated struct SharedRecipe: Decodable, Identifiable, Sendable {
     let ingredients: [String]
     let instructions: [String]
     let cook: SocialCook
+    let tags: [String]?
+    let origin: RecipeOrigin?
+    let adaptedFrom: String?
+    let sourceName: String?
+    let sourceURL: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, ingredients, instructions, cook, tags, origin
+        case adaptedFrom = "adapted_from"
+        case sourceName = "source_name"
+        case sourceURL = "source_url"
+    }
 
     /// Prefill a new Kitchen draft, not an update to this public recipe.
     func makeKitchenDraft() -> RecipeWrite {
@@ -31,6 +43,8 @@ nonisolated struct SharedRecipe: Decodable, Identifiable, Sendable {
             sourceName: nil,
             notes: nil,
             status: .draft,
+            copiedFromRecipeID: id,
+            tags: tags ?? [],
             ingredients: ingredients.map { IngredientWrite(id: UUID(), text: $0, quantity: nil, unit: nil) },
             instructions: instructions.map { InstructionWrite(id: UUID(), text: $0) }
         )

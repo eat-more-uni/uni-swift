@@ -88,6 +88,7 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
             sourceName: sourceName,
             notes: notes,
             status: .draft,
+            origin: .imported,
             ingredients: ingredients.map {
                 IngredientWrite(id: UUID(), text: $0.text, quantity: $0.quantity, unit: $0.unit)
             },
