@@ -6,14 +6,16 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
+UNI = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(UNI.parent))
+
 from scripts.verify_uni import mapped_tests
 
-
-UNI = Path(__file__).resolve().parents[2]
 SCRIPTS = UNI / "ci_scripts"
 PRE_BUILD = SCRIPTS / "ci_pre_xcodebuild.sh"
 SCHEMES = UNI / "Uni.xcodeproj/xcshareddata/xcschemes"
