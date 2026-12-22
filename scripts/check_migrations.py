@@ -12,7 +12,7 @@ DO_WRAPPER = re.compile(r"\bdo\s+(?:language\s+\w+\s+)?(\$[A-Za-z_]*\$)(.*?)\1",
 LINE_COMMENT = re.compile(r"--[^\n]*")
 BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 INNERMOST_PARENS = re.compile(r"\([^()]*\)")
-STATEMENT_START = r"(?:^|\b(?:begin|then|else|as)\s)"
+STATEMENT_START = r"(?:^|\b(?:begin|then|else|as)\s+)"
 ALTER_TABLE = r"\balter\s+table\b.*"
 DESTRUCTIVE = (
     ("drops a table", False, re.compile(r"\bdrop\s+table\b")),
