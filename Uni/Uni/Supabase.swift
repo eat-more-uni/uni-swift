@@ -25,7 +25,10 @@ enum Secrets {
 
 let supabase: SupabaseClient = {
   #if DEBUG && targetEnvironment(simulator)
-  precondition(PRImportFixture.current == nil, "Supabase is unavailable in the PR import journey")
+  precondition(
+    PRImportFixture.current == nil && SocialMembershipFixture.current == nil,
+    "Supabase is unavailable in fixture journeys"
+  )
   #endif
   return SupabaseClient(
     supabaseURL: URL(string: Secrets.supabaseURL)!,

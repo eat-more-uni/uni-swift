@@ -7,7 +7,8 @@ nonisolated func isUsableSession(present: Bool, expired: Bool) -> Bool {
 
 struct AppView: View {
     @State private var accountID: UUID?
-    @State private var socialAccountID: UUID?
+    @State private var membership = SocialMembership(services: .live)
+    @State private var invites = SocialInviteInbox()
     @Environment(\.scenePhase) private var scenePhase
     /// False until the first auth event says whether a session exists.
     @State private var hasCheckedSession = false
@@ -20,7 +21,9 @@ struct AppView: View {
             if let accountID {
                 MainTabView()
                     .id(accountID)
-                    .environment(\.eligibleSocialAccountID, socialAccessAccount == socialAccountID ? socialAccountID : nil)
+                    .environment(\.eligibleSocialAccountID, membership.eligibleAccountID)
+                    .environment(\.socialMembership, membership)
+                    .environment(invites)
             } else {
                 AuthView()
             }
@@ -28,15 +31,11 @@ struct AppView: View {
         .environment(\.isLaunching, isLaunching)
         .onPreferenceChange(LaunchMascotFrameKey.self) { launchTarget = $0 }
         .task(id: socialAccessAccount) { [account = socialAccessAccount] in
+            membership.transition(to: account)
             guard let account else { return }
-            while !Task.isCancelled {
-                let eligible = (try? await SocialFeedClient.isEligible(account: account)) == true
-                guard !Task.isCancelled, account == socialAccessAccount else { return }
-                socialAccountID = eligible ? account : nil
-                do { try await Task.sleep(for: .seconds(30)) } catch { return }
-            }
+            await membership.monitor(account: account)
         }
-        .onChange(of: socialAccessAccount) { socialAccountID = nil }
+        .onOpenURL { invites.receive($0) }
         .overlay {
             if isLaunching {
                 LaunchCover(isReady: hasCheckedSession, target: launchTarget) { isLaunching = false }
@@ -68,7 +67,7 @@ struct AppView: View {
     }
 
     private var socialAccessAccount: UUID? {
-        guard scenePhase == .active, SocialFeedAvailability.isEnabled else { return nil }
+        guard scenePhase != .background, SocialFeedAvailability.isEnabled else { return nil }
         return accountID
     }
 }
