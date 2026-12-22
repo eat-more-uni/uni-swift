@@ -392,6 +392,7 @@ struct ShareImportClient {
         let sourceName: String?
         let notes: String?
         let status: String
+        let origin = "import"
         let ingredients: [Ingredient]
         let instructions: [Instruction]
 

@@ -32,7 +32,8 @@ enum SocialFeedClient {
 
     static func recipe(id: UUID) async throws -> SharedRecipe {
         try await supabase.from("social_recipes")
-            .select("id,title,ingredients,instructions,cook:social_profiles!social_recipes_profile_id_fkey(\(cookColumns))")
+            .select("id,title,ingredients,instructions,tags,origin,adapted_from,source_name,source_url,"
+                + "cook:social_profiles!social_recipes_profile_id_fkey(\(cookColumns))")
             .eq("id", value: id.uuidString)
             .single().execute().value
     }

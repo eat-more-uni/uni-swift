@@ -6,11 +6,13 @@ import Foundation
 
 nonisolated struct RecipeWrite {
     enum Status { case draft }
+    enum Origin { case imported }
     let title: String
     let sourceURL: String?
     let sourceName: String?
     let notes: String?
     let status: Status
+    let origin: Origin
     let ingredients: [IngredientWrite]
     let instructions: [InstructionWrite]
 }

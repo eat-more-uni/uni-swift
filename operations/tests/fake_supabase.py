@@ -37,7 +37,7 @@ def parse_embeds(columns: str) -> list[Embed]:
 
 
 class Response:
-    def __init__(self, data: list[dict[str, Any]]) -> None:
+    def __init__(self, data: list[dict[str, Any]] | dict[str, Any]) -> None:
         self.data = data
 
 
@@ -52,6 +52,13 @@ class FakeSupabase:
         }
         self.tables.update(deepcopy(tables or {}))
         self.writes: list[tuple[str, str]] = []
+        self.save_requests: list[dict[str, Any]] = []
+        self.user_id = "00000000-0000-0000-0000-0000000000aa"
+
+    def rpc(self, name: str, params: dict[str, Any]) -> "FakeRecipeSave":
+        assert name == "save_kitchen_recipe"
+        self.save_requests.append(deepcopy(params))
+        return FakeRecipeSave(self, params)
 
     def table(self, name: str) -> "FakeQuery":
         return FakeQuery(self, name)
@@ -68,6 +75,44 @@ class FakeSupabase:
                 children = deepcopy(self.rows(child_table, **{JOINS[(table, child_table)]: row["id"]}))
                 self.embed(child_table, children, nested)
                 row[alias] = children
+
+
+class FakeRecipeSave:
+    def __init__(self, client: FakeSupabase, params: dict[str, Any]) -> None:
+        self.client = client
+        self.params = params
+
+    def execute(self) -> Response:
+        payload = deepcopy(self.params["recipe"])
+        ingredients = payload.pop("ingredients")
+        instructions = payload.pop("instructions")
+        tags = payload.pop("tags")
+        annotations = [
+            {**annotation, "instruction_id": step["id"]}
+            for step in instructions for annotation in step.pop("annotations")
+        ]
+        recipe_id = self.params["target_id"]
+        if recipe_id is None:
+            recipe_id = str(uuid4())
+            self.client.tables["recipes"].append({"id": recipe_id, "user_id": self.client.user_id, "version": 1} | payload)
+        else:
+            existing = self.client.rows("recipes", id=recipe_id, user_id=self.client.user_id)
+            version = existing[0]["version"] if existing else None
+            if version != self.params["expected_version"]:
+                return Response({"current_version": version})
+            existing[0].update(payload | {"version": version + 1})
+        self.client.writes.append(("rpc", "save_kitchen_recipe"))
+        replacement_rows: tuple[tuple[str, list[dict[str, Any]]], ...] = (
+            ("recipe_ingredients", [{**row, "position": i} for i, row in enumerate(ingredients)]),
+            ("recipe_instructions", [{**row, "position": i} for i, row in enumerate(instructions)]),
+            ("recipe_tags", [{"name": tag} for tag in tags]),
+            ("instruction_annotations", annotations),
+        )
+        for table, rows in replacement_rows:
+            self.client.tables[table] = [row for row in self.client.tables[table] if row["recipe_id"] != recipe_id] + [
+                {**row, "recipe_id": recipe_id, "user_id": self.client.user_id} for row in rows
+            ]
+        return Response({"id": recipe_id})
 
 
 class FakeQuery:
