@@ -4,6 +4,7 @@ import SwiftUI
 
 extension EnvironmentValues {
     @Entry var eligibleSocialAccountID: UUID? = nil
+    @Entry var socialMealLoader: @MainActor (UUID?) async throws -> [SocialMeal] = { try await SocialFeedClient.meals(profileID: $0) }
 }
 
 /// Reads the social publication, never a private RecipeStore row. Direct

@@ -96,6 +96,7 @@ struct SocialMembershipFixtureRoot: View {
         MainTabView(store: fixture.store, services: fixture.services)
             .environment(\.eligibleSocialAccountID, membership.eligibleAccountID)
             .environment(\.socialMembership, membership)
+            .environment(\.socialMealLoader, { _ in [] })
             .task {
                 membership.transition(to: SocialMembershipFixture.account)
                 await membership.monitor(account: SocialMembershipFixture.account)

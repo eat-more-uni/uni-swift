@@ -19,6 +19,7 @@ struct SocialMealFeedView: View {
     let cook: SocialCook?
     let kitchen: RecipeStore?
     @Environment(MealFeedRefresh.self) private var feedRefresh: MealFeedRefresh?
+    @Environment(\.socialMealLoader) private var loadMeals
     @State private var composer: MealComposerPresentation?
 
     init(cook: SocialCook? = nil, kitchen: RecipeStore? = nil) {
@@ -32,7 +33,7 @@ struct SocialMealFeedView: View {
                 MealPostingButton(iconOnly: true) { composer = .init(id: $0) }
             }
         }) {
-            SocialRemote(load: { try await SocialFeedClient.meals(profileID: cook?.id) },
+            SocialRemote(load: { [cookID = cook?.id] in try await loadMeals(cookID) },
                          refreshID: feedRefresh?.revision) { meals in
                 let sections = SocialFeedSection(meals: meals)
                 ScrollView {
