@@ -112,3 +112,16 @@ struct SocialRelationshipsTests {
         #expect(page.items.first?.requestID == token)
     }
 }
+
+@Suite struct SocialCookRecipesTests {
+    @Test func pairedMealsListPublishedRecipeOnceInOrder() {
+        let cook = SocialCook(id: UUID(), handle: "c", displayName: "C")
+        let first = SharedRecipeSummary(id: UUID(), title: "A")
+        let second = SharedRecipeSummary(id: UUID(), title: "B")
+        let meals = [first, second, first].map {
+            SocialMeal(id: UUID(), caption: nil, photoPath: "p", photoRatio: 1, cook: cook, recipe: $0)
+        }
+        #expect(SocialCookRecipes.unique(from: meals) == [first, second])
+        #expect(SocialCookRecipes.unique(from: []).isEmpty)
+    }
+}

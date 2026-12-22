@@ -207,7 +207,7 @@ struct OwnSocialMealsView: View {
     }
 }
 
-private struct SharedRecipeView: View {
+struct SharedRecipeView: View {
     let summary: SharedRecipeSummary
     @State private var composer: MealComposerPresentation?
 
@@ -320,7 +320,7 @@ private struct SharedRecipeActions: View {
     }
 }
 
-private struct SocialRemote<Value: Sendable, Content: View>: View {
+struct SocialRemote<Value: Sendable, Content: View>: View {
     let load: () async throws -> Value
     var pendingTitle: String? = nil
     var refreshID: UUID? = nil
@@ -370,5 +370,39 @@ private struct SocialRemote<Value: Sendable, Content: View>: View {
             guard !Task.isCancelled, loadingTicket == ticket else { return }
             result = .failure(error)
         }
+    }
+}
+
+struct SocialCookRecipesList: View {
+    let cook: SocialCook
+    @Environment(\.socialMealLoader) private var loadMeals
+
+    var body: some View {
+        SocialRemote(load: { [id = cook.id] in SocialCookRecipes.unique(from: try await loadMeals(id)) }) { recipes in
+            VStack(alignment: .leading, spacing: UniSpace.s2) {
+                Text("Recipes \(recipes.count)").uniText(UniFont.section)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("social-recipes-count")
+                if recipes.isEmpty {
+                    Text("No recipes shared with you yet.").uniText(UniFont.bodySmall)
+                        .accessibilityIdentifier("social-recipes-empty")
+                }
+                ForEach(recipes) { recipe in
+                    NavigationLink { SharedRecipeView(summary: recipe) } label: {
+                        SocialProfileRow(title: recipe.title, icon: "book")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("social-recipe-\(recipe.id.uuidString)")
+                }
+            }
+        }
+        .frame(minHeight: 120)
+    }
+}
+
+nonisolated enum SocialCookRecipes {
+    static func unique(from meals: [SocialMeal]) -> [SharedRecipeSummary] {
+        var seen = Set<UUID>()
+        return meals.map(\.recipe).filter { seen.insert($0.id).inserted }
     }
 }

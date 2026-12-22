@@ -109,8 +109,15 @@ struct SocialFriendsView: View {
 }
 
 struct SocialCookProfileView: View {
+    enum Segment: String, CaseIterable, Identifiable {
+        case meals = "Meals", recipes = "Recipes"
+        var id: String { rawValue }
+    }
+
     let peer: SocialPeer
     let relationships: SocialRelationships
+    @State private var segment = Segment.meals
+    @State private var confirmsRemoval = false
 
     private var current: SocialPeer {
         relationships.found.flatMap { $0.id == peer.id ? $0 : nil }
@@ -120,7 +127,7 @@ struct SocialCookProfileView: View {
     }
 
     var body: some View {
-        UniScreen("Cook profile", showsBack: true) {
+        UniScreen("Cook profile", showsBack: true, trailing: { menu }) {
             ScrollView {
                 VStack(alignment: .leading, spacing: UniSpace.s4) {
                     HStack(spacing: UniSpace.s4) {
@@ -131,17 +138,51 @@ struct SocialCookProfileView: View {
                             Text("@\(current.handle)").uniText(UniFont.bodySmall)
                         }
                     }
-                    SocialPeerActions(peer: current, relationships: relationships)
-                    NavigationLink {
-                        SocialAccessBoundary { SocialMealFeedView(cook: current.cook) }
-                    } label: {
-                        SocialProfileRow(title: "Meals", icon: "photo.on.rectangle")
+                    if current.state == .blocked {
+                        Text("This profile isn’t available.").uniText(UniFont.body)
+                            .accessibilityIdentifier("social-cook-unavailable")
+                    } else {
+                        SocialPeerActions(peer: current, relationships: relationships)
+                        Picker("Show", selection: $segment) {
+                            ForEach(Segment.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("social-cook-segments")
+                        switch segment {
+                        case .meals:
+                            NavigationLink {
+                                SocialAccessBoundary { SocialMealFeedView(cook: current.cook) }
+                            } label: {
+                                SocialProfileRow(title: "Meals", icon: "photo.on.rectangle")
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("social-cook-meals")
+                        case .recipes:
+                            SocialCookRecipesList(cook: current.cook)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("social-cook-meals")
                 }
                 .padding(UniSpace.s4)
             }
+        }
+        .confirmationDialog("Remove \(current.displayName) from friends?", isPresented: $confirmsRemoval,
+                            titleVisibility: .visible) {
+            Button("Remove friend", role: .destructive) {
+                Task { await relationships.perform(.remove, on: current) }
+            }
+        }
+    }
+
+    @ViewBuilder private var menu: some View {
+        if current.state == .friends {
+            Menu {
+                Button("Remove friend", role: .destructive) { confirmsRemoval = true }
+                    .accessibilityIdentifier("social-menu-remove")
+            } label: {
+                Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("More")
+            .accessibilityIdentifier("social-cook-menu")
         }
     }
 }

@@ -22,6 +22,22 @@ final class SocialRelationshipFixture {
         ]
     }
 
+    static let pairedRecipe = SharedRecipeSummary(
+        id: UUID(uuidString: "00000000-0000-0000-0000-00000000e001")!, title: "Fixture Tomato Pasta"
+    )
+
+    var mealLoader: @MainActor (UUID?) async throws -> [SocialMeal] {
+        { [unowned self] cookID in
+            guard let cook = peers.values.first(where: { $0.id == cookID && $0.state == .friends })?.cook else { return [] }
+            return (1...2).map { n in
+                SocialMeal(
+                    id: UUID(uuidString: "00000000-0000-0000-0000-00000000f00\(n)")!, caption: nil,
+                    photoPath: "fixture/\(n).jpg", photoRatio: 1, cook: cook, recipe: Self.pairedRecipe
+                )
+            }
+        }
+    }
+
     var services: SocialRelationshipServices {
         SocialRelationshipServices(
             lookup: { [unowned self] _, handle in
