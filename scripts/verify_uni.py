@@ -39,6 +39,14 @@ JOURNEYS = {
     "cook-mode": {
         "LibraryJourneyTests/testAdvanceAndFinishCookMode": "cook-completed",
     },
+    "social-membership": {
+        "SocialMembershipJourneyTests/testNewCookSkipsPhotoJoinsAndStartsPublic": None,
+        "SocialMembershipJourneyTests/testHandleCollisionReturnsToHandleThenSucceeds": None,
+        "SocialMembershipJourneyTests/testFailedSaveKeepsDraftAndRecovers": None,
+        "SocialMembershipJourneyTests/testDecliningRulesJoinsNothingAndResumesTheDraftOnce": None,
+        "SocialMembershipJourneyTests/testReturningCookOnlyReviewsRules": None,
+        "SocialMembershipJourneyTests/testMemberChangesAudienceDefaults": None,
+    },
 }
 RUN_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError)
 
