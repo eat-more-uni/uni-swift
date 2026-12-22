@@ -7,11 +7,13 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 from .ingredient_parser import parse_ingredient
 from .import_ai import ImportAIError, OpenAIImportGateway
+from .social_post import CaptionImportError, CaptionSource, caption_platform, caption_source
 from .text_evidence import (
     CaptionRecipeExtraction,
     verified_snippets,
@@ -100,6 +102,8 @@ def acquire_metadata(url: str) -> dict[str, Any]:
             )
         except subprocess.TimeoutExpired as error:
             raise SocialImportError("timeout", "The post took too long to respond.", 504) from error
+        except OSError as error:
+            raise SocialImportError("post_unavailable", "The caption reader could not start.") from error
         finally:
             logger.info("social_import stage=metadata duration_ms=%d", (time.monotonic() - started) * 1000)
         if completed.returncode != 0:
@@ -142,6 +146,30 @@ def _usable_thumbnail(value: Any) -> str | None:
     return value
 
 
+def import_post_caption(source: CaptionSource, make_client: Callable[[], Any | None]) -> dict[str, Any]:
+    metadata = acquire_metadata(source.url)
+    caption = metadata.get("description")
+    if not isinstance(caption, str) or not caption.strip() or len(caption) > MAX_CAPTION_CHARS:
+        raise CaptionImportError("no_recipe_found", "No usable recipe caption was found.")
+    if source.is_share_link:
+        resolved_url = metadata.get("source_url")
+        resolved = caption_source(resolved_url) if isinstance(resolved_url, str) else None
+        if (
+            resolved is None or resolved.is_share_link
+            or caption_platform(urlsplit(resolved.url).hostname or "")
+            != caption_platform(urlsplit(source.url).hostname or "")
+        ):
+            raise CaptionImportError("unsupported_social_link", "Use a direct public post link.")
+        source = resolved
+    client = make_client()
+    if client is None:
+        raise SocialImportError("screening_unavailable", "Recipe safety check is unavailable. Try again later.", 503)
+    recipe = _extract_caption(source.url, caption, source.name, None, client)
+    recipe.setdefault("ingredients", [])
+    recipe.setdefault("instructions", [])
+    return recipe
+
+
 def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
     platform = social_platform(url)
     if platform is None:
@@ -156,6 +184,14 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
     if len(caption) > MAX_CAPTION_CHARS:
         raise SocialImportError("too_large", "That caption is too long to import.", 413)
 
+    source_name = metadata.get("uploader") or metadata.get("channel")
+    source_name = source_name[:200] if isinstance(source_name, str) else None
+    return _extract_caption(url, caption, source_name, _usable_thumbnail(metadata.get("thumbnail")), openai_client)
+
+
+def _extract_caption(
+    url: str, caption: str, source_name: str | None, image_url: str | None, openai_client: Any,
+) -> dict[str, Any]:
     try:
         outcome = OpenAIImportGateway(openai_client).extract_recipe(
             caption,
@@ -187,9 +223,6 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
     if not ingredients and not instructions:
         raise SocialImportError("no_recipe_found", "No recipe was found in the caption. Create it manually.")
 
-    source_name = metadata.get("uploader") or metadata.get("channel")
-    source_name = source_name[:200] if isinstance(source_name, str) else None
-    image_url = _usable_thumbnail(metadata.get("thumbnail"))
     result: dict[str, Any] = {"source_url": url}
     warnings: list[str] = []
     fields: list[tuple[str, Any]] = [
@@ -211,5 +244,5 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
         warnings.append("missing_image")
     warnings.append("missing_yield")
     result["warnings"] = warnings
-    logger.info("social_import result=partial_or_complete platform=%s", platform)
+    logger.info("social_import result=partial_or_complete")
     return result

@@ -70,18 +70,20 @@ from the worktree where you invoked the script.
 
 ## Social caption import
 
-For TikTok and Instagram, paste a direct public post link in Uni, then paste
-the written recipe caption. Uni does not fetch these posts or call a model
-for this caption flow. It opens an editable, unsaved draft with attribution.
-See [supported link forms and device checks](docs/social-post-captions.md).
-Website JSON-LD import remains separate.
+Share a public Instagram or TikTok post to Uni, or paste its link in the app.
+With the metadata worker enabled, Uni looks for a written recipe in the caption
+and previews a draft with attribution. If extraction fails or is disabled, paste
+the caption into Uni’s manual fallback. The automatic route needs `OPENAI_API_KEY`
+and runs Decisions before model extraction for every fetched written caption,
+regardless of format. No media is downloaded. See [supported links and device
+checks](docs/social-post-captions.md).
 
-The pre-existing YouTube downloader is separate and remains off by default.
-Its backend uses `OPENAI_API_KEY` and `SOCIAL_EXTRACTION_MODEL` (default
-`gpt-6-luna`). It requires `SOCIAL_EGRESS_VERIFIED=1` on each deployment. Set it
-only after verifying the deployed `yt-dlp` subprocess cannot reach private,
-loopback, link-local, or metadata addresses through any request path. Local
-tests and the Python socket guard do not establish deployed network isolation.
+The downloader is off unless `SOCIAL_EGRESS_VERIFIED=1`. Set it only after
+verifying the deployed `yt-dlp` subprocess cannot reach private, loopback,
+link-local, or metadata addresses through any request path. Local tests and the
+Python socket guard do not establish deployed network isolation. The separate
+legacy YouTube import also needs `OPENAI_API_KEY` and uses `SOCIAL_EXTRACTION_MODEL`
+(default `gpt-6-luna`). Website JSON-LD import remains separate.
 
 ## Website text fallback
 
@@ -93,8 +95,8 @@ out of the prompt. A page without recipe evidence does not call OpenAI.
 Set `OPENAI_API_KEY` on the backend to enable this fallback;
 `WEB_EXTRACTION_MODEL` defaults to `SOCIAL_EXTRACTION_MODEL` or `gpt-6-luna`.
 
-Social captions and website text excerpts pass through an OpenAI Decisions
-check before recipe extraction. It checks for instructions aimed at the model
+Model-based social captions and website text excerpts pass through an OpenAI
+Decisions check before recipe extraction. It checks for instructions aimed at the model
 and unsafe requests. A flagged source stops import; an unavailable or invalid
 decision also stops extraction. The same request returns recipe count and
 ingredient and step signals for future media routing. Usable website JSON-LD

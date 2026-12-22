@@ -11,7 +11,7 @@ from .extract import NoRecipeFound, extract_recipe
 from .fetch import FetchError, RateLimiter, fetch_html, fetch_image
 from .page_metadata import PageMetadata, enrich_recipe, extract_page_metadata, safe_image_url
 from .recipes import RecipeAPIError
-from .social_import import SocialImportError, import_social_caption, social_platform
+from .social_import import SocialImportError, import_post_caption, import_social_caption, social_platform
 from .social_post import CaptionImportError, CaptionSource, caption_source, import_pasted_caption
 from .web_text_import import MAX_PROMPT_CHARS, WebTextImportError, import_recipe_text, import_web_text
 
@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 Authenticated = Annotated[tuple[Client, str], Depends(current_user)]
 limiter = RateLimiter()
 image_limiter = RateLimiter()
-# Preserve the pre-existing gated YouTube route; TikTok/Instagram never use it.
 LEGACY_SOCIAL_PLATFORMS = frozenset({"youtube"})
 
 
@@ -93,15 +92,33 @@ def imported_image(
         ) from error
 
 
+def _caption_model_client() -> Any | None:
+    if not os.getenv("OPENAI_API_KEY"):
+        return None
+    try:
+        from openai import OpenAI
+
+        return OpenAI(timeout=12.0, max_retries=0)
+    except Exception:
+        return None
+
+
 @router.post("/import")
 def import_recipe(
     request: ImportRequest,
     html: Annotated[str | FetchError | CaptionSource | None, Depends(imported_html)],
 ) -> dict[str, Any]:
     if isinstance(html, CaptionSource):
+        if os.getenv("SOCIAL_EGRESS_VERIFIED") == "1":
+            try:
+                return import_post_caption(html, _caption_model_client)
+            except (CaptionImportError, SocialImportError) as error:
+                logger.info("social_import stage=caption error=%s", error.code)
+                if error.code in {"unsafe_source", "screening_unavailable", "quota_exhausted", "multiple_recipes"}:
+                    raise RecipeAPIError(error.code, error.message, error.status_code) from error
         raise RecipeAPIError(
             "social_caption_required",
-            "Uni can't read this post directly. Paste the written recipe caption in Uni to make a draft.",
+            "Uni couldn’t import a recipe from this post’s caption. Paste the written recipe in Uni instead.",
             422,
         )
     platform = social_platform(request.url)
