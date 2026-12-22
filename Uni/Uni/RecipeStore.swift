@@ -391,6 +391,10 @@ final class RecipeStore {
                     state.ids.removeAll { $0 == id }
                 }
             }
+            state.ids.sort { left, right in
+                guard let l = recipesByID[left]?.summary, let r = recipesByID[right]?.summary else { return false }
+                return Self.newerRecipe(l, r)
+            }
             kitchenQueries[slot] = state
             refreshKitchenQuery(in: slot)
         }
@@ -609,7 +613,10 @@ final class RecipeStore {
         try await apiClient.delete(id: recipe.id, expectedVersion: recipe.version)
         libraryIDs.removeAll { $0 == recipe.id }
         recipesByID[recipe.id] = nil
-        for slot in kitchenQueries.keys { kitchenQueries[slot]?.ids.removeAll { $0 == recipe.id } }
+        for slot in Array(kitchenQueries.keys) {
+            kitchenQueries[slot]?.ids.removeAll { $0 == recipe.id }
+            refreshKitchenQuery(in: slot)
+        }
         persistLibrary()
     }
 
@@ -729,6 +736,7 @@ final class RecipeStore {
                 recipesByID[id]?.summary.folderIDs.removeAll { $0 == folder.id }
                 recipesByID[id]?.detail?.folderIDs.removeAll { $0 == folder.id }
             }
+            for slot in Array(kitchenQueries.keys) { refreshKitchenQuery(in: slot) }
             persistLibrary()
         } catch {
             throw FolderError.wrapping(error)

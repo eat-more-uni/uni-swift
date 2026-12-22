@@ -388,6 +388,31 @@ struct KitchenStoreTests {
         #expect(model.kitchenRecipes(in: slot).first?.title == "Basil onion")
     }
 
+    @Test func edited_recipe_moves_to_the_top_of_a_loaded_query() async throws {
+        let older = recipe(1, title: "Soup one")
+        let newer = recipe(2, title: "Soup two")
+        let edited = recipe(1, title: "Soup one", updated: 30, version: 2)
+        UpdateURLProtocol.body = try JSONEncoder().encode(edited)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [UpdateURLProtocol.self]
+        let client = APIClient(
+            baseURL: URL(string: "https://example.test")!,
+            session: URLSession(configuration: configuration),
+            accessToken: { "token" }
+        )
+        let pageCalls = Counter()
+        let model = store(recipes: [older, newer], apiClient: client) { _, _ in
+            await pageCalls.bump()
+            let call = await pageCalls.value
+            return page(call > 1 ? [edited, newer] : [newer, older])
+        }
+        let slot = UUID()
+        await model.startKitchenQuery(KitchenQuery(search: "soup"), in: slot)?.value
+        #expect(model.kitchenRecipes(in: slot).map(\.id) == [newer.id, older.id])
+        try await model.update(older)
+        #expect(model.kitchenRecipes(in: slot).map(\.id) == [older.id, newer.id])
+    }
+
     @Test func first_page_stores_the_summary_and_chips_group_by_the_case_key() async {
         let counts = summary(
             #"{"tags":[{"name":"Straße","recipe_count":2},{"name":"STRASSE","recipe_count":1},{"name":"ıspanak","recipe_count":1},{"name":"ISPANAK","recipe_count":1}],"folders":[]}"#
