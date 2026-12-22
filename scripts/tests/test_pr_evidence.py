@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -131,6 +132,40 @@ class EvidenceBranchTests(unittest.TestCase):
             pr_evidence.sips_downscale(Path("in.png"), Path("out.jpg"))
         run.assert_called_once_with("sips", "-Z", "1000", "-s", "format", "jpeg", "-s", "formatOptions", "70",
                                     "in.png", "--out", "out.jpg")
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pillow is optional")
+    def test_pillow_downscale_writes_bounded_jpeg(self):
+        from PIL import Image
+        source, target = self.tmp / "in.png", self.tmp / "out.jpg"
+        Image.new("RGBA", (2000, 1000), (200, 100, 50, 255)).save(source)
+        pr_evidence.pillow_downscale(source, target)
+        with Image.open(target) as image:
+            self.assertEqual((image.format, max(image.size)), ("JPEG", 1000))
+
+    def test_default_downscale_prefers_sips_and_falls_back_to_pillow(self):
+        with patch.object(pr_evidence.shutil, "which", return_value="/usr/bin/sips"), \
+                patch.object(pr_evidence, "sips_downscale") as sips, patch.object(pr_evidence, "pillow_downscale") as pillow:
+            pr_evidence.default_downscale("a", "b")
+        sips.assert_called_once_with("a", "b")
+        pillow.assert_not_called()
+        with patch.object(pr_evidence.shutil, "which", return_value=None), \
+                patch.object(pr_evidence, "sips_downscale") as sips, patch.object(pr_evidence, "pillow_downscale") as pillow:
+            pr_evidence.default_downscale("a", "b")
+        pillow.assert_called_once_with("a", "b")
+        sips.assert_not_called()
+
+    def test_recently_closed_pr_keeps_all_its_evidence(self):
+        self.github.prs[9] = {"headRefOid": HEAD, "state": "MERGED", "closedAt": (NOW - timedelta(days=2)).isoformat().replace("+00:00", "Z")}
+        for index, char in enumerate("123"):
+            self.seed(9, char, NOW + timedelta(hours=index))
+        self.assertEqual(pr_evidence.prune(self.github, NOW)["removed"], [])
+
+    def test_malformed_evidence_is_reported_as_blocked(self):
+        path = self.tmp / "evidence.json"
+        path.write_text("[]")
+        with patch.object(pr_evidence, "GitHub", return_value=self.github), \
+                patch("sys.argv", ["pr_evidence", "publish", "7", str(path)]), patch("builtins.print"):
+            self.assertEqual(pr_evidence.main(), 1)
 
     def seed(self, pr, commit_char, published):
         evidence = self.evidence(f"seed-{pr}-{commit_char}", commit_char * 40)

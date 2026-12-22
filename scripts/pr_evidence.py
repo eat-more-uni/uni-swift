@@ -17,7 +17,7 @@ MAX_IMAGE_BYTES = 250_000
 KEEP_COMMITS_PER_PR = 2
 RETENTION_DAYS = 14
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
-RUN_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError)
+RUN_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError)
 
 
 def run(*command, cwd=None):
@@ -68,6 +68,21 @@ def load_passed(path):
     return record
 
 
+def pillow_downscale(source, target):
+    from PIL import Image
+    with Image.open(source) as image:
+        image = image.convert("RGB")
+        image.thumbnail((MAX_DIMENSION, MAX_DIMENSION))
+        image.save(target, "JPEG", quality=JPEG_QUALITY)
+
+
+def default_downscale(source, target):
+    if shutil.which("sips"):
+        sips_downscale(source, target)
+    else:
+        pillow_downscale(source, target)
+
+
 def screenshot_sources(path, record):
     base = Path(path).resolve().parent
     sources = {}
@@ -105,7 +120,7 @@ def render(repo, folder, after, before, status):
     return "\n".join(lines) + "\n"
 
 
-def publish(github, pr, evidence, before_evidence, allow_outdated, now, downscale=sips_downscale):
+def publish(github, pr, evidence, before_evidence, allow_outdated, now, downscale=default_downscale):
     after = load_passed(evidence)
     before = load_passed(before_evidence) if before_evidence else None
     head = github.pr(pr)["headRefOid"]
@@ -113,8 +128,9 @@ def publish(github, pr, evidence, before_evidence, allow_outdated, now, downscal
     if outdated and not allow_outdated:
         raise ValueError(f"Evidence is for {after['commit'][:12]} but PR #{pr} head is {head[:12]}")
     folder = f"pr-{pr}/{after['commit'][:12]}"
+    passed = f"{len(after['tests'])} UI tests passed on first attempt" if after.get("tests") else "UI tests passed"
     status = (f"Outdated: captured at `{after['commit'][:12]}`; PR head is `{head[:12]}`." if outdated
-              else f"Current: captured at PR head `{head[:12]}`; {len(after['tests'])} UI tests passed on first attempt.")
+              else f"Current: captured at PR head `{head[:12]}`; {passed}.")
     if before:
         status += f" Before images are from `{before['commit'][:12]}`."
     with tempfile.TemporaryDirectory() as scratch:
@@ -155,7 +171,7 @@ def plan_prune(github, work, now, retention_days):
         closed = details["state"] != "OPEN"
         expired = closed and now - datetime.fromisoformat(details["closedAt"].replace("Z", "+00:00")) > timedelta(days=retention_days)
         for index, (_, folder) in enumerate(entries):
-            (remove if expired or index >= KEEP_COMMITS_PER_PR else keep).append(folder)
+            (remove if expired or (not closed and index >= KEEP_COMMITS_PER_PR) else keep).append(folder)
     return remove, keep
 
 

@@ -47,8 +47,8 @@ Most tests don't. Use the cheapest layer that can fail for the bug:
 screenshot or recording of the same screen and state on `main` (Before) and on
 the branch (After). Use a recording for motion, transitions or timing. For a
 new screen, Before is the screen it's reached from. Drag files into the PR
-description, or commit them to the `pr-evidence` branch under `PR-<number>/`
-and link them with `?raw=true`. Fixture data only: no real accounts, emails or
+description, or run `scripts/pr_evidence.py publish`, which commits downscaled copies to the
+`pr-evidence` branch and keeps one comment on the PR. Fixture data only: no real accounts, emails or
 credentials on screen. This is a review convention, not a merge gate.
 
 **Try it yourself.** Every PR says, under *Try it locally*, the exact commands
