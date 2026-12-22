@@ -1,13 +1,13 @@
 # Testing and verification
 
-Every PR is verified without a person installing the build. Two automatic
-suites run on each PR; a third, manual suite covers the real database.
+Every PR is verified without a person installing the build. Three automatic
+suites run on each PR.
 
 | Suite | What runs | Data | Where | When |
 |---|---|---|---|---|
 | **Uni Tests** (fast) | Every Swift unit test and every UI journey | Fixtures and stubs; no network, no database, no credentials | Xcode Cloud | Each PR update |
 | **Checks** | Backend pytest, Xcode Cloud script tests, share-extension JS tests | Fakes (`operations/tests/fake_supabase.py`) and saved pages | GitHub Actions (Linux) | Each PR update and push to `main` |
-| **Integration** (manual) | SQL tests (RLS, constraints), backend against real Postgres, a few end-to-end journeys | Local Supabase (`supabase start`) from `supabase/migrations` | A Mac, by hand | Before releases and when migrations or RLS change |
+| **Integration** | SQL tests (RLS, constraints) against a database rebuilt from `supabase/migrations` | Local Supabase (`supabase start`) | GitHub Actions (Linux, Docker) | Each PR update and push to `main` |
 
 Production is never a test target. The one hosted Supabase project is
 production; local Supabase is the development and test database.
@@ -47,8 +47,8 @@ Most tests don't. Use the cheapest layer that can fail for the bug:
 screenshot or recording of the same screen and state on `main` (Before) and on
 the branch (After). Use a recording for motion, transitions or timing. For a
 new screen, Before is the screen it's reached from. Drag files into the PR
-description, or commit them to the `pr-evidence` branch under `PR-<number>/`
-and link them with `?raw=true`. Fixture data only: no real accounts, emails or
+description, or run `scripts/pr_evidence.py publish`, which commits downscaled copies to the
+`pr-evidence` branch and keeps one comment on the PR. Fixture data only: no real accounts, emails or
 credentials on screen. This is a review convention, not a merge gate.
 
 **Try it yourself.** Every PR says, under *Try it locally*, the exact commands
@@ -82,6 +82,10 @@ node --test tests/*.test.js
 `.xcode-version`, so a local pass means what a Cloud pass means.
 `UNI_ALLOW_XCODE_MISMATCH=1` runs it anyway, but that result isn't PR evidence.
 
+For targeted UI evidence, see the [Uni verification skill](../.agents/skills/verify-uni/SKILL.md).
+Its CLI checks the simulator and pinned Xcode, runs a mapped journey, then records
+the tested commit and artifacts as JSON. It does not replace the full fast suite.
+
 ## Xcode version
 
 `.xcode-version` pins one Xcode for local runs and every Xcode Cloud workflow.
@@ -96,29 +100,32 @@ To upgrade, do it in its own PR: install the new Xcode, change
 `scripts/verify-ios`, then set every workflow's Environment to the new version
 before merging.
 
-## Manual integration
+## Integration
 
-Run `scripts/integration` on a Mac with Docker and the Supabase CLI. It
-refuses any non-local Supabase, rebuilds the local database from
-`supabase/migrations` (`supabase db reset`) and runs the SQL tests in
-`supabase/tests`. Required before merging a PR that adds a migration or
-changes RLS; record the result (files, test count, PASS) on the PR.
+`scripts/integration` refuses any non-local Supabase, rebuilds the local
+database from `supabase/migrations` (`supabase db reset`) and runs the SQL tests
+in `supabase/tests`. The **Integration** workflow runs it on every PR. To run it
+yourself, use any machine with Docker and the Supabase CLI.
 
 ## Merging
 
 A PR may merge without Anlon when all of these hold:
 
-- **Uni Tests** and **Checks** are green on the current head. A missing check
-  is not a pass.
-- An independent review found nothing unresolved.
-- The PR lists no manual steps: no migration, Supabase or dashboard change, new
-  secret or Xcode Cloud setting.
-- It is not the base of another open PR.
+- **Uni Tests**, **Checks** and **Integration** are green on the current head.
+  A missing check is not a pass.
+- An independent review of that exact head found nothing unresolved.
+- It does not carry the `needs-human-review` label. Apply the label when the PR
+  needs a manual step: a hosted Supabase or dashboard change, a new secret, an
+  Xcode Cloud setting, or a product decision still open.
+- If it is stacked, its parent is merged first. Merge a parent with a merge
+  commit so the child keeps a clean diff, retarget the child to `main`, and wait
+  for fresh green checks and review on the child's head.
 
-UI PRs merge on a green fast suite; Anlon checks them afterwards in TestFlight.
-Anything with manual steps waits for him. When Xcode Cloud compute runs out,
-PRs that change no app code can still merge on **Checks** plus review; app
-changes wait for compute to come back.
+Screenshots or clips of visible changes are a review convention, not a merge
+gate. UI PRs merge on green checks; Anlon checks them afterwards in TestFlight.
+When Xcode Cloud compute runs out, PRs that change no app code can still merge
+on **Checks** and **Integration** plus review; app changes wait for compute to
+come back.
 
 ## Xcode Cloud
 

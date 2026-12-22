@@ -6,12 +6,16 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
-
 UNI = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(UNI.parent))
+
+from scripts.verify_uni import mapped_tests
+
 SCRIPTS = UNI / "ci_scripts"
 PRE_BUILD = SCRIPTS / "ci_pre_xcodebuild.sh"
 SCHEMES = UNI / "Uni.xcodeproj/xcshareddata/xcschemes"
@@ -187,10 +191,7 @@ class XcodeCloudTests(unittest.TestCase):
         self.assertEqual(plan["version"], 1)
         configuration, = plan["configurations"]
         self.assertEqual(configuration["options"], {})
-        # One automatic retry; a retried pass is still reported in the result.
-        self.assertEqual(plan["defaultOptions"], {
-            "maximumTestRepetitions": 2, "testRepetitionMode": "retryOnFailure",
-        })
+        self.assertEqual(plan["defaultOptions"], {})
         self.assertNotIn("environmentVariableEntries", json.dumps(plan))
         targets = {target["target"]["name"]: target for target in plan["testTargets"]}
         self.assertEqual(set(targets), {"UniTests", "UniUITests"})
@@ -204,15 +205,20 @@ class XcodeCloudTests(unittest.TestCase):
             self.assertIn(f'{target["target"]["identifier"]} /* {name} */ = {{', project)
 
     def test_ui_tests_are_journeys_not_template_placeholders(self):
-        ui_tests = sorted(path.name for path in (UNI / "UniUITests").glob("*.swift"))
-        self.assertEqual(ui_tests, ["PRImportJourneyTests.swift"])
-        tests = (UNI / "UniUITests/PRImportJourneyTests.swift").read_text()
-        self.assertCountEqual(re.findall(r"func (test\w+)\(", tests), [
-            "testEnterDismissReopenHasOneImportRoute",
-            "testCancelImportLeavesSeededLibraryUnchanged",
-            "testSuccessOpensExactlyOneEditableUnpublishedDraft",
-        ])
-        self.assertNotIn("XCTSkip", tests)
+        observed = []
+        for path in (UNI / "UniUITests").glob("*.swift"):
+            tests = path.read_text()
+            cases = re.findall(r"func (test\w+)\(", tests)
+            self.assertTrue(cases, path.name)
+            self.assertNotIn("XCTSkip", tests)
+            self.assertNotIn("testLaunchPerformance", cases)
+            observed.extend(f"{path.stem}/{case}" for case in cases)
+        self.assertCountEqual(observed, mapped_tests("all"))
+        self.assertTrue({
+            "PRImportJourneyTests/testEnterDismissReopenHasOneImportRoute",
+            "PRImportJourneyTests/testCancelImportLeavesSeededLibraryUnchanged",
+            "PRImportJourneyTests/testSuccessOpensExactlyOneEditableUnpublishedDraft",
+        }.issubset(observed))
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,6 +25,7 @@ create function kitchen_query.matching_recipes(
   selected_tags text[]
 ) returns setof public.recipes
 language sql stable security invoker
+set search_path = ''
 as $$
   select recipe.*
   from public.recipes recipe

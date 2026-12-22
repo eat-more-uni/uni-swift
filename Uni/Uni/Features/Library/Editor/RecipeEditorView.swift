@@ -739,6 +739,7 @@ struct RecipeEditorView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .contentMargins(.bottom, editorDockClearance, for: .scrollContent)
+        .accessibilityIdentifier("recipe-cover-page")
     }
 
     private var ingredientsPage: some View {
