@@ -24,6 +24,12 @@ JOURNEYS = {
     "recipe-delete": {
         "LibraryJourneyTests/testCancelThenConfirmRecipeDeletion": "recipe-deleted",
     },
+    "draft-delete": {
+        "LibraryJourneyTests/testCancelThenDeleteDraftWithoutChangingPublishedRecipes": "draft-deleted",
+    },
+    "draft-tags": {
+        "LibraryJourneyTests/testSaveAddedAndRemovedDraftTags": "draft-tags-saved",
+    },
     "recipe-edit-publish": {
         "LibraryJourneyTests/testSaveReopenAndPublishEditedDraft": "published-draft",
     },
