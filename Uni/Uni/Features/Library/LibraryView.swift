@@ -154,9 +154,13 @@ struct LibraryView: View {
 
     private var searchControl: some View {
         HStack(spacing: UniSpace.s2) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 16))
-                .foregroundStyle(UniColor.ink3)
+            if isSearching {
+                searchIcon.accessibilityHidden(true)
+            } else {
+                Button(action: beginSearch) { searchIcon }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Search Kitchen")
+            }
 
             if isSearching {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -207,6 +211,12 @@ struct LibraryView: View {
                 .strokeBorder(UniColor.canvasInverse, lineWidth: 1)
                 .opacity(isSearching || showsSearchOutline ? 1 : 0)
         }
+    }
+
+    private var searchIcon: some View {
+        Image(systemName: "magnifyingglass")
+            .font(.system(size: 16))
+            .foregroundStyle(UniColor.ink3)
     }
 
     private func searchTag(_ tag: String) -> some View {
