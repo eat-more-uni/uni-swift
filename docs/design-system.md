@@ -21,7 +21,6 @@ a value or a control that isn't here, add it here first, then build it.
   card.
 - **Motion answers a touch.** Every animation starts from something the cook
   did, and none of them loop or decorate.
-
 - **One primary action per decision.** Extra actions live in a menu, not beside it.
 - **Private by default.** Nothing becomes visible to others without a plain preview of who sees what.
 - **Reuse before inventing.** Existing screens, shared components and copy rules come first. No global redesign inside a feature.
