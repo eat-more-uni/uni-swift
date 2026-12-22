@@ -95,9 +95,12 @@ def imported_image(
 def _caption_model_client() -> Any | None:
     if not os.getenv("OPENAI_API_KEY"):
         return None
-    from openai import OpenAI
+    try:
+        from openai import OpenAI
 
-    return OpenAI(timeout=12.0, max_retries=0)
+        return OpenAI(timeout=12.0, max_retries=0)
+    except Exception:
+        return None
 
 
 @router.post("/import")

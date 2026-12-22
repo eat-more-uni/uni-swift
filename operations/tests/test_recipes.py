@@ -98,6 +98,24 @@ def ids_and_texts(rows: list[dict[str, Any]]) -> list[tuple[str, str]]:
     return [(row["id"], row["text"]) for row in sorted(rows, key=lambda row: row["position"])]
 
 
+@pytest.mark.parametrize(("ingredients", "instructions"), [
+    ([IngredientInput(id=FLOUR, text="flour")], []),
+    ([], [InstructionInput(id=MIX, text="Mix.")]),
+])
+def test_share_can_save_a_titleless_partial_draft(ingredients, instructions):
+    source_url = "https://www.instagram.com/reel/UniFixture_01/"
+    client = FakeSupabase()
+    recipe = RecipeInput(
+        title="", status="draft", source_url=source_url, source_name="Instagram",
+        ingredients=ingredients, instructions=instructions,
+    )
+    saved = create_recipe(recipe, (client, USER))
+    assert saved["status"] == "draft"
+    assert saved["source_url"] == source_url
+    assert [row["text"] for row in saved["ingredients"]] == [row.text for row in ingredients]
+    assert [row["text"] for row in saved["instructions"]] == [row.text for row in instructions]
+
+
 def test_allows_exactly_one_concurrent_claim() -> None:
     client = AtomicClient()
 

@@ -73,10 +73,10 @@ from the worktree where you invoked the script.
 Share a public Instagram or TikTok post to Uni, or paste its link in the app.
 With the metadata worker enabled, Uni looks for a written recipe in the caption
 and previews a draft with attribution. If extraction fails or is disabled, paste
-the caption in Uni. A structured caption is parsed without a model. If it cannot
-be parsed and `OPENAI_API_KEY` is configured, Uni screens the caption with
-Decisions before model extraction. No media is downloaded. See [supported links
-and device checks](docs/social-post-captions.md).
+the caption into Uni’s manual fallback. The automatic route needs `OPENAI_API_KEY`
+and runs Decisions before model extraction for every fetched written caption,
+regardless of format. No media is downloaded. See [supported links and device
+checks](docs/social-post-captions.md).
 
 The downloader is off unless `SOCIAL_EGRESS_VERIFIED=1`. Set it only after
 verifying the deployed `yt-dlp` subprocess cannot reach private, loopback,

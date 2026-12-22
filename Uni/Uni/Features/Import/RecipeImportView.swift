@@ -457,7 +457,7 @@ struct RecipeImportView: View {
                 } header: {
                     Text("Recipe URL")
                 } footer: {
-                    Text("Paste a public recipe URL. Uni looks for a written recipe in Instagram and TikTok captions, not in photos or video. Nothing is saved until you tap Save or Publish.")
+                    Text("Paste a public recipe URL. Uni checks Instagram and TikTok captions for recipe details, not photos or video. Nothing is saved until you tap Save or Publish.")
                 }
             }
 

@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 from .ingredient_parser import parse_ingredient
 from .import_ai import ImportAIError, OpenAIImportGateway
-from .social_post import CaptionImportError, CaptionSource, caption_platform, caption_source, import_pasted_caption
+from .social_post import CaptionImportError, CaptionSource, caption_platform, caption_source
 from .text_evidence import (
     CaptionRecipeExtraction,
     verified_snippets,
@@ -161,15 +161,10 @@ def import_post_caption(source: CaptionSource, make_client: Callable[[], Any | N
         ):
             raise CaptionImportError("unsupported_social_link", "Use a direct public post link.")
         source = resolved
-    try:
-        recipe = import_pasted_caption(caption, source)
-    except CaptionImportError as error:
-        if error.code not in {"no_recipe_found", "social_caption_format"}:
-            raise
-        client = make_client()
-        if client is None:
-            raise
-        recipe = _extract_caption(source.url, caption, source.name, None, client)
+    client = make_client()
+    if client is None:
+        raise SocialImportError("screening_unavailable", "Recipe safety check is unavailable. Try again later.", 503)
+    recipe = _extract_caption(source.url, caption, source.name, None, client)
     recipe.setdefault("ingredients", [])
     recipe.setdefault("instructions", [])
     return recipe
