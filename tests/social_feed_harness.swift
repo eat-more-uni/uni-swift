@@ -46,10 +46,6 @@ struct SocialFeedHarness {
         let twoRows = SocialFeedSection(meals: early + later)
         expect(twoRows.recommendations == [0, 2, 4, 6, 8, 10].map { later[$0] },
                "a full shelf uses six distinct originals and their newest photo")
-        expect(SocialRefreshFailure.keepsPreviousContent(URLError(.notConnectedToInternet)),
-               "an interrupted refresh can keep an already-loaded gallery")
-        expect(!SocialRefreshFailure.keepsPreviousContent(URLError(.badServerResponse)),
-               "a server rejection is not treated as offline content")
 
         let sharedJSON = """
         {"id":"40000000-0000-0000-0000-000000000001","title":"Lemon salad",

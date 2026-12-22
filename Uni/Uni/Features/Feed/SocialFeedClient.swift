@@ -15,9 +15,9 @@ enum SocialFeedClient {
 
     static func isEligible(account: UUID) async throws -> Bool {
         guard try await supabase.auth.session.user.id == account else { return false }
-        let access: AccessDecision = try await supabase.rpc("social_access").execute().value
+        let access: SocialAccessDecision = try await supabase.rpc("social_access").execute().value
         guard try await supabase.auth.session.user.id == account else { return false }
-        return access.status == "eligible"
+        return access.grantsAccess
     }
 
     static func meals(profileID: UUID? = nil) async throws -> [SocialMeal] {
@@ -84,10 +84,12 @@ enum SocialFeedClient {
     private nonisolated struct BookmarkID: Decodable, Sendable {
         let recipe_id: UUID
     }
+}
 
-    private nonisolated struct AccessDecision: Decodable, Sendable {
-        let status: String
-    }
+nonisolated struct SocialAccessDecision: Decodable, Sendable {
+    let status: String
+
+    var grantsAccess: Bool { status == "eligible" }
 }
 
 /// Off in all builds unless explicitly enabled for a database that has the
