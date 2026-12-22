@@ -39,6 +39,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>UNI_INTERNAL_PROTOTYPE</key>
+	<string>$(UNI_INTERNAL_PROTOTYPE)</string>
 	<key>GIDClientID</key>
 	<string>1016292720215-13aqhhb4hbha9f007pl4krgg0hgvlue5.apps.googleusercontent.com</string>
 	<key>GIDServerClientID</key>
@@ -52,6 +54,10 @@
 	<dict/>
 	<key>API_BASE_URL</key>
 	<string>$(API_BASE_URL)</string>
+	<key>UNI_SOCIAL_FEED</key>
+	<string>$(UNI_SOCIAL_FEED)</string>
+	<key>UNI_SOCIAL_MEAL_PUBLISH</key>
+	<string>$(UNI_SOCIAL_MEAL_PUBLISH)</string>
 	<key>SUPABASE_PUBLISHABLE_KEY</key>
 	<string>$(SUPABASE_PUBLISHABLE_KEY)</string>
 	<key>SUPABASE_URL</key>

@@ -6,13 +6,13 @@ struct MainTabView: View {
     @State private var selectedItem = UniDockItem.kitchen
     @State private var showsNewSheet = false
     @State private var showsManualEditor = false
-    @State private var showsImport = false
-    @State private var importURL = ""
+    @State private var importRoute: ImportRoute?
     @State private var showsDrafts = false
-    @State private var showsFolderPrompt = false
     @State private var folderName = ""
     @State private var folderError: String?
-    @State private var store = RecipeStore()
+    @State private var isCreatingFolder = false
+    @State private var store: RecipeStore
+    @State private var mealFeedRefresh = MealFeedRefresh()
     @State private var dockScroll = DockScrollState()
     @State private var dockOverride = UniDockOverride()
     @State private var cookMode = CookMode()
@@ -26,7 +26,14 @@ struct MainTabView: View {
     @State private var openingSavedRecipe = false
 
     /// Height the dock occupies, so lists can scroll clear of it.
-    private let dockInset: CGFloat = 54
+    private let dockInset: CGFloat = 64
+
+    private let services: MainTabServices
+
+    init(store: RecipeStore? = nil, services: MainTabServices = .live) {
+        _store = State(initialValue: store ?? RecipeStore())
+        self.services = services
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -36,6 +43,7 @@ struct MainTabView: View {
                 .environment(dockScroll)
                 .environment(dockOverride)
                 .environment(cookMode)
+                .environment(mealFeedRefresh)
                 .environment(\.dockStep, stepDock)
 
             if !dockOverride.isHidden {
@@ -67,11 +75,15 @@ struct MainTabView: View {
         .onChange(of: selectedItem) {
             withAnimation(UniMotion.glide) { dockScroll.reset() }
         }
-        .uniPanel(isPresented: $showsNewSheet, title: "New") { _ in
+        .uniPanel(isPresented: $showsNewSheet, title: "New") { dismiss in
             NewActionPanel(
                 drafts: store.recipes.filter { $0.status == .draft },
                 coverRefreshID: store.coverRefreshID(for:),
-                choose: chooseNewAction
+                choose: chooseNewAction,
+                folderName: $folderName,
+                folderError: $folderError,
+                isCreatingFolder: isCreatingFolder,
+                createFolder: { createFolder(dismiss) }
             )
         }
         .sheet(isPresented: $showsManualEditor) {
@@ -79,24 +91,13 @@ struct MainTabView: View {
                 RecipeEditorView(store: store) { showsManualEditor = false }
             }
         }
-        .fullScreenCover(isPresented: $showsImport) {
-            RecipeImportView(store: store, initialURL: importURL) { showsImport = false }
+        // Presenting by item gives the screen its link when it is built.
+        // A separate flag and link could present it before the link landed.
+        .fullScreenCover(item: $importRoute) { route in
+            RecipeImportView(store: store, initialURL: route.url) { importRoute = nil }
         }
         .sheet(isPresented: $showsDrafts) {
             DraftsView(store: store)
-        }
-        .alert("New folder", isPresented: $showsFolderPrompt) {
-            TextField("Name", text: $folderName)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") { createFolder() }
-                .disabled(folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } message: {
-            Text("Name this folder.")
-        }
-        .alert("Folder error", isPresented: showsFolderError) {
-            Button("OK") { folderError = nil }
-        } message: {
-            Text(folderError ?? "")
         }
         .sheet(item: $sharedImport, onDismiss: sharedImportDismissed) { entry in
             RecipeImportView(
@@ -117,7 +118,12 @@ struct MainTabView: View {
             }
         }
         .onChange(of: showsNewSheet) { _, isPresented in
-            if !isPresented { showNextSharedImport() }
+            if isPresented {
+                folderName = ""
+                folderError = nil
+            } else {
+                showNextSharedImport()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -131,24 +137,20 @@ struct MainTabView: View {
             else { return }
             Task {
                 savedRecipe = try? await store.recipe(id: id)
-                if savedRecipe != nil { SharedImportInbox.clearSavedRecipe() }
+                if savedRecipe != nil { services.clearSavedRecipe() }
             }
         }
         .task {
             showSavedRecipeIfNeeded()
             showNextSharedImport()
-            guard let metadata = try? await supabase.auth.session.user.userMetadata else { return }
-            profilePhoto = ProfilePhoto.url(
-                avatarURL: metadata["avatar_url"]?.stringValue,
-                picture: metadata["picture"]?.stringValue
-            )
+            profilePhoto = await services.profilePhoto()
         }
     }
 
     private func showNextSharedImport() {
         guard !showsNewSheet, sharedImport == nil, activeSharedImport == nil,
               savedRecipe == nil, !openingSavedRecipe,
-              let entry = SharedImportInbox.next()
+              let entry = services.nextImport()
         else { return }
         activeSharedImport = entry
         sharedImport = entry
@@ -156,7 +158,7 @@ struct MainTabView: View {
 
     private func showSavedRecipeIfNeeded() {
         guard !openingSavedRecipe, savedRecipe == nil,
-              let saved = SharedImportInbox.savedRecipe()
+              let saved = services.savedRecipe()
         else { return }
         openingSavedRecipe = true
         Task {
@@ -164,19 +166,19 @@ struct MainTabView: View {
                 openingSavedRecipe = false
                 if savedRecipe == nil { showNextSharedImport() }
             }
-            guard let userID = try? await supabase.auth.session.user.id else { return }
+            guard let userID = await services.userID() else { return }
             guard userID == saved.userID else {
-                SharedImportInbox.clearSavedRecipe()
+                services.clearSavedRecipe()
                 return
             }
             savedRecipe = try? await store.recipe(id: saved.recipeID)
-            if savedRecipe != nil { SharedImportInbox.clearSavedRecipe() }
+            if savedRecipe != nil { services.clearSavedRecipe() }
         }
     }
 
     private func sharedImportDismissed() {
         if let entry = activeSharedImport {
-            SharedImportInbox.remove(entry)
+            services.removeImport(entry)
         }
         activeSharedImport = nil
         DispatchQueue.main.async { showNextSharedImport() }
@@ -219,28 +221,20 @@ struct MainTabView: View {
             switch action {
             case .scratch: showsManualEditor = true
             case .importLink(let url):
-                importURL = url
-                showsImport = true
+                importRoute = ImportRoute(url: url)
             case .drafts: showsDrafts = true
-            case .folder:
-                folderName = ""
-                showsFolderPrompt = true
             }
         }
     }
 
-    private var showsFolderError: Binding<Bool> {
-        Binding(
-            get: { folderError != nil },
-            set: { if !$0 { folderError = nil } }
-        )
-    }
-
-    private func createFolder() {
+    private func createFolder(_ dismiss: @escaping () -> Void) {
         let name = folderName
         Task {
+            isCreatingFolder = true
+            defer { isCreatingFolder = false }
             do {
                 try await store.createFolder(named: name)
+                dismiss()
             } catch {
                 folderError = error.localizedDescription
             }
@@ -253,11 +247,17 @@ struct MainTabView: View {
         ZStack {
             destination(.feed) {
                 NavigationStack {
-                    ComingSoonView(
-                        title: "Feed",
-                        systemImage: "square.stack",
-                        goal: "Recipes from everyone else."
-                    )
+                    if SocialFeedAvailability.isEnabled {
+                        SocialMealFeedView(kitchen: store)
+                    } else if InternalPrototypeFeed.isEnabled {
+                        InternalPrototypeFeed()
+                    } else {
+                        ComingSoonView(
+                            title: "Feed",
+                            systemImage: "square.stack",
+                            goal: "Recipes from everyone else."
+                        )
+                    }
                 }
             }
 
@@ -271,6 +271,7 @@ struct MainTabView: View {
                 ProfileView(store: store)
             }
         }
+        .environment(store)
     }
 
     /// Destinations wait just off to the side they sit on in the dock, so an
@@ -299,15 +300,20 @@ struct MainTabView: View {
     }
 }
 
+private struct ImportRoute: Identifiable {
+    let id = UUID()
+    let url: String
+}
+
 private enum NewPanelAction {
     case scratch
     case importLink(String)
-    case folder
     case drafts
 }
 
 private enum NewPanelRoute: Hashable {
     case recipe
+    case folder
 }
 
 private struct NewActionPanel: View {
@@ -315,6 +321,10 @@ private struct NewActionPanel: View {
     let drafts: [Recipe]
     let coverRefreshID: (UUID) -> UUID
     let choose: (NewPanelAction) -> Void
+    @Binding var folderName: String
+    @Binding var folderError: String?
+    let isCreatingFolder: Bool
+    let createFolder: () -> Void
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -328,16 +338,33 @@ private struct NewActionPanel: View {
                         )
                         .navigationTitle("Import from")
                         .navigationBarTitleDisplayMode(.inline)
+                    case .folder:
+                        FolderCreationPanel(
+                            name: $folderName,
+                            errorMessage: folderError,
+                            isCreating: isCreatingFolder,
+                            create: createFolder,
+                            cancel: { path.removeLast() }
+                        )
+                        .navigationTitle("New folder")
+                        .navigationBarTitleDisplayMode(.inline)
                     }
                 }
         }
+        // BottomPanel measures its scroll content. Give the navigation stack
+        // a finite viewport instead of relying on its intrinsic height.
+        .frame(height: path.isEmpty ? 160 : 250)
     }
 
     private var menu: some View {
         HStack(alignment: .center, spacing: UniSpace.s4) {
             UniPanelActionList(actions: [
                 UniPanelAction("New recipe") { path.append(.recipe) },
-                UniPanelAction("New folder") { choose(.folder) },
+                UniPanelAction("New folder") {
+                    folderName = ""
+                    folderError = nil
+                    path.append(.folder)
+                },
             ])
 
             DraftPreviewButton(drafts: drafts, coverRefreshID: coverRefreshID) {
@@ -348,6 +375,32 @@ private struct NewActionPanel: View {
         .padding(.top, UniSpace.s5)
         .padding(.bottom, UniSpace.s6)
     }
+}
+
+/// Platform services used by the kitchen shell. Tests substitute dependencies,
+/// not screens or event handlers.
+struct MainTabServices {
+    let nextImport: @MainActor () -> SharedImportInbox.Entry?
+    let savedRecipe: @MainActor () -> SharedImportInbox.SavedRecipe?
+    let clearSavedRecipe: @MainActor () -> Void
+    let removeImport: @MainActor (SharedImportInbox.Entry) -> Void
+    let userID: @MainActor () async -> UUID?
+    let profilePhoto: @MainActor () async -> URL?
+
+    static let live = Self(
+        nextImport: { SharedImportInbox.next() },
+        savedRecipe: { SharedImportInbox.savedRecipe() },
+        clearSavedRecipe: { SharedImportInbox.clearSavedRecipe() },
+        removeImport: { SharedImportInbox.remove($0) },
+        userID: { try? await supabase.auth.session.user.id },
+        profilePhoto: {
+            guard let metadata = try? await supabase.auth.session.user.userMetadata else { return nil }
+            return ProfilePhoto.url(
+                avatarURL: metadata["avatar_url"]?.stringValue,
+                picture: metadata["picture"]?.stringValue
+            )
+        }
+    )
 }
 
 /// Where a cook's profile photo lives in their sign-in details. Google
@@ -373,6 +426,19 @@ private struct ProfileView: View {
             UniScreen("Profile", swipesBetweenTabs: true) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: UniSpace.s6) {
+                        if SocialFeedAvailability.isEnabled {
+                            NavigationLink {
+                                OwnSocialMealsView()
+                            } label: {
+                                Label("Meals", systemImage: "photo.on.rectangle")
+                                    .uniText(UniFont.body)
+                                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                                    .padding(.horizontal, UniSpace.s4)
+                                    .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
+                            }
+                            .buttonStyle(.plain)
+                        }
+
                         VStack(alignment: .leading, spacing: UniSpace.s3) {
                             Text("Recipe layout")
                                 .uniText(UniFont.section)

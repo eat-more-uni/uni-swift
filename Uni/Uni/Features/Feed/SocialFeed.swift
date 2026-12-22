@@ -1,0 +1,98 @@
+import Foundation
+
+nonisolated struct SocialCook: Decodable, Hashable, Identifiable, Sendable {
+    let id: UUID
+    let handle: String
+    let displayName: String
+
+    private enum CodingKeys: String, CodingKey {
+        case id, handle
+        case displayName = "display_name"
+    }
+}
+
+nonisolated struct SharedRecipeSummary: Decodable, Hashable, Identifiable, Sendable {
+    let id: UUID
+    let title: String
+}
+
+nonisolated struct SharedRecipe: Decodable, Identifiable, Sendable {
+    let id: UUID
+    let title: String
+    let ingredients: [String]
+    let instructions: [String]
+    let cook: SocialCook
+
+    /// Prefill a new Kitchen draft, not an update to this public recipe.
+    func makeKitchenDraft() -> RecipeWrite {
+        RecipeWrite(
+            title: title,
+            sourceURL: nil,
+            sourceName: nil,
+            notes: nil,
+            status: .draft,
+            ingredients: ingredients.map { IngredientWrite(id: UUID(), text: $0, quantity: nil, unit: nil) },
+            instructions: instructions.map { InstructionWrite(id: UUID(), text: $0) }
+        )
+    }
+}
+
+nonisolated struct SocialMeal: Decodable, Hashable, Identifiable, Sendable {
+    let id: UUID
+    let caption: String?
+    let photoPath: String
+    let photoRatio: Double
+    let cook: SocialCook
+    let recipe: SharedRecipeSummary
+
+    private enum CodingKeys: String, CodingKey {
+        case id, caption, cook, recipe
+        case photoPath = "photo_path"
+        case photoRatio = "photo_ratio"
+    }
+}
+
+/// Chronological posts remain in order. The shelf gives a first look at recipes
+/// that weren't already shown above it, without claiming personalized ranking.
+nonisolated struct SocialFeedSection: Sendable {
+    let leadingMeals: [SocialMeal]
+    let recommendations: [SocialMeal]
+    let remainingMeals: [SocialMeal]
+
+    init(meals: [SocialMeal]) {
+        let shelfPosition = 8
+        guard meals.count > shelfPosition else {
+            leadingMeals = meals
+            recommendations = []
+            remainingMeals = []
+            return
+        }
+        let leading = meals.prefix(shelfPosition)
+        let remaining = meals.dropFirst(shelfPosition)
+        var seen = Set(leading.map(\.recipe.id))
+        var candidates: [SocialMeal] = []
+        for meal in remaining where seen.insert(meal.recipe.id).inserted {
+            candidates.append(meal)
+            if candidates.count == 6 { break }
+        }
+        let shelfCount = candidates.count >= 6 ? 6 : candidates.count >= 3 ? 3 : 0
+        if shelfCount > 0 {
+            leadingMeals = Array(leading)
+            recommendations = Array(candidates.prefix(shelfCount))
+            remainingMeals = Array(remaining)
+        } else {
+            leadingMeals = meals
+            recommendations = []
+            remainingMeals = []
+        }
+    }
+}
+
+/// Public galleries can keep what they already showed if the network drops.
+/// An authoritative response (including withdrawal) is never treated as offline.
+nonisolated enum SocialRefreshFailure {
+    static func keepsPreviousContent(_ error: Error) -> Bool {
+        guard let error = error as? URLError else { return false }
+        return [.notConnectedToInternet, .networkConnectionLost, .timedOut].contains(error.code)
+    }
+}

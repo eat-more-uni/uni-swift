@@ -18,6 +18,7 @@ struct DraftPreviewButton: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Drafts, \(drafts.count)")
         .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("library-drafts")
     }
 
     private var preview: some View {
@@ -158,7 +159,11 @@ struct DraftsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         }
         .onTapGesture { editingDraftID = draft.id }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(draft.displayTitle)
         .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("draft-recipe-\(draft.id)")
+        .accessibilityAction { editingDraftID = draft.id }
     }
 
     private var showsDeleteConfirmation: Binding<Bool> {

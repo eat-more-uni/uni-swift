@@ -16,6 +16,7 @@ that span multiple tables go through the FastAPI service.
 - `docs/archive/`: the phase docs that built the app, including the
   architecture rules in `01-CONTEXT.md` and the schema limits in
   `19-LIMITATIONS.md`
+- `docs/testing.md`: test suites, fixtures, how PRs are verified and merged
 
 Copy `Uni/Secrets.xcconfig.example` to `Uni/Secrets.xcconfig` and add the
 deployed API URL, production Supabase URL, and publishable key. The Xcode
@@ -69,21 +70,18 @@ from the worktree where you invoked the script.
 
 ## Social caption import
 
-The backend can extract a recipe from a public social post caption without
-downloading video or audio. When the post provides a thumbnail, Uni fetches it
-as a cover image, centers Instagram covers in a 3:4 portrait crop, and uploads
-it only if the cook saves the recipe. Social import is off by default. Website JSON-LD
-import remains available.
+For TikTok and Instagram, paste a direct public post link in Uni, then paste
+the written recipe caption. Uni does not fetch these posts or call a model
+for this caption flow. It opens an editable, unsaved draft with attribution.
+See [supported link forms and device checks](docs/social-post-captions.md).
+Website JSON-LD import remains separate.
 
-Set `OPENAI_API_KEY` only on the backend. `SOCIAL_EXTRACTION_MODEL` defaults to
-`gpt-6-luna`. Instagram, TikTok, and YouTube are listed in `SOCIAL_PLATFORMS`
-in `operations/app/imports.py`. Social import also requires
-`SOCIAL_EGRESS_VERIFIED=1` on each deployment; set it only after verifying that the deployed
-`yt-dlp` subprocess cannot reach private, loopback, link-local, or metadata
-addresses through any request path. The Python socket guard and local tests do
-not by themselves establish deployment-level network isolation. Verify a
-current public post on Render for each enabled site, then complete the
-[Release 1 cook checkpoint](docs/social-recipe-import-handoff.md#human-checkpoint-1).
+The pre-existing YouTube downloader is separate and remains off by default.
+Its backend uses `OPENAI_API_KEY` and `SOCIAL_EXTRACTION_MODEL` (default
+`gpt-6-luna`). It requires `SOCIAL_EGRESS_VERIFIED=1` on each deployment. Set it
+only after verifying the deployed `yt-dlp` subprocess cannot reach private,
+loopback, link-local, or metadata addresses through any request path. Local
+tests and the Python socket guard do not establish deployed network isolation.
 
 ## Website text fallback
 

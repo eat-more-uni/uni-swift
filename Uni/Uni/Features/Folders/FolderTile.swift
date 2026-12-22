@@ -20,7 +20,15 @@ enum FolderPreview {
         in recipes: [Recipe],
         limit: Int = mosaicCount
     ) -> [Recipe] {
-        Array(members(of: folder, in: recipes).filter { $0.coverPath != nil }.prefix(limit))
+        // A refresh can return equal-timestamp recipes in a different order.
+        // Resolve ties by identity so the same covers keep the same cells.
+        Array(members(of: folder, in: recipes)
+            .filter { $0.coverPath != nil }
+            .sorted {
+                if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
+                return $0.id.uuidString < $1.id.uuidString
+            }
+            .prefix(max(0, limit)))
     }
 
     static func memberCount(of folder: Folder, in recipes: [Recipe]) -> Int {
@@ -66,7 +74,6 @@ enum FolderTileShape: Hashable {
         }
     }
 }
-
 /// A folder's cover, its name beneath, and a drop target for filing a
 /// recipe by dragging it here. The recipe count sits in the corner.
 struct FolderTile: View {
@@ -87,8 +94,8 @@ struct FolderTile: View {
         VStack(alignment: .leading, spacing: UniSpace.s2) {
             FolderCoverMosaic(
                 shape: shape,
-                paths: FolderPreview.coverPaths(of: folder, in: recipes),
-                refreshID: refreshID(for:)
+                recipes: FolderPreview.coverRecipes(of: folder, in: recipes),
+                refreshID: coverRefreshID
             )
             .overlay { countBadge }
             .clipShape(RoundedRectangle(cornerRadius: UniRadius.md))
@@ -147,13 +154,6 @@ struct FolderTile: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .accessibilityHidden(true)
     }
-
-    private func refreshID(for path: String) -> UUID {
-        guard let recipe = recipes.first(where: { $0.coverPath == path }) else {
-            return UUID()
-        }
-        return coverRefreshID(recipe.id)
-    }
 }
 
 /// Three covers in a golden rectangle. The first takes the golden share of
@@ -161,8 +161,8 @@ struct FolderTile: View {
 /// canvas colour separate them.
 private struct FolderCoverMosaic: View {
     let shape: FolderTileShape
-    let paths: [String]
-    let refreshID: (String) -> UUID
+    let recipes: [Recipe]
+    let refreshID: (UUID) -> UUID
 
     private let gap: CGFloat = 1
 
@@ -199,8 +199,9 @@ private struct FolderCoverMosaic: View {
     private func cell(_ index: Int) -> some View {
         UniColor.surfaceWarm2
             .overlay {
-                if index < paths.count {
-                    RecipeCoverImage(path: paths[index], refreshID: refreshID(paths[index]))
+                if index < recipes.count {
+                    let recipe = recipes[index]
+                    RecipeCoverImage(path: recipe.coverPath, refreshID: refreshID(recipe.id))
                 }
             }
             .clipped()
@@ -237,33 +238,6 @@ struct NewFolderTile: View {
                 alignment: .leading
             )
             .frame(maxWidth: shape == .landscape ? .infinity : nil, alignment: .leading)
-        }
-    }
-}
-
-/// The golden mosaic's cell frames, as a layout other views can pin to.
-/// Cell `index` of a portrait or landscape golden rectangle of `size`.
-enum FolderMosaicGeometry {
-    static let gap: CGFloat = 1
-
-    static func cell(_ index: Int, of shape: FolderTileShape, in size: CGSize) -> CGRect {
-        switch shape {
-        case .portrait:
-            let lead = (size.height - gap) / FolderTileShape.goldenRatio
-            let half = (size.width - gap) / 2
-            switch index {
-            case 0: return CGRect(x: 0, y: 0, width: size.width, height: lead)
-            case 1: return CGRect(x: 0, y: lead + gap, width: half, height: size.height - lead - gap)
-            default: return CGRect(x: half + gap, y: lead + gap, width: half, height: size.height - lead - gap)
-            }
-        case .landscape:
-            let lead = (size.width - gap) / FolderTileShape.goldenRatio
-            let half = (size.height - gap) / 2
-            switch index {
-            case 0: return CGRect(x: 0, y: 0, width: lead, height: size.height)
-            case 1: return CGRect(x: lead + gap, y: 0, width: size.width - lead - gap, height: half)
-            default: return CGRect(x: lead + gap, y: half + gap, width: size.width - lead - gap, height: half)
-            }
         }
     }
 }

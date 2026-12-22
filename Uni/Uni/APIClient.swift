@@ -5,6 +5,7 @@ nonisolated enum RecipeError: Error {
     case conflict
     case incomplete([String])
     case importFailed(ImportFailure)
+    case mealPublish(code: String, message: String)
     case offline
     case unauthorized
     case unknown(Error)
@@ -20,6 +21,8 @@ nonisolated enum RecipeError: Error {
             return .conflict
         case "incomplete":
             return .incomplete(envelope?.missing ?? [])
+        case let code? where code.hasPrefix("meal_"):
+            return .mealPublish(code: code, message: envelope?.message ?? "Meal posting is unavailable.")
         case let code? where ImportFailure.codes.contains(code):
             return .importFailed(
                 ImportFailure(
@@ -62,6 +65,8 @@ extension RecipeError: LocalizedError {
             "This recipe is not ready to publish."
         case .importFailed(let failure):
             failure.message
+        case .mealPublish(_, let message):
+            message
         case .offline:
             "You appear to be offline. Check your connection and try again."
         case .unauthorized:
@@ -172,6 +177,20 @@ struct APIClient {
         )
     }
 
+    func mealRecipePreview(id: UUID) async throws -> MealRecipePreview {
+        let (data, _) = try await sendData(
+            method: "GET", path: "v1/social/kitchen-recipes/\(id.uuidString)/meal-preview",
+            body: nil as EmptyRequest?
+        )
+        return try JSONDecoder().decode(MealRecipePreview.self, from: data)
+    }
+
+    func publishMeal(_ submission: MealSubmission) async throws -> UUID {
+        // send decodes with plain JSONDecoder so the explicit meal_id key matches.
+        let result: MealPublishResponse = try await send(method: "POST", path: "v1/social/meals", body: submission)
+        return result.mealID
+    }
+
     private func send<Response: Decodable, Body: Encodable>(
         method: String,
         path: String,
@@ -192,19 +211,21 @@ struct APIClient {
     private func sendData<Body: Encodable>(
         method: String,
         path: String,
-        body: Body
+        body: Body?
     ) async throws -> (Data, HTTPURLResponse) {
         do {
             var request = URLRequest(url: baseURL.appending(path: path))
             request.httpMethod = method
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue(
                 "Bearer \(try await accessToken())",
                 forHTTPHeaderField: "Authorization"
             )
-            let encoder = JSONEncoder()
-            encoder.keyEncodingStrategy = .convertToSnakeCase
-            request.httpBody = try encoder.encode(body)
+            if let body {
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                let encoder = JSONEncoder()
+                encoder.keyEncodingStrategy = .convertToSnakeCase
+                request.httpBody = try encoder.encode(body)
+            }
 
             let (data, response) = try await session.data(for: request)
             guard let response = response as? HTTPURLResponse else {
@@ -224,6 +245,8 @@ struct APIClient {
     }
 }
 
+nonisolated private struct EmptyRequest: Encodable {}
+
 nonisolated struct ImportedCover {
     let data: Data
     let contentType: String
@@ -240,6 +263,9 @@ nonisolated struct ImportFailure: Error, Equatable {
         "multiple_recipes",
         "post_unavailable",
         "social_unavailable",
+        "social_caption_required",
+        "social_caption_format",
+        "unsupported_social_link",
         "web_unavailable",
         "unsafe_source",
         "screening_unavailable",
@@ -280,90 +306,6 @@ nonisolated private struct ErrorEnvelope: Decodable {
 nonisolated private struct ServerError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
-}
-
-nonisolated struct RecipeWrite: Encodable {
-    let title: String
-    let sourceURL: String?
-    let sourceName: String?
-    let notes: String?
-    let status: RecipeStatus
-    let tags: [String]
-    let ingredients: [IngredientWrite]
-    let instructions: [InstructionWrite]
-
-    init(
-        title: String,
-        sourceURL: String?,
-        sourceName: String?,
-        notes: String?,
-        status: RecipeStatus,
-        tags: [String] = [],
-        ingredients: [IngredientWrite],
-        instructions: [InstructionWrite]
-    ) {
-        self.title = title
-        self.sourceURL = sourceURL
-        self.sourceName = sourceName
-        self.notes = notes
-        self.status = status
-        self.tags = tags
-        self.ingredients = ingredients
-        self.instructions = instructions
-    }
-
-    init(recipe: Recipe) {
-        title = recipe.title
-        sourceURL = recipe.sourceURL
-        sourceName = recipe.sourceName
-        notes = recipe.notes
-        status = recipe.status
-        tags = recipe.tags
-        ingredients = recipe.ingredients.map(IngredientWrite.init)
-        instructions = recipe.instructions.map(InstructionWrite.init)
-    }
-}
-
-nonisolated struct IngredientWrite: Encodable {
-    /// The ingredient's lasting ID: the stored one, or one the app made when
-    /// the cook added it. Annotations link to it.
-    let id: UUID
-    let text: String
-    let quantity: String?
-    let unit: String?
-
-    init(id: UUID, text: String, quantity: String?, unit: String?) {
-        self.id = id
-        self.text = text
-        self.quantity = quantity
-        self.unit = unit
-    }
-
-    init(_ ingredient: Ingredient) {
-        id = ingredient.id
-        text = ingredient.text
-        quantity = ingredient.quantity
-        unit = ingredient.unit
-    }
-}
-
-nonisolated struct InstructionWrite: Encodable {
-    /// The instruction's lasting ID, kept the way an ingredient's is.
-    let id: UUID
-    let text: String
-    let annotations: [InstructionAnnotation]
-
-    init(id: UUID, text: String, annotations: [InstructionAnnotation] = []) {
-        self.id = id
-        self.text = text
-        self.annotations = annotations
-    }
-
-    init(_ instruction: Instruction) {
-        id = instruction.id
-        text = instruction.text
-        annotations = instruction.annotations
-    }
 }
 
 nonisolated private struct RecipeUpdate: Encodable {

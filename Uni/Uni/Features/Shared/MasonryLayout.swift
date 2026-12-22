@@ -19,6 +19,7 @@ enum GalleryLayoutMetrics {
 struct MasonryLayout: Layout {
     var horizontalSpacing: CGFloat = GalleryLayoutMetrics.columnSpacing
     var verticalSpacing: CGFloat = UniSpace.s4
+    var fixedColumnCount: Int? = nil
 
     struct Cache {
         var width: CGFloat = 0
@@ -79,7 +80,7 @@ struct MasonryLayout: Layout {
             return
         }
 
-        let columns = GalleryLayoutMetrics.columnCount(for: width)
+        let columns = fixedColumnCount.map { max(1, $0) } ?? GalleryLayoutMetrics.columnCount(for: width)
         let totalSpacing = horizontalSpacing * CGFloat(columns - 1)
         let columnWidth = max(0, width - totalSpacing) / CGFloat(columns)
         var columnHeights = Array(repeating: CGFloat.zero, count: columns)
