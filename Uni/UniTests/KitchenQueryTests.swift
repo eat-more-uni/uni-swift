@@ -36,6 +36,37 @@ private let emptySummary = try! JSONDecoder().decode(
     from: Data(#"{"tags":[],"folders":[]}"#.utf8)
 )
 
+private actor Counter {
+    private(set) var value = 0
+
+    func bump() { value += 1 }
+}
+
+private final class UpdateURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var body = Data()
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+private func summary(_ json: String) -> KitchenSummary {
+    try! JSONDecoder().decode(KitchenSummary.self, from: Data(json.utf8))
+}
+
 private actor Gate {
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var open = false
@@ -56,14 +87,16 @@ private actor Gate {
 private func store(
     recipes: [Recipe] = [],
     account: @escaping () -> UUID? = { ownerID },
+    counts: @escaping (UUID, KitchenRequest) async throws -> KitchenSummary = { _, _ in emptySummary },
+    apiClient: APIClient = APIClient(baseURL: URL(string: "https://example.test")!),
     pages: @escaping (UUID, KitchenRequest) async throws -> KitchenPage
 ) -> RecipeStore {
     RecipeStore(
-        apiClient: APIClient(baseURL: URL(string: "https://example.test")!),
+        apiClient: apiClient,
         recipes: recipes,
         kitchenAccountID: account,
         fetchKitchenPage: pages,
-        fetchKitchenSummary: { _, _ in emptySummary }
+        fetchKitchenSummary: counts
     )
 }
 
@@ -152,9 +185,9 @@ struct KitchenStoreTests {
     @Test func duplicate_ids_across_pages_appear_once() async {
         let one = recipe(1, title: "Basil")
         let two = recipe(2, title: "Basil")
-        var calls = 0
+        let calls = Counter()
         let model = store { _, request in
-            calls += 1
+            await calls.bump()
             return request.cursor == nil ? page([one, two], next: two) : page([two, recipe(3, title: "Basil")])
         }
         let slot = UUID()
@@ -163,7 +196,7 @@ struct KitchenStoreTests {
         let ids = model.kitchenRecipes(in: slot).map(\.id)
         #expect(ids.count == 3)
         #expect(Set(ids).count == 3)
-        #expect(calls == 2)
+        #expect(await calls.value == 2)
     }
 
     @Test func removed_match_is_dropped_when_the_query_settles() async {
@@ -260,7 +293,8 @@ struct KitchenStoreTests {
             apiClient: APIClient(baseURL: URL(string: "https://example.test")!),
             fetchRecipe: { _ in far },
             kitchenAccountID: { ownerID },
-            fetchKitchenPage: { _, _ in page([far]) }
+            fetchKitchenPage: { _, _ in page([far]) },
+            fetchKitchenSummary: { _, _ in emptySummary }
         )
         let slot = UUID()
         await model.startKitchenQuery(KitchenQuery(search: "basil"), in: slot)?.value
@@ -268,5 +302,104 @@ struct KitchenStoreTests {
         #expect(opened.id == far.id)
         #expect(model.cachedRecipe(id: far.id)?.id == far.id)
         #expect(model.recipes.isEmpty)
+    }
+
+    @Test func loaded_and_server_results_agree_for_title_tag_ingredient_and_multi_tag_queries() async {
+        let corpus = [
+            recipe(1, title: "Basil soup", tags: ["Vegan", "Quick"]),
+            recipe(2, title: "Stew", tags: ["vegan", "QUICK"], ingredients: ["fresh BASIL"]),
+            recipe(3, title: "Tart", tags: ["vegan", "quick", "basil"]),
+            recipe(4, title: "Basil pie", tags: ["vegan"]),
+            recipe(5, title: "Onion", tags: ["vegan", "quick"]),
+        ]
+        let expected = [3, 2, 1].map { corpus[$0 - 1] }
+        let model = store(recipes: corpus) { _, _ in page(expected) }
+        let slot = UUID()
+        let query = KitchenQuery(search: "BASIL", tags: ["vegan", "Quick"])
+        let task = model.startKitchenQuery(query, in: slot)
+        let beforeServer = model.kitchenRecipes(in: slot).map(\.id)
+        await task?.value
+        #expect(beforeServer == expected.map(\.id))
+        #expect(model.kitchenRecipes(in: slot).map(\.id) == beforeServer)
+    }
+
+    @Test func edit_that_leaves_the_query_is_removed_and_the_query_refreshes() async throws {
+        let basil = recipe(1, title: "Basil")
+        let edited = recipe(1, title: "Onion", updated: 30, version: 2)
+        UpdateURLProtocol.body = try JSONEncoder().encode(edited)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [UpdateURLProtocol.self]
+        let client = APIClient(
+            baseURL: URL(string: "https://example.test")!,
+            session: URLSession(configuration: configuration),
+            accessToken: { "token" }
+        )
+        let pageCalls = Counter()
+        let countCalls = Counter()
+        let model = store(
+            recipes: [basil],
+            counts: { _, _ in
+                await countCalls.bump()
+                return emptySummary
+            },
+            apiClient: client
+        ) { _, request in
+            await pageCalls.bump()
+            let call = await pageCalls.value
+            return page(call > 1 ? [] : [basil])
+        }
+        let slot = UUID()
+        let query = KitchenQuery(search: "basil")
+        await model.startKitchenQuery(query, in: slot)?.value
+        #expect(model.kitchenRecipes(in: slot).map(\.id) == [basil.id])
+        try await model.update(basil)
+        #expect(model.kitchenRecipes(in: slot).isEmpty)
+        await model.startKitchenQuery(query, in: slot)?.value
+        #expect(model.kitchenRecipes(in: slot).isEmpty)
+        #expect(await pageCalls.value == 2)
+        #expect(await countCalls.value == 2)
+    }
+
+    @Test func edit_that_joins_the_query_shows_before_the_server_answers() async throws {
+        let onion = recipe(1, title: "Onion")
+        let edited = recipe(1, title: "Basil onion", updated: 30, version: 2)
+        UpdateURLProtocol.body = try JSONEncoder().encode(edited)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [UpdateURLProtocol.self]
+        let client = APIClient(
+            baseURL: URL(string: "https://example.test")!,
+            session: URLSession(configuration: configuration),
+            accessToken: { "token" }
+        )
+        let pageCalls = Counter()
+        let model = store(recipes: [onion], apiClient: client) { _, _ in
+            await pageCalls.bump()
+            let call = await pageCalls.value
+            return page(call > 1 ? [edited] : [])
+        }
+        let slot = UUID()
+        let query = KitchenQuery(search: "basil")
+        await model.startKitchenQuery(query, in: slot)?.value
+        #expect(model.kitchenRecipes(in: slot).isEmpty)
+        try await model.update(onion)
+        #expect(model.kitchenRecipes(in: slot).map(\.id) == [onion.id])
+        await model.startKitchenQuery(query, in: slot)?.value
+        #expect(model.kitchenRecipes(in: slot).map(\.id) == [onion.id])
+        #expect(model.kitchenRecipes(in: slot).first?.title == "Basil onion")
+    }
+
+    @Test func first_page_stores_the_summary_and_chips_group_by_the_case_key() async {
+        let counts = summary(
+            #"{"tags":[{"name":"Straße","recipe_count":2},{"name":"STRASSE","recipe_count":1},{"name":"ıspanak","recipe_count":1},{"name":"ISPANAK","recipe_count":1}],"folders":[]}"#
+        )
+        let model = store(counts: { _, _ in counts }) { _, _ in page([recipe(1, title: "Basil")]) }
+        let slot = UUID()
+        await model.startKitchenQuery(KitchenQuery(search: "basil"), in: slot)?.value
+        let stored = model.kitchenState(in: slot)?.summary
+        #expect(stored == counts)
+        let ids = stored?.tags.map(\.id) ?? []
+        #expect(ids[0] == ids[1])
+        #expect(ids[2] != ids[3])
+        #expect(ids[0] != ids[2])
     }
 }
