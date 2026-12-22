@@ -405,7 +405,9 @@ final class RecipeStore {
     }
 
     func update(_ recipe: Recipe) async throws {
+        let generation = accountGeneration
         let saved = try await apiClient.update(recipe)
+        guard generation == accountGeneration else { return }
         merge(saved)
     }
 
@@ -530,6 +532,7 @@ final class RecipeStore {
         expectedVersion: Int?,
         values: RecipeWrite
     ) async throws -> Recipe {
+        let generation = accountGeneration
         let saved: Recipe
         if let id, let expectedVersion {
             saved = try await apiClient.update(
@@ -540,7 +543,7 @@ final class RecipeStore {
         } else {
             saved = try await apiClient.create(values)
         }
-        merge(saved)
+        if generation == accountGeneration { merge(saved) }
         return saved
     }
 
@@ -766,13 +769,10 @@ final class RecipeStore {
                 try await persistFolderMembership(folderID, recipeID, assigned)
             }
 
-            guard recipesByID[recipeID] != nil else { return }
-            if assigned {
-                if recipesByID[recipeID]?.summary.folderIDs.contains(folderID) == false {
-                    recipesByID[recipeID]?.summary.folderIDs.append(folderID)
-                }
-            } else {
-                recipesByID[recipeID]?.summary.folderIDs.removeAll { $0 == folderID }
+            guard let entry = recipesByID[recipeID] else { return }
+            recipesByID[recipeID]?.summary.folderIDs = FolderMembership.setting(folderID, assigned: assigned, in: entry.summary.folderIDs)
+            if let detail = entry.detail {
+                recipesByID[recipeID]?.detail?.folderIDs = FolderMembership.setting(folderID, assigned: assigned, in: detail.folderIDs)
             }
             refreshKitchenAfterEdit([recipeID])
             persistLibrary()
