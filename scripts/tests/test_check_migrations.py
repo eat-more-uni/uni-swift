@@ -28,6 +28,30 @@ class DestructiveFindingsTests(unittest.TestCase):
         for sql, label in cases.items():
             self.assertEqual(check_migrations.destructive_findings(sql), [label], sql)
 
+    def test_optional_keywords_and_hidden_forms_are_flagged(self):
+        cases = {
+            "alter table recipes drop notes;": "drops a column",
+            "alter table recipes alter title type text;": "changes a column type",
+            "alter table recipes alter title set data type text;": "changes a column type",
+            "alter table recipes alter title set not null;": "adds NOT NULL to an existing column",
+            "create unique index recipes_title on recipes (title);": "adds a unique or primary key constraint",
+            "do $$ begin delete from public.recipes; end $$;": "deletes rows without WHERE",
+            "do $$ begin drop table public.recipes; end $$;": "drops a table",
+            "update recipes set cover = (select c from x where x.id = 1);": "updates rows without WHERE",
+            "with s as (select 1) delete from recipes;": "deletes rows without WHERE",
+        }
+        for sql, label in cases.items():
+            self.assertIn(label, check_migrations.destructive_findings(sql), sql)
+
+    def test_safe_alterations_pass(self):
+        sql = """
+        alter table recipes alter column title drop default;
+        alter table recipes alter title drop not null;
+        alter table recipes drop constraint recipes_title_key;
+        alter table recipes add column notes text;
+        """
+        self.assertEqual(check_migrations.destructive_findings(sql), [])
+
     def test_additive_changes_pass(self):
         sql = """
         create table notes (id uuid primary key, body text not null);
