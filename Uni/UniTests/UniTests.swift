@@ -557,6 +557,27 @@ struct RecipeStoreTests {
         #expect(store.cachedRecipe(id: sampleRecipe().id)?.folderIDs == [folderID])
     }
 
+    @Test func filing_a_detail_only_recipe_updates_its_cached_folders() async throws {
+        let folderID = UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
+        var stale = sampleRecipe()
+        stale.version = 1
+        var newer = sampleRecipe(ingredients: ["Bread"])
+        newer.version = 2
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: DeleteSuccessURLProtocol.self),
+            recipes: [stale],
+            fetchRecipe: { _ in newer },
+            writeFolderMembership: { _, _, _ in }
+        )
+        _ = try await store.recipe(id: newer.id)
+
+        try await store.setFolder(folderID, for: newer.id, assigned: true)
+        #expect(store.cachedRecipe(id: newer.id)?.folderIDs == [folderID])
+
+        try await store.setFolder(folderID, for: newer.id, assigned: false)
+        #expect(store.cachedRecipe(id: newer.id)?.folderIDs == [])
+    }
+
     @Test func ignores_cached_details_from_an_older_version() async throws {
         var edited = sampleRecipe()
         edited.version = 2

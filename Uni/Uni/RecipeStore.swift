@@ -13,13 +13,35 @@ final class RecipeStore {
         case failed(RecipeError)
     }
 
-    private(set) var recipes: [Recipe] = []
+    var recipes: [Recipe] {
+        guard !kitchenAccountKnown || kitchenOwner == kitchenAccountID() else { return [] }
+        return libraryIDs.compactMap { recipesByID[$0]?.summary }
+    }
+    private var libraryIDs: [UUID] = []
+    private var recipesByID: [UUID: CachedRecipe] = [:]
     private(set) var folders: [Folder] = []
     private(set) var loadState = LoadState.idle
     private(set) var coverRefreshIDs: [UUID: UUID] = [:]
-    /// Recipes with their ingredients and instructions, as last fetched. The
-    /// library leaves those out, so these let a recipe reopen without waiting.
-    private var detailedRecipes: [UUID: Recipe] = [:]
+    private struct CachedRecipe {
+        var summary: Recipe
+        var detail: Recipe?
+        var hasSummary: Bool
+    }
+
+    private let fetchKitchenPage: (UUID, KitchenRequest) async throws -> KitchenPage
+    private let fetchKitchenSummary: (UUID, KitchenRequest) async throws -> KitchenSummary
+    private let kitchenAccountID: () -> UUID?
+    private var kitchenOwner: UUID?
+    private var kitchenAccountKnown = false
+    private var accountGeneration = UUID()
+    private var kitchenQueries: [UUID: KitchenQueryState] = [:]
+    @ObservationIgnored private var kitchenRequests: [UUID: KitchenLoad] = [:]
+    @ObservationIgnored private var kitchenAuth: Task<Void, Never>?
+
+    private struct KitchenLoad {
+        let generation: UUID
+        let task: Task<Void, Never>
+    }
     private let apiClient: APIClient
     private let loadLibrary: () async throws -> ([Recipe], [Folder])
     private let fetchRecipe: (UUID) async throws -> Recipe
@@ -37,6 +59,9 @@ final class RecipeStore {
         apiClient = APIClient(baseURL: Secrets.apiBaseURL)
         loadLibrary = RecipeStore.fetchLibrary
         fetchRecipe = RecipeStore.fetchRecipe
+        fetchKitchenPage = RecipeStore.fetchKitchenPage
+        fetchKitchenSummary = RecipeStore.fetchKitchenSummary
+        kitchenAccountID = { supabase.auth.currentUser?.id }
         importURL = nil
         sleep = { try await Task.sleep(for: $0) }
         ensuresPermanentFolders = true
@@ -51,20 +76,32 @@ final class RecipeStore {
         fetchRecipe: @escaping (UUID) async throws -> Recipe = RecipeStore.fetchRecipe,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         importURL: ((String) async throws -> ImportedRecipe)? = nil,
+        kitchenAccountID: @escaping () -> UUID? = { nil },
+        fetchKitchenPage: @escaping (UUID, KitchenRequest) async throws -> KitchenPage = RecipeStore.fetchKitchenPage,
+        fetchKitchenSummary: @escaping (UUID, KitchenRequest) async throws -> KitchenSummary = RecipeStore.fetchKitchenSummary,
         writeFolderMembership: ((UUID, UUID, Bool) async throws -> Void)? = nil
     ) {
         self.apiClient = apiClient
-        self.recipes = recipes
         self.folders = folders
         self.loadLibrary = loadLibrary
         self.fetchRecipe = fetchRecipe
+        self.kitchenAccountID = kitchenAccountID
+        self.fetchKitchenPage = fetchKitchenPage
+        self.fetchKitchenSummary = fetchKitchenSummary
         self.sleep = sleep
         self.importURL = importURL
         ensuresPermanentFolders = false
         self.writeFolderMembership = writeFolderMembership
+        setLibraryRecipes(recipes)
+    }
+
+    isolated deinit {
+        kitchenAuth?.cancel()
+        for request in kitchenRequests.values { request.task.cancel() }
     }
 
     func load() async {
+        let generation = accountGeneration
         let previousLoadState = loadState
         if case .loaded = loadState {
             // Keep the list alive while its refresh task is running.
@@ -74,38 +111,46 @@ final class RecipeStore {
 
         if ensuresPermanentFolders, offlineCache == nil,
            let id = try? await userID() {
+            guard generation == accountGeneration else { return }
             let cache = OfflineRecipeCache(userID: id)
             offlineCache = cache
             CoverImageCache.shared.configure(cache: cache)
-            offlineDisabledFolderIDs = await cache.disabledFolders()
+            let disabledFolders = await cache.disabledFolders()
             let snapshot = await cache.load()
+            guard generation == accountGeneration else { return }
+            offlineDisabledFolderIDs = disabledFolders
             if let library = snapshot.0 {
-                recipes = library.recipes
+                setLibraryRecipes(library.recipes)
                 folders = FolderOrdering.visible(library.folders)
-                detailedRecipes = Dictionary(uniqueKeysWithValues: snapshot.1.map { ($0.id, $0) })
+                for detail in snapshot.1 { rememberDetail(detail) }
                 loadState = .loaded
             }
         }
 
         do {
             let loaded = try await loadLibraryWithRetry()
+            guard generation == accountGeneration else { return }
             let previousVersions = Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0.version) })
             for recipe in loaded.0 where previousVersions[recipe.id] != recipe.version {
                 coverRefreshIDs[recipe.id] = UUID()
             }
-            recipes = loaded.0
+            setLibraryRecipes(loaded.0)
             folders = FolderOrdering.visible(loaded.1)
             loadState = .loaded
             if let offlineCache { await offlineCache.save(offlineLibrary) }
+            guard generation == accountGeneration else { return }
             if ensuresPermanentFolders {
                 Task { try? await createMissingPermanentFolders() }
                 startPrefetch()
             }
         } catch is CancellationError {
+            guard generation == accountGeneration else { return }
             if case .loaded = loadState {} else { loadState = previousLoadState }
         } catch let error as URLError where error.code == .cancelled {
+            guard generation == accountGeneration else { return }
             if case .loaded = loadState {} else { loadState = previousLoadState }
         } catch {
+            guard generation == accountGeneration else { return }
             if case .loaded = loadState { return }
             let recipeError = RecipeError.wrapping(error)
             if case .offline = recipeError {
@@ -149,19 +194,227 @@ final class RecipeStore {
         return try await (recipes, folders)
     }
 
+    func kitchenState(in slot: UUID) -> KitchenQueryState? {
+        guard let state = kitchenQueries[slot], state.ownerID == kitchenAccountID() else { return nil }
+        return state
+    }
+
+    func kitchenRecipes(in slot: UUID) -> [Recipe] {
+        kitchenState(in: slot)?.ids.compactMap { recipesByID[$0]?.summary } ?? []
+    }
+
+    func loadedRecipe(id: UUID) -> Recipe? {
+        guard !kitchenAccountKnown || kitchenOwner == kitchenAccountID() else { return nil }
+        return recipesByID[id]?.summary
+    }
+
+    @discardableResult
+    func startKitchenQuery(_ query: KitchenQuery, in slot: UUID) -> Task<Void, Never>? {
+        syncKitchenAccount()
+        guard let ownerID = kitchenOwner else { return nil }
+        if let current = kitchenQueries[slot], current.query == query {
+            if case .idle = current.phase { return requestKitchenPage(in: slot) }
+            return kitchenRequests[slot]?.task
+        }
+        endKitchenQuery(in: slot)
+        let matches = recipesByID.values.map(\.summary)
+            .filter { $0.userID == ownerID && query.matches($0) }
+            .sorted(by: Self.newerRecipe)
+        kitchenQueries[slot] = KitchenQueryState(ownerID: ownerID, query: query, ids: matches.map(\.id))
+        return requestKitchenPage(in: slot)
+    }
+
+    @discardableResult
+    func loadMoreKitchenRecipes(in slot: UUID) -> Task<Void, Never>? {
+        syncKitchenAccount()
+        guard let state = kitchenQueries[slot], case .ready = state.phase else { return nil }
+        return requestKitchenPage(in: slot)
+    }
+
+    @discardableResult
+    func retryKitchenQuery(in slot: UUID) -> Task<Void, Never>? {
+        syncKitchenAccount()
+        guard let state = kitchenQueries[slot] else { return nil }
+        switch state.phase {
+        case .failed, .idle: return requestKitchenPage(in: slot)
+        case .loading, .ready: return nil
+        }
+    }
+
+    @discardableResult
+    func refreshKitchenQuery(in slot: UUID) -> Task<Void, Never>? {
+        syncKitchenAccount()
+        cancelKitchenRequest(in: slot)
+        kitchenQueries[slot]?.restart()
+        return requestKitchenPage(in: slot)
+    }
+
+    func endKitchenQuery(in slot: UUID) {
+        cancelKitchenRequest(in: slot)
+        kitchenQueries[slot] = nil
+    }
+
+    private func syncKitchenAccount() {
+        if ensuresPermanentFolders, kitchenAuth == nil {
+            kitchenAuth = Task { [weak self] in
+                for await _ in supabase.auth.authStateChanges {
+                    guard let self, !Task.isCancelled else { return }
+                    self.syncKitchenAccount()
+                }
+            }
+        }
+        let owner = kitchenAccountID()
+        guard !kitchenAccountKnown || owner != kitchenOwner else { return }
+        if kitchenAccountKnown {
+            accountGeneration = UUID()
+            for slot in Array(kitchenQueries.keys) { endKitchenQuery(in: slot) }
+            recipesByID.removeAll()
+            folders.removeAll()
+            coverRefreshIDs.removeAll()
+            detailPrefetch?.cancel()
+            coverPrefetch?.cancel()
+            offlineCache = nil
+            offlineDisabledFolderIDs = []
+            offlineDataOffloaded = false
+            loadState = .idle
+        } else {
+            recipesByID = recipesByID.filter { $0.value.summary.userID == owner }
+            folders.removeAll { $0.userID != owner }
+        }
+        libraryIDs.removeAll { recipesByID[$0] == nil }
+        kitchenOwner = owner
+        kitchenAccountKnown = true
+    }
+
+    private func cancelKitchenRequest(in slot: UUID) {
+        kitchenRequests.removeValue(forKey: slot)?.task.cancel()
+    }
+
+    private func requestKitchenPage(in slot: UUID) -> Task<Void, Never>? {
+        guard kitchenRequests[slot] == nil, let state = kitchenQueries[slot], state.hasNext else { return nil }
+        let generation = UUID()
+        let request = KitchenRequest(query: state.query, cursor: state.cursor)
+        let ownerID = state.ownerID
+        kitchenQueries[slot]?.phase = .loading
+        let task = Task { [weak self, fetchKitchenPage, fetchKitchenSummary] in
+            do {
+                let page: KitchenPage
+                let summary: KitchenSummary?
+                if request.cursor == nil {
+                    async let firstPage = fetchKitchenPage(ownerID, request)
+                    async let counts = fetchKitchenSummary(ownerID, request)
+                    (page, summary) = try await (firstPage, counts)
+                } else {
+                    page = try await fetchKitchenPage(ownerID, request)
+                    summary = nil
+                }
+                try Task.checkCancellation()
+                guard let self, self.isCurrentKitchenLoad(generation, in: slot) else { return }
+                guard page.recipes.allSatisfy({ $0.userID == ownerID }),
+                      page.nextCursor == nil || page.nextCursor != request.cursor else {
+                    throw URLError(.badServerResponse)
+                }
+                for row in page.recipes { self.rememberSummary(row) }
+                self.kitchenQueries[slot]?.accept(page)
+                if let summary { self.kitchenQueries[slot]?.summary = summary }
+                self.kitchenRequests[slot] = nil
+            } catch {
+                guard let self, self.isCurrentKitchenLoad(generation, in: slot) else { return }
+                self.kitchenRequests[slot] = nil
+                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                    self.kitchenQueries[slot]?.phase = .idle
+                } else {
+                    self.kitchenQueries[slot]?.phase = .failed(RecipeError.wrapping(error))
+                }
+            }
+        }
+        kitchenRequests[slot] = KitchenLoad(generation: generation, task: task)
+        return task
+    }
+
+    private func isCurrentKitchenLoad(_ generation: UUID, in slot: UUID) -> Bool {
+        syncKitchenAccount()
+        return kitchenRequests[slot]?.generation == generation
+    }
+
+    private static func fetchKitchenPage(ownerID: UUID, request: KitchenRequest) async throws -> KitchenPage {
+        guard supabase.auth.currentUser?.id == ownerID else { throw RecipeError.unauthorized }
+        return try await supabase.rpc("kitchen_recipe_page", params: request).execute().value
+    }
+
+    private static func fetchKitchenSummary(ownerID: UUID, request: KitchenRequest) async throws -> KitchenSummary {
+        guard supabase.auth.currentUser?.id == ownerID else { throw RecipeError.unauthorized }
+        return try await supabase.rpc("kitchen_recipe_summary", params: request).execute().value
+    }
+
+    private func setLibraryRecipes(_ incoming: [Recipe]) {
+        var ids: Set<UUID> = []
+        libraryIDs = incoming.compactMap { row in
+            guard !kitchenAccountKnown || row.userID == kitchenOwner else { return nil }
+            rememberSummary(row)
+            return ids.insert(row.id).inserted ? row.id : nil
+        }
+    }
+
+    private func rememberSummary(_ row: Recipe) {
+        let existing = recipesByID[row.id]
+        if let existing, existing.summary.version > row.version ||
+            (existing.summary.version == row.version && existing.summary.updatedAt > row.updatedAt) { return }
+        if existing?.summary.version != row.version || existing?.summary.coverPath != row.coverPath {
+            coverRefreshIDs[row.id] = UUID()
+        }
+        recipesByID[row.id] = CachedRecipe(summary: row, detail: existing?.detail, hasSummary: true)
+    }
+
+    private func rememberDetail(_ row: Recipe) {
+        guard !kitchenAccountKnown || row.userID == kitchenOwner else { return }
+        if let current = recipesByID[row.id], current.summary.version > row.version { return }
+        if recipesByID[row.id] == nil || (recipesByID[row.id]?.summary.version ?? 0) < row.version {
+            recipesByID[row.id] = CachedRecipe(summary: row, detail: row, hasSummary: false)
+        } else {
+            recipesByID[row.id]?.detail = row
+        }
+    }
+
+    private static func newerRecipe(_ left: Recipe, _ right: Recipe) -> Bool {
+        if left.updatedAt != right.updatedAt { return left.updatedAt > right.updatedAt }
+        return left.id.uuidString > right.id.uuidString
+    }
+
+    private func refreshKitchenAfterEdit(_ ids: [UUID]) {
+        for slot in Array(kitchenQueries.keys) {
+            guard var state = kitchenQueries[slot] else { continue }
+            for id in ids {
+                if let row = recipesByID[id]?.summary, state.query.matches(row) {
+                    if !state.ids.contains(id) { state.ids.append(id) }
+                } else {
+                    state.ids.removeAll { $0 == id }
+                }
+            }
+            state.ids.sort { left, right in
+                guard let l = recipesByID[left]?.summary, let r = recipesByID[right]?.summary else { return false }
+                return Self.newerRecipe(l, r)
+            }
+            kitchenQueries[slot] = state
+            refreshKitchenQuery(in: slot)
+        }
+    }
+
     func findAnnotations(in draft: RecipeWrite) async throws -> [FoundAnnotation] {
         try await apiClient.findAnnotations(in: draft)
     }
 
     func update(_ recipe: Recipe) async throws {
+        let generation = accountGeneration
         let saved = try await apiClient.update(recipe)
+        guard generation == accountGeneration else { return }
         merge(saved)
     }
 
     func recipe(id: UUID) async throws -> Recipe {
         do {
             let recipe = try await fetchRecipe(id)
-            detailedRecipes[id] = recipe
+            rememberDetail(recipe)
             if let offlineCache { await offlineCache.saveDetail(recipe) }
             return recipe
         } catch {
@@ -246,8 +499,9 @@ final class RecipeStore {
     /// fetched, or nil if it hasn't been fetched since it last changed.
     /// Everything else comes from the library, which stays current.
     func cachedRecipe(id: UUID) -> Recipe? {
-        guard let detailed = detailedRecipes[id] else { return nil }
-        guard var current = recipes.first(where: { $0.id == id }) else { return detailed }
+        guard let entry = recipesByID[id], let detailed = entry.detail else { return nil }
+        guard entry.hasSummary else { return detailed }
+        var current = entry.summary
         guard current.version == detailed.version else { return nil }
         current.ingredients = detailed.ingredients
         current.instructions = detailed.instructions
@@ -278,6 +532,7 @@ final class RecipeStore {
         expectedVersion: Int?,
         values: RecipeWrite
     ) async throws -> Recipe {
+        let generation = accountGeneration
         let saved: Recipe
         if let id, let expectedVersion {
             saved = try await apiClient.update(
@@ -288,7 +543,7 @@ final class RecipeStore {
         } else {
             saved = try await apiClient.create(values)
         }
-        merge(saved)
+        if generation == accountGeneration { merge(saved) }
         return saved
     }
 
@@ -359,8 +614,12 @@ final class RecipeStore {
 
     func delete(_ recipe: Recipe) async throws {
         try await apiClient.delete(id: recipe.id, expectedVersion: recipe.version)
-        recipes.removeAll { $0.id == recipe.id }
-        detailedRecipes[recipe.id] = nil
+        libraryIDs.removeAll { $0 == recipe.id }
+        recipesByID[recipe.id] = nil
+        for slot in Array(kitchenQueries.keys) {
+            kitchenQueries[slot]?.ids.removeAll { $0 == recipe.id }
+            refreshKitchenQuery(in: slot)
+        }
         persistLibrary()
     }
 
@@ -476,9 +735,11 @@ final class RecipeStore {
                 .eq("id", value: folder.id.uuidString)
                 .execute()
             folders.removeAll { $0.id == folder.id }
-            for index in recipes.indices {
-                recipes[index].folderIDs.removeAll { $0 == folder.id }
+            for id in recipesByID.keys {
+                recipesByID[id]?.summary.folderIDs.removeAll { $0 == folder.id }
+                recipesByID[id]?.detail?.folderIDs.removeAll { $0 == folder.id }
             }
+            for slot in Array(kitchenQueries.keys) { refreshKitchenQuery(in: slot) }
             persistLibrary()
         } catch {
             throw FolderError.wrapping(error)
@@ -508,14 +769,12 @@ final class RecipeStore {
                 try await persistFolderMembership(folderID, recipeID, assigned)
             }
 
-            guard let index = recipes.firstIndex(where: { $0.id == recipeID }) else { return }
-            if assigned {
-                if !recipes[index].folderIDs.contains(folderID) {
-                    recipes[index].folderIDs.append(folderID)
-                }
-            } else {
-                recipes[index].folderIDs.removeAll { $0 == folderID }
+            guard let entry = recipesByID[recipeID] else { return }
+            recipesByID[recipeID]?.summary.folderIDs = FolderMembership.setting(folderID, assigned: assigned, in: entry.summary.folderIDs)
+            if let detail = entry.detail {
+                recipesByID[recipeID]?.detail?.folderIDs = FolderMembership.setting(folderID, assigned: assigned, in: detail.folderIDs)
             }
+            refreshKitchenAfterEdit([recipeID])
             persistLibrary()
         } catch {
             throw FolderError.wrapping(error)
@@ -550,10 +809,15 @@ final class RecipeStore {
 
     private func merge(_ recipe: Recipe) {
         var saved = recipe
-        saved.folderIDs = recipes.first(where: { $0.id == saved.id })?.folderIDs ?? []
-        recipes.removeAll { $0.id == saved.id }
-        recipes.append(saved)
-        recipes.sort { $0.updatedAt > $1.updatedAt }
+        saved.folderIDs = recipesByID[saved.id]?.summary.folderIDs ?? []
+        recipesByID[saved.id] = CachedRecipe(summary: saved, detail: recipesByID[saved.id]?.detail, hasSummary: true)
+        libraryIDs.removeAll { $0 == saved.id }
+        libraryIDs.append(saved.id)
+        libraryIDs.sort { left, right in
+            guard let l = recipesByID[left]?.summary, let r = recipesByID[right]?.summary else { return false }
+            return Self.newerRecipe(l, r)
+        }
+        refreshKitchenAfterEdit([saved.id])
         persistLibrary()
     }
 
@@ -593,10 +857,9 @@ final class RecipeStore {
     }
 
     private func setCoverPath(_ path: String?, recipeID: UUID) {
-        let oldPath = recipes.first(where: { $0.id == recipeID })?.coverPath
-        if let index = recipes.firstIndex(where: { $0.id == recipeID }) {
-            recipes[index].coverPath = path
-        }
+        let oldPath = recipesByID[recipeID]?.summary.coverPath
+        recipesByID[recipeID]?.summary.coverPath = path
+        recipesByID[recipeID]?.detail?.coverPath = path
         coverRefreshIDs[recipeID] = UUID()
         if let offlineCache {
             Task {
