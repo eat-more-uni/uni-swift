@@ -42,21 +42,60 @@ private actor Counter {
     func bump() { value += 1 }
 }
 
-private final class UpdateURLProtocol: URLProtocol, @unchecked Sendable {
-    nonisolated(unsafe) static var body = Data()
+private enum KitchenEditFixture: String {
+    case leavesQuery = "leaves-query.example.test"
+    case joinsQuery = "joins-query.example.test"
+    case movesToTop = "moves-to-top.example.test"
 
+    var savedRecipe: Recipe {
+        switch self {
+        case .leavesQuery: recipe(1, title: "Onion", updated: 30, version: 2)
+        case .joinsQuery: recipe(1, title: "Basil onion", updated: 30, version: 2)
+        case .movesToTop: recipe(1, title: "Soup one", updated: 30, version: 2)
+        }
+    }
+
+    @MainActor
+    func makeClient() -> APIClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [UpdateURLProtocol.self]
+        return APIClient(
+            baseURL: URL(string: "https://\(rawValue)")!,
+            session: URLSession(configuration: configuration),
+            accessToken: { "token" }
+        )
+    }
+}
+
+private final class UpdateURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
     override func startLoading() {
+        guard let url = request.url, let host = url.host,
+              let fixture = KitchenEditFixture(rawValue: host), request.httpMethod == "PUT" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        let saved = fixture.savedRecipe
+        guard url.path == "/v1/recipes/\(saved.id.uuidString)" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        let body: Data
+        do {
+            body = try JSONEncoder().encode(saved)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+            return
+        }
         let response = HTTPURLResponse(
-            url: request.url!,
+            url: url,
             statusCode: 200,
             httpVersion: nil,
             headerFields: ["Content-Type": "application/json"]
         )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Self.body)
+        client?.urlProtocol(self, didLoad: body)
         client?.urlProtocolDidFinishLoading(self)
     }
 
@@ -325,15 +364,7 @@ struct KitchenStoreTests {
 
     @Test func edit_that_leaves_the_query_is_removed_and_the_query_refreshes() async throws {
         let basil = recipe(1, title: "Basil")
-        let edited = recipe(1, title: "Onion", updated: 30, version: 2)
-        UpdateURLProtocol.body = try JSONEncoder().encode(edited)
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [UpdateURLProtocol.self]
-        let client = APIClient(
-            baseURL: URL(string: "https://example.test")!,
-            session: URLSession(configuration: configuration),
-            accessToken: { "token" }
-        )
+        let client = KitchenEditFixture.leavesQuery.makeClient()
         let pageCalls = Counter()
         let countCalls = Counter()
         let model = store(
@@ -362,15 +393,9 @@ struct KitchenStoreTests {
 
     @Test func edit_that_joins_the_query_shows_before_the_server_answers() async throws {
         let onion = recipe(1, title: "Onion")
-        let edited = recipe(1, title: "Basil onion", updated: 30, version: 2)
-        UpdateURLProtocol.body = try JSONEncoder().encode(edited)
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [UpdateURLProtocol.self]
-        let client = APIClient(
-            baseURL: URL(string: "https://example.test")!,
-            session: URLSession(configuration: configuration),
-            accessToken: { "token" }
-        )
+        let fixture = KitchenEditFixture.joinsQuery
+        let edited = fixture.savedRecipe
+        let client = fixture.makeClient()
         let pageCalls = Counter()
         let model = store(recipes: [onion], apiClient: client) { _, _ in
             await pageCalls.bump()
@@ -391,15 +416,9 @@ struct KitchenStoreTests {
     @Test func edited_recipe_moves_to_the_top_of_a_loaded_query() async throws {
         let older = recipe(1, title: "Soup one")
         let newer = recipe(2, title: "Soup two")
-        let edited = recipe(1, title: "Soup one", updated: 30, version: 2)
-        UpdateURLProtocol.body = try JSONEncoder().encode(edited)
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [UpdateURLProtocol.self]
-        let client = APIClient(
-            baseURL: URL(string: "https://example.test")!,
-            session: URLSession(configuration: configuration),
-            accessToken: { "token" }
-        )
+        let fixture = KitchenEditFixture.movesToTop
+        let edited = fixture.savedRecipe
+        let client = fixture.makeClient()
         let pageCalls = Counter()
         let model = store(recipes: [older, newer], apiClient: client) { _, _ in
             await pageCalls.bump()
