@@ -109,12 +109,35 @@ database from `supabase/migrations` (`supabase db reset`) and runs the SQL tests
 in `supabase/tests`. The **Integration** workflow runs it on every PR. To run it
 yourself, use any machine with Docker and the Supabase CLI.
 
+## Which checks a PR needs
+
+`.github/check-rules.json` maps each required check to the paths that need it,
+plus paths that need none (docs and Markdown). `scripts/check_rules.py` applies
+it to a PR's changed files:
+
+- Docs-only PRs need no check.
+- App Swift changes (including tests) need only **Uni Tests**; backend, script,
+  project, test-plan, UI-test-map and share-extension changes need **Checks**;
+  migrations need **Checks** and **Integration**; other SQL needs only
+  **Integration**.
+- A file the rules don't mention needs every check.
+
+The two GitHub Actions workflows run the script first and skip their work when
+the PR doesn't need them; the job still reports success so the check name never
+goes missing. The merge job (Daedalus's `uni_auto_merge.py`, kept outside this
+repo) reads the rules from `main`, not from the PR, and treats a check the rules
+don't require as satisfied (green, skipped or absent). The workflows themselves
+run the PR's own copy of the script, so a PR that edits the script or a workflow
+can skip its own Actions checks; independent review is the backstop and is
+always required. Xcode Cloud can't read the rules; to avoid its builds on
+docs-only PRs, add a files-and-folders start condition to the workflow.
+
 ## Merging
 
 A PR may merge without Anlon when all of these hold:
 
 - **Uni Tests**, **Checks** and **Integration** are green on the current head.
-  A missing check is not a pass.
+  A missing check is not a pass unless the rules below don't require it.
 - An independent review of that exact head found nothing unresolved.
 - It does not carry the `needs-human-review` label. Apply the label when the PR
   needs a manual step: a dashboard change, a new secret, an Xcode Cloud setting,
