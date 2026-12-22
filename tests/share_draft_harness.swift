@@ -39,6 +39,17 @@ struct ShareDraftTests {
             }
             print("PASS: \(complete ? "complete" : "incomplete") extraction encodes a draft and preserves content")
         }
-        print("RESULT: 2 payload cases passed; no network, no iOS build")
+        let expected: [(Int, ShareSaveOutcome)] = [
+            (200, .saved), (201, .saved), (401, .signInRequired), (400, .rejected), (422, .rejected),
+            (404, .rejected), (500, .unknown), (502, .unknown), (504, .unknown), (302, .unknown),
+        ]
+        for (status, outcome) in expected {
+            guard ShareSaveOutcome.classify(statusCode: status) == outcome else {
+                print("FAIL: status \(status) must classify as \(outcome); a blind retry after an ambiguous create would duplicate the draft")
+                exit(1)
+            }
+        }
+        print("PASS: only 4xx rejections are safe to retry; 5xx and unexpected statuses leave the save outcome unknown")
+        print("RESULT: 2 payload cases and \(expected.count) status classifications passed; no network, no iOS build")
     }
 }

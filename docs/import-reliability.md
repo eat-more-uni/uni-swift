@@ -148,9 +148,12 @@ before Save draft may lose extraction; a saved server draft is durable, but the
 App Group currently has only one last-saved pointer, not an import-result inbox.
 It can be overwritten by another save and is acknowledged after fetching, not
 after guaranteed editor presentation. Modal conflicts, process death during
-save/cover work, ambiguous create-response retries, and multiple completions
-still need a durable lifecycle design and device evidence. No exactly-once or
-background-execution guarantee is claimed.
+save/cover work and multiple completions still need a durable lifecycle design and device evidence. No exactly-once or
+background-execution guarantee is claimed. A Share save whose create outcome is
+unknown (transport failure, timeout, 5xx, unreadable response) does not offer a
+blind retry, because the server mints the recipe ID and a retry could add a
+second draft; the extension tells the user to check Drafts. Only a 4xx
+rejection leaves Save draft available.
 
 Retain the settled contract for that next design: accepted work must have an
 owner-scoped stable import identity, bounded worker and persisted terminal

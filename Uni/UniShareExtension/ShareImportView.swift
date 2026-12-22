@@ -19,6 +19,7 @@ struct ShareImportView: View {
     @State private var errorMessage: String?
     @State private var notificationMessage: String?
     @State private var isSaving = false
+    @State private var saveOutcomeUnknown = false
     @State private var methodPage: MethodPage = .ingredients
     @State private var contentHeight: CGFloat = 0
     @State private var savePanelHeight: CGFloat = 0
@@ -441,8 +442,8 @@ struct ShareImportView: View {
                     .background(UniColor.active, in: Capsule())
                 }
                 .buttonStyle(ShareSaveButtonStyle())
-                .disabled(isSaving)
-                .allowsHitTesting(saved == nil)
+                .disabled(isSaving || saveOutcomeUnknown)
+                .allowsHitTesting(saved == nil && !saveOutcomeUnknown)
                 .accessibilityLabel(saved == nil ? "Save draft" : "Draft saved")
                 .sensoryFeedback(.impact(weight: .medium), trigger: isSaving)
                 .sensoryFeedback(.success, trigger: saved != nil)
@@ -512,7 +513,7 @@ struct ShareImportView: View {
     }
 
     private func save(_ recipe: SharedRecipe) async {
-        guard !isSaving, saved == nil else { return }
+        guard !isSaving, !saveOutcomeUnknown, saved == nil else { return }
         withAnimation(reduceMotion ? nil : UniMotion.standard) { isSaving = true }
         errorMessage = nil
         defer { isSaving = false }
@@ -535,6 +536,7 @@ struct ShareImportView: View {
                 notificationMessage = "Draft saved. Open Uni to review and publish."
             }
         } catch {
+            if case ShareImportError.saveOutcomeUnknown = error { saveOutcomeUnknown = true }
             errorMessage = error.localizedDescription
         }
     }

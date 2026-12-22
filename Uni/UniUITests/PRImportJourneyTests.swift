@@ -120,6 +120,19 @@ final class PRImportJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testSharedSaveReopensTheSameUnpublishedDraft() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--pr-import-fixture", "reopen"]
+        app.launch()
+        let title = app.textFields["recipe-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 20))
+        XCTAssertEqual(app.textFields.matching(identifier: "recipe-title").count, 1)
+        XCTAssertEqual(title.value as? String, "Fixture draft")
+        XCTAssertEqual(app.buttons.matching(identifier: "recipe-publish").count, 1)
+        attachScreenshot(app, name: "shared-save-reopened-draft")
+    }
+
+    @MainActor
     private func attachScreenshot(_ app: XCUIApplication, name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name

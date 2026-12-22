@@ -12,16 +12,38 @@ final class PRImportFixture {
         guard let flag = arguments.firstIndex(of: "--pr-import-fixture") else { return nil }
         guard arguments.indices.contains(flag + 1),
               let mode = PRFixtureURLProtocol.Mode(rawValue: arguments[flag + 1])
-        else { fatalError("Expected --pr-import-fixture cancel|success|library") }
+        else { fatalError("Expected --pr-import-fixture cancel|success|library|reopen") }
         PRFixtureURLProtocol.mode = mode
         return PRImportFixture()
     }()
 
     /// Nothing in the shell touches the inbox, auth session or profile.
-    let services = MainTabServices(
-        nextImport: { nil }, savedRecipe: { nil }, clearSavedRecipe: {},
-        removeImport: { _ in }, userID: { nil }, profilePhoto: { nil }
-    )
+    /// - `reopen`: a Share save pointer at `Fixture draft`, so the journey
+    ///   can assert the app opens that same draft once.
+    private(set) lazy var services: MainTabServices = {
+        guard PRFixtureURLProtocol.mode == .reopen else {
+            return MainTabServices(
+                nextImport: { nil }, savedRecipe: { nil }, clearSavedRecipe: {},
+                removeImport: { _ in }, userID: { nil }, profilePhoto: { nil }
+            )
+        }
+        let owner = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        let pointer = PendingPointer(
+            SharedImportInbox.SavedRecipe(
+                recipeID: UUID(uuidString: "00000000-0000-0000-0000-000000000005")!,
+                userID: owner
+            )
+        )
+        return MainTabServices(
+            nextImport: { nil }, savedRecipe: { pointer.value }, clearSavedRecipe: { pointer.value = nil },
+            removeImport: { _ in }, userID: { owner }, profilePhoto: { nil }
+        )
+    }()
+
+    private final class PendingPointer {
+        var value: SharedImportInbox.SavedRecipe?
+        init(_ value: SharedImportInbox.SavedRecipe) { self.value = value }
+    }
 
     /// The default UI-test dataset. Add data only for a journey that needs
     /// it, and say which journey here.
@@ -48,7 +70,7 @@ final class PRImportFixture {
          "tags":[{"name":"Weeknight"}]}
         """#
         let seed = try! JSONDecoder().decode(Recipe.self, from: Data(soupJSON.utf8))
-        let (seeds, folders) = PRFixtureURLProtocol.mode == .library
+        let (seeds, folders) = PRFixtureURLProtocol.mode == .library || PRFixtureURLProtocol.mode == .reopen
             ? Self.kitchenDataset(seed: seed, soupJSON: soupJSON) : ([seed], [])
         let state = FixtureLibrary(recipes: seeds)
         PRFixtureURLProtocol.library = state
@@ -106,7 +128,7 @@ final class PRImportFixture {
 /// - `success`: `Fixture noodles`, the draft the success journey edits.
 /// - `cancel`: no answer, so the cancel journey can close an import in flight.
 nonisolated final class PRFixtureURLProtocol: URLProtocol, @unchecked Sendable {
-    enum Mode: String { case cancel, success, library }
+    enum Mode: String { case cancel, success, library, reopen }
     nonisolated(unsafe) static var mode = Mode.success
     fileprivate nonisolated(unsafe) static var library: FixtureLibrary?
 

@@ -60,6 +60,22 @@ struct SharedRecipe: Decodable {
     #endif
 }
 
+enum ShareSaveOutcome: Equatable {
+    case saved
+    case signInRequired
+    case rejected
+    case unknown
+
+    static func classify(statusCode: Int) -> ShareSaveOutcome {
+        switch statusCode {
+        case 200..<300: .saved
+        case 401: .signInRequired
+        case 400..<500: .rejected
+        default: .unknown
+        }
+    }
+}
+
 struct SharedFolder: Decodable, Identifiable {
     let id: UUID
     let name: String
@@ -99,12 +115,15 @@ enum ShareImportError: LocalizedError {
     case configuration
     case signInRequired
     case server(String)
+    case saveOutcomeUnknown
 
     var errorDescription: String? {
         switch self {
         case .configuration: "Uni is not configured for sharing."
         case .signInRequired: "Open Uni and sign in, then share this link again."
         case .server(let message): message
+        case .saveOutcomeUnknown:
+            "We couldn’t confirm the save. The draft may already be in Drafts in Uni, so check there before sharing again."
         }
     }
 }
@@ -235,7 +254,7 @@ struct ShareImportClient {
     ) async throws -> SharedSaveResult {
         let body = RecipeBody(recipe: recipe)
         let request = try apiRequest(path: "v1/recipes", body: body)
-        let saved = try JSONDecoder().decode(SavedRecipe.self, from: await send(request))
+        let saved = try await create(request)
         var warnings: [String] = []
 
         if let folderID {
@@ -248,6 +267,33 @@ struct ShareImportClient {
         }
         SharedImportInbox.markSaved(recipeID: saved.id, userID: saved.userID)
         return SharedSaveResult(recipeID: saved.id, userID: saved.userID, warnings: warnings)
+    }
+
+    private func create(_ request: URLRequest) async throws -> SavedRecipe {
+        let data: Data
+        let response: HTTPURLResponse
+        do {
+            let (body, raw) = try await session.data(for: request)
+            guard let http = raw as? HTTPURLResponse else { throw ShareImportError.saveOutcomeUnknown }
+            data = body
+            response = http
+        } catch {
+            throw ShareImportError.saveOutcomeUnknown
+        }
+        switch ShareSaveOutcome.classify(statusCode: response.statusCode) {
+        case .saved:
+            guard let saved = try? JSONDecoder().decode(SavedRecipe.self, from: data) else {
+                throw ShareImportError.saveOutcomeUnknown
+            }
+            return saved
+        case .signInRequired:
+            throw ShareImportError.signInRequired
+        case .rejected:
+            let envelope = try? JSONDecoder().decode(ErrorEnvelope.self, from: data)
+            throw ShareImportError.server(envelope?.message ?? "The request failed. Try again in Uni.")
+        case .unknown:
+            throw ShareImportError.saveOutcomeUnknown
+        }
     }
 
     private func assign(folderID: UUID, to recipe: SavedRecipe) async throws {
