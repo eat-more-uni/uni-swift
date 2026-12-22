@@ -39,9 +39,30 @@ class DestructiveFindingsTests(unittest.TestCase):
             "do $$ begin drop table public.recipes; end $$;": "drops a table",
             "update recipes set cover = (select c from x where x.id = 1);": "updates rows without WHERE",
             "with s as (select 1) delete from recipes;": "deletes rows without WHERE",
+            "update public.recipes r set cover = null;": "updates rows without WHERE",
+            "update recipes as r set cover = null;": "updates rows without WHERE",
+            "update only recipes set cover = null;": "updates rows without WHERE",
+            "with gone as (delete from recipes returning id) insert into archive select id from gone;": "deletes rows without WHERE",
+            "with u as (update t set x = 1 returning *) select * from u;": "updates rows without WHERE",
+            "do $$ begin loop delete from t; end loop; end $$;": "deletes rows without WHERE",
         }
         for sql, label in cases.items():
             self.assertIn(label, check_migrations.destructive_findings(sql), sql)
+
+    def test_rows_with_where_pass_even_inside_ctes_and_aliases(self):
+        sql = """
+        update recipes r set cover = null where r.id = 1;
+        with gone as (delete from recipes where id = 1 returning id) insert into archive select id from gone;
+        create function f() returns void as $fn1$ begin delete from notes; end $fn1$ language plpgsql;
+        select 'delete from notes -- not a comment';
+        """
+        self.assertEqual(check_migrations.destructive_findings(sql), [])
+
+    def test_unique_constraints_on_tables_created_in_the_same_file_pass(self):
+        created = "create table public.items (id int); create unique index items_id on public.items (id);"
+        existing = "create unique index items_id on public.items (id);"
+        self.assertEqual(check_migrations.destructive_findings(created), [])
+        self.assertEqual(check_migrations.destructive_findings(existing), ["adds a unique or primary key constraint"])
 
     def test_safe_alterations_pass(self):
         sql = """
@@ -117,6 +138,27 @@ class MigrationDiffTests(unittest.TestCase):
         self.write("20260102000000_drop.sql", "-- allow-destructive: table a is unused\ndrop table a;")
         self.commit("marked")
         self.assertEqual(self.problems(), [])
+
+
+class FetchTests(unittest.TestCase):
+    def test_retries_transient_gh_failures_then_parses_paginated_lines(self):
+        failure = subprocess.CalledProcessError(1, "gh")
+        outputs = [failure, '{"name": "Supabase Preview", "id": 1}\n{"name": "other", "id": 2}\n']
+
+        def fake(*_args, **_kwargs):
+            result = outputs.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        with patch.object(subprocess, "check_output", side_effect=fake):
+            runs = watch_migration_deploy.fetch("o/r", "abc", sleep=lambda _: None)
+        self.assertEqual([run["id"] for run in runs], [1, 2])
+
+    def test_gives_up_after_the_last_attempt(self):
+        with patch.object(subprocess, "check_output", side_effect=subprocess.CalledProcessError(1, "gh")):
+            with self.assertRaises(subprocess.CalledProcessError):
+                watch_migration_deploy.fetch("o/r", "abc", sleep=lambda _: None)
 
 
 class WatchTests(unittest.TestCase):

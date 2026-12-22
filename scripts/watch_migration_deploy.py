@@ -19,9 +19,21 @@ def state(check_runs):
     return "success" if latest["conclusion"] in ("success", "neutral") else "failure"
 
 
-def fetch(repo, sha):
-    output = subprocess.check_output(["gh", "api", f"repos/{repo}/commits/{sha}/check-runs?per_page=100"], text=True)
-    return json.loads(output)["check_runs"]
+FETCH_ATTEMPTS = 3
+FETCH_RETRY_SECONDS = 5
+
+
+def fetch(repo, sha, sleep=time.sleep):
+    for attempt in range(FETCH_ATTEMPTS):
+        try:
+            output = subprocess.check_output(
+                ["gh", "api", "--paginate", f"repos/{repo}/commits/{sha}/check-runs?per_page=100", "--jq", ".check_runs[]"],
+                text=True)
+            return [json.loads(line) for line in output.splitlines() if line.strip()]
+        except subprocess.CalledProcessError:
+            if attempt == FETCH_ATTEMPTS - 1:
+                raise
+            sleep(FETCH_RETRY_SECONDS)
 
 
 def watch(repo, sha, sleep=time.sleep, clock=time.monotonic):
