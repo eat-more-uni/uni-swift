@@ -2,7 +2,6 @@ import SwiftUI
 
 struct OwnSocialProfileView: View {
     let membership: SocialMembership
-    let loadMeals: (UUID?) async throws -> [SocialMeal]
 
     var body: some View {
         SocialAccessBoundary {
@@ -14,7 +13,7 @@ struct OwnSocialProfileView: View {
                                 try await membership.services.downloadAvatar(account, path)
                             }
                             NavigationLink {
-                                SocialAccessBoundary { SocialMealFeedView(cook: profile.cook, loadMeals: loadMeals) }
+                                SocialAccessBoundary { SocialMealFeedView(cook: profile.cook) }
                             } label: {
                                 SocialProfileRow(title: "Meals", icon: "photo.on.rectangle")
                             }
@@ -119,6 +118,41 @@ private struct SocialAudienceSettings: View {
         } catch {
             saveFailed = true
             message = "Couldn’t confirm your defaults. Try again."
+        }
+    }
+}
+
+struct SocialProfileEntry: View {
+    let membership: SocialMembership
+    @State private var presentsEnrollment = false
+
+    var body: some View {
+        if membership.eligibleAccountID != nil {
+            NavigationLink {
+                OwnSocialProfileView(membership: membership)
+            } label: {
+                SocialProfileRow(title: "Uni Social", icon: "person.crop.circle")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("social-profile-entry")
+        } else if membership.enrollmentRules != nil {
+            Button {
+                membership.openEnrollment()
+                presentsEnrollment = true
+            } label: {
+                SocialProfileRow(title: "Join Uni Social", icon: "person.crop.circle.badge.plus")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("social-join-entry")
+            .sheet(isPresented: $presentsEnrollment) {
+                if let draft = membership.draft, let rules = membership.enrollmentRules {
+                    SocialEnrollmentView(
+                        membership: membership, draft: draft, rules: rules,
+                        close: { presentsEnrollment = false },
+                        finish: { presentsEnrollment = false }
+                    )
+                }
+            }
         }
     }
 }

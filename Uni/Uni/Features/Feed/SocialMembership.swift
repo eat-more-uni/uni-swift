@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 nonisolated enum RecipeAudienceDefault: String, CaseIterable, Decodable, Sendable {
     case `private`, `public`
@@ -267,4 +268,8 @@ final class SocialMembership {
     private func isCurrent(_ account: UUID, _ generation: UUID) -> Bool {
         !Task.isCancelled && epoch == generation && accountID == account
     }
+}
+
+extension EnvironmentValues {
+    @Entry var socialMembership: SocialMembership? = nil
 }

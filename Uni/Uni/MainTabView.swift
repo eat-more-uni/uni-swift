@@ -417,7 +417,7 @@ private struct ProfileView: View {
     @State private var showsDeleteConfirmation = false
     @State private var isDeleting = false
     @State private var errorMessage: String?
-    @Environment(\.eligibleSocialAccountID) private var socialAccountID
+    @Environment(\.socialMembership) private var membership
     let store: RecipeStore
 
     var body: some View {
@@ -425,17 +425,8 @@ private struct ProfileView: View {
             UniScreen("Profile", swipesBetweenTabs: true) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: UniSpace.s6) {
-                        if socialAccountID != nil {
-                            NavigationLink {
-                                SocialAccessBoundary { OwnSocialMealsView() }
-                            } label: {
-                                Label("Meals", systemImage: "photo.on.rectangle")
-                                    .uniText(UniFont.body)
-                                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                                    .padding(.horizontal, UniSpace.s4)
-                                    .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
-                            }
-                            .buttonStyle(.plain)
+                        if let membership {
+                            SocialProfileEntry(membership: membership)
                         }
 
                         VStack(alignment: .leading, spacing: UniSpace.s3) {
