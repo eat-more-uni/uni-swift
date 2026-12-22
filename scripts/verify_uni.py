@@ -47,6 +47,7 @@ JOURNEYS = {
         "SocialMembershipJourneyTests/testReturningCookOnlyReviewsRules": "social-returning-member",
         "SocialMembershipJourneyTests/testMemberChangesAudienceDefaults": "social-edited-defaults",
         "SocialMembershipJourneyTests/testInvalidSessionClearsSocialProfileButKeepsKitchen": "social-invalid-session-kitchen",
+        "SocialMembershipJourneyTests/testFriendsSearchAcceptDeclineRemoveAndBadge": "social-friends-requests",
     },
 }
 RUN_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError)

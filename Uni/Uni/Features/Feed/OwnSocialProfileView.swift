@@ -2,6 +2,7 @@ import SwiftUI
 
 struct OwnSocialProfileView: View {
     let membership: SocialMembership
+    @Environment(\.socialRelationshipServices) private var relationshipServices
 
     var body: some View {
         SocialAccessBoundary {

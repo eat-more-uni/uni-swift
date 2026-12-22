@@ -207,5 +207,43 @@ final class SocialMembershipJourneyTests: XCTestCase {
         openKitchen(app)
         attachScreenshot(app, name: "social-invalid-session-kitchen")
     }
+
+    @MainActor
+    private func search(_ app: XCUIApplication, _ handle: String) {
+        let field = app.textFields["social-handle-field"]
+        tap(field)
+        field.typeText(handle + "\n")
+    }
+
+    @MainActor
+    func testFriendsSearchAcceptDeclineRemoveAndBadge() {
+        let app = launch("member")
+        openProfile(app)
+        tap(app.buttons["social-profile-entry"])
+        let badge = app.staticTexts["social-requests-badge"]
+        XCTAssertTrue(badge.waitForExistence(timeout: 10))
+        tap(app.buttons["social-friends-entry"])
+        XCTAssertTrue(app.staticTexts["Requests 2"].waitForExistence(timeout: 10))
+
+        search(app, "no_such_cook")
+        XCTAssertTrue(app.staticTexts["social-relationship-message"].waitForExistence(timeout: 10))
+
+        search(app, "crossed_cook")
+        let crossed = app.otherElements["social-peer-crossed_cook"]
+        XCTAssertTrue(crossed.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["social-accept"].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["social-friends-state"].exists)
+
+        tap(app.buttons["social-accept"].firstMatch)
+        XCTAssertTrue(app.staticTexts["Requests 1"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Friends 2"].waitForExistence(timeout: 10))
+
+        tap(app.buttons["social-decline"].firstMatch)
+        XCTAssertTrue(app.staticTexts["Requests 0"].waitForExistence(timeout: 10))
+
+        tap(app.buttons["social-remove"].firstMatch)
+        XCTAssertTrue(app.staticTexts["Friends 1"].waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "social-friends-requests")
+    }
 }
 #endif
