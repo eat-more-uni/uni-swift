@@ -20,6 +20,8 @@ struct UniApp: App {
             #if DEBUG && targetEnvironment(simulator)
             if let fixture = PRImportFixture.current {
                 MainTabView(store: fixture.store, services: fixture.services)
+            } else if let fixture = SocialMembershipFixture.current {
+                SocialMembershipFixtureRoot(fixture: fixture)
             } else if Self.hostsUnitTests {
                 // Unit tests only need the app's code loaded. The real shell
                 // would start auth against services a clean test checkout

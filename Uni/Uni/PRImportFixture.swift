@@ -27,7 +27,9 @@ final class PRImportFixture {
     /// it, and say which journey here.
     /// - `Seeded soup`: one published recipe, so the import journeys can
     ///   assert the library is unchanged after dismiss, cancel and success.
-    private(set) lazy var store: RecipeStore = {
+    private(set) lazy var store: RecipeStore = Self.seededStore()
+
+    static func seededStore() -> RecipeStore {
         let soupJSON = #"""
         {"id":"00000000-0000-0000-0000-000000000001",
          "user_id":"00000000-0000-0000-0000-000000000002",
@@ -69,7 +71,7 @@ final class PRImportFixture {
                 try state.setFolder(folder, for: recipe, assigned: assigned)
             }
         )
-    }()
+    }
 
     private static func kitchenDataset(seed: Recipe, soupJSON: String) -> ([Recipe], [Folder]) {
         var other = try! JSONDecoder().decode(Recipe.self, from: Data(#"""

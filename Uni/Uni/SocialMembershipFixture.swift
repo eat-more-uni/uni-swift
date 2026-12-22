@@ -1,0 +1,105 @@
+#if DEBUG && targetEnvironment(simulator)
+import Foundation
+import SwiftUI
+
+@MainActor
+final class SocialMembershipFixture {
+    enum Scenario: String {
+        case new, returning, member
+    }
+
+    static let current: SocialMembershipFixture? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "--social-fixture") else { return nil }
+        guard arguments.indices.contains(flag + 1),
+              let scenario = Scenario(rawValue: arguments[flag + 1])
+        else { fatalError("Expected --social-fixture new|returning|member") }
+        return SocialMembershipFixture(scenario: scenario)
+    }()
+
+    static let account = UUID(uuidString: "00000000-0000-0000-0000-0000000000a1")!
+    static let takenHandle = "taken_cook"
+    static let flakyName = "Flaky Cook"
+
+    let scenario: Scenario
+    private var profile: SocialMemberProfile?
+    private var failedOnce = false
+    private(set) var enrollCalls = 0
+
+    private init(scenario: Scenario) {
+        self.scenario = scenario
+        if scenario == .member {
+            profile = Self.profile(handle: "member_cook", name: "Member Cook", defaults: .firstEnrollment)
+        }
+    }
+
+    private static func profile(handle: String, name: String, defaults: SocialAudienceDefaults) -> SocialMemberProfile {
+        SocialMemberProfile(
+            id: UUID(uuidString: "00000000-0000-0000-0000-0000000000b1")!,
+            handle: handle, displayName: name, avatarPath: nil,
+            recipeAudienceDefault: defaults.recipe, mealAudienceDefault: defaults.meal
+        )
+    }
+
+    private var existing: SocialIdentity? {
+        scenario == .returning ? SocialIdentity(handle: "returning_cook", displayName: "Returning Cook") : nil
+    }
+
+    lazy var membershipServices = SocialMembershipServices(
+        load: { [unowned self] _ in
+            if let profile { return .eligible(profile) }
+            return .needsEnrollment(version: 1, existing: existing)
+        },
+        rules: { version in
+            SocialRules(
+                version: version,
+                communityRules: "Fixture community rules. Synthetic text, not approved legal copy.",
+                terms: "Fixture terms of use. Synthetic text, not approved legal copy."
+            )
+        },
+        stageAvatar: { _, _ in throw SocialMembershipError.unavailable },
+        downloadAvatar: { _, _ in throw SocialMembershipError.unavailable },
+        enroll: { [unowned self] _, identity, _, _ in
+            enrollCalls += 1
+            if identity.handle == Self.takenHandle { throw SocialMembershipError.handleTaken }
+            if identity.displayName == Self.flakyName, !failedOnce {
+                failedOnce = true
+                throw SocialMembershipError.unavailable
+            }
+            let created = Self.profile(handle: identity.handle, name: identity.displayName, defaults: .firstEnrollment)
+            profile = created
+            return created.id
+        },
+        setDefaults: { [unowned self] _, defaults in
+            profile?.defaults = defaults
+        }
+    )
+
+    let services = MainTabServices(
+        nextImport: { nil }, savedRecipe: { nil }, clearSavedRecipe: {},
+        removeImport: { _ in }, userID: { nil }, profilePhoto: { nil }
+    )
+
+    private(set) lazy var store = PRImportFixture.seededStore()
+}
+
+struct SocialMembershipFixtureRoot: View {
+    let fixture: SocialMembershipFixture
+    @State private var membership: SocialMembership
+
+    init(fixture: SocialMembershipFixture) {
+        self.fixture = fixture
+        _membership = State(initialValue: SocialMembership(services: fixture.membershipServices))
+    }
+
+    var body: some View {
+        MainTabView(store: fixture.store, services: fixture.services)
+            .environment(\.eligibleSocialAccountID, membership.eligibleAccountID)
+            .environment(\.socialMembership, membership)
+            .task {
+                membership.transition(to: SocialMembershipFixture.account)
+                await membership.monitor(account: SocialMembershipFixture.account)
+            }
+    }
+}
+#endif
