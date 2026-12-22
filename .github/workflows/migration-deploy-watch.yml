@@ -1,0 +1,30 @@
+name: Migration deploy watch
+
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/migrations/**"]
+
+permissions:
+  contents: read
+  checks: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Wait for the Supabase deploy
+        run: python3 scripts/watch_migration_deploy.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Open an issue when the deploy did not succeed
+        if: failure()
+        run: >
+          gh issue create
+          --title "Supabase migration deploy did not succeed for ${GITHUB_SHA::7}"
+          --body "The Supabase check on $GITHUB_SHA did not succeed within 15 minutes. Check the Supabase dashboard (Database, Migrations) before merging anything else that adds a migration. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}
