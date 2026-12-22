@@ -332,6 +332,8 @@ begin
 end;
 $$;
 
+update public.social_recipes set title = title;
+
 revoke all on function uni_social_private.recipe_credit(text, text),
   uni_social_private.kitchen_recipe_fields(public.recipes), uni_social_private.public_recipe_metadata(),
   uni_social_private.hide_social_recipe_draft(), uni_social_private.retain_deleted_recipe_bookmarks()

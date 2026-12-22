@@ -21,6 +21,21 @@ insert into public.social_profiles (id, user_id, handle, display_name, accepted_
   from generate_series(1, 3) n;
 insert into public.recipes (id, user_id, title, status) values (pg_temp.r1_id(21), pg_temp.r1_id(1), 'Existing', 'published');
 
+insert into public.recipes (id, user_id, title, source_name, source_url, status) values
+  (pg_temp.r1_id(70), pg_temp.r1_id(1), 'Backfill import', 'r1_cook_1', 'https://www.example.invalid/bf?token=PRIVATE', 'published');
+insert into public.recipe_tags (recipe_id, user_id, name) values (pg_temp.r1_id(70), pg_temp.r1_id(1), 'Legacy');
+alter table public.social_recipes disable trigger social_recipe_project_metadata;
+insert into public.social_recipes (id, profile_id, user_id, source_recipe_id, title, ingredients, instructions)
+  values (pg_temp.r1_id(71), pg_temp.r1_id(11), pg_temp.r1_id(1), pg_temp.r1_id(70), 'Backfill import', array['Grain'], array['Fold.']);
+alter table public.social_recipes enable trigger social_recipe_project_metadata;
+select results_eq($$select origin, tags, source_name, source_url from public.social_recipes where id = pg_temp.r1_id(71)$$,
+  $$values ('original'::text, '{}'::text[], null::text, null::text)$$, 'a pre-existing row starts without projected metadata');
+update public.social_recipes set title = title;
+select results_eq($$select origin, tags, source_name, source_url from public.social_recipes where id = pg_temp.r1_id(71)$$,
+  $$values ('import'::text, array['Legacy'], 'r1_cook_1'::text, 'https://www.example.invalid/bf'::text)$$,
+  'the migration backfill projects origin, tags and display-safe credit onto existing rows');
+delete from public.social_recipes where id = pg_temp.r1_id(71);
+
 set local role anon;
 select throws_ok($$select public.save_kitchen_recipe(null, null, '{}')$$, '42501', null, 'anonymous callers cannot save');
 select throws_ok('select * from public.saved_social_recipes()', '42501', null, 'anonymous callers cannot list Saved');
