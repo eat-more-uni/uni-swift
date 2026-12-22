@@ -9,8 +9,10 @@ suites run on each PR.
 | **Checks** | Backend pytest, Xcode Cloud script tests, share-extension JS tests | Fakes (`operations/tests/fake_supabase.py`) and saved pages | GitHub Actions (Linux) | Each PR update and push to `main` |
 | **Integration** | SQL tests (RLS, constraints) against a database rebuilt from `supabase/migrations` | Local Supabase (`supabase start`) | GitHub Actions (Linux, Docker) | Each PR update and push to `main` |
 
-Production is never a test target. The one hosted Supabase project is
-production; local Supabase is the development and test database.
+Production is never a test target. The hosted Supabase Pro project is
+production and is live; local Supabase is the development and test database.
+A second hosted project on the free plan is unused; it may be used by hand
+locally, but no automatic suite targets it.
 
 ## When a test uses a database
 
@@ -119,9 +121,14 @@ A PR may merge without Anlon when all of these hold:
   or a product decision still open. A Supabase migration is not a manual step:
   it deploys on merge, so label the PR `supabase-change` instead. That label
   records the change and does not block the merge.
-- If it is stacked, its parent is merged first. Merge a parent with a merge
-  commit so the child keeps a clean diff, retarget the child to `main`, and wait
-  for fresh green checks and review on the child's head.
+- If it is stacked, it is a native GitHub stack (`gh stack link <bottom> ...
+  <top>`) and every PR below it meets this list too. Merging a PR in the stack
+  merges the PRs below it atomically and GitHub retargets the next PR to
+  `main`. A rebase that leaves the PR diff identical keeps the earlier review;
+  checks must still pass on the new head. Any other change needs a fresh review.
+- The independent review is a native GitHub review by the `uni-code-reviewer`
+  app, bound to the exact head. `scripts/uni_auto_merge.py` (Daedalus) posts it
+  and merges when the list holds.
 
 Screenshots or clips of visible changes are a review convention, not a merge
 gate. UI PRs merge on green checks; Anlon checks them afterwards in TestFlight.
@@ -161,8 +168,9 @@ require and write the service configuration. Unknown actions fail closed.
 `Uni/ci_scripts/tests` checks all of this, plus that `Uni Tests` is the only
 scheme that runs tests.
 
-The plan retries a failed test once. A test that needs the retry twice in two
-weeks gets a card and is fixed or quarantined with a reason.
+Failed tests are not retried: neither the test plan, the scheme nor the
+`Uni Tests` workflow sets a retry. A test that fails once is a failure; a flaky
+one gets a card and is fixed or quarantined with a reason.
 
 If Xcode Cloud reports a stale `Package.resolved`, first check that the
 workflow uses the pinned Xcode. Then resolve packages on a Mac with that Xcode

@@ -20,6 +20,6 @@ jobs:
       - uses: actions/checkout@v5
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.7.0
       - name: Local Supabase integration
         run: scripts/integration
