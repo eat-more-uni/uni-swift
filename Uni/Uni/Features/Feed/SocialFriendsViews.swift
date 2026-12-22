@@ -53,10 +53,12 @@ struct SocialPeerRow: View {
                 }
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(peer.displayName)
             SocialPeerActions(peer: peer, relationships: relationships)
         }
         .padding(UniSpace.s3)
         .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("social-peer-\(peer.handle)")
     }
 }
