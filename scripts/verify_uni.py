@@ -14,6 +14,7 @@ JOURNEYS = {
         "PRImportJourneyTests/testEnterDismissReopenHasOneImportRoute": None,
         "PRImportJourneyTests/testCancelImportLeavesSeededLibraryUnchanged": "cancel-library-unchanged",
         "PRImportJourneyTests/testSuccessOpensExactlyOneEditableUnpublishedDraft": "single-editable-unpublished-draft",
+        "PRImportJourneyTests/testSharedSaveReopensTheSameUnpublishedDraft": "shared-save-reopened-draft",
     },
     "recipe-read-search": {
         "LibraryJourneyTests/testReadRecipeFromIngredientSearch": "recipe-instructions",
