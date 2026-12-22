@@ -1,0 +1,34 @@
+{
+  "ignore": [
+    "docs/**",
+    "**/*.md",
+    "LICENSE",
+    ".gitignore"
+  ],
+  "checks": {
+    "Uni | Uni Tests": [
+      "Uni/**",
+      ".xcode-version"
+    ],
+    "checks": [
+      "operations/**",
+      "scripts/**",
+      "tests/**",
+      "Uni/ci_scripts/**",
+      "Uni/UniShareExtension/**",
+      "Uni/Uni.xcodeproj/**",
+      "Uni/*.xctestplan",
+      "Uni/UniUITests/**",
+      ".xcode-version",
+      "supabase/migrations/**",
+      ".github/workflows/checks.yml",
+      ".github/check-rules.json"
+    ],
+    "integration": [
+      "supabase/**",
+      "scripts/integration",
+      ".github/workflows/integration.yml",
+      ".github/check-rules.json"
+    ]
+  }
+}

@@ -18,8 +18,17 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Decide whether these changes need this check
+        id: scope
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/check_rules.py integration ${BASE_REF:+--base "origin/$BASE_REF"}
       - uses: supabase/setup-cli@v1
+        if: steps.scope.outputs.run == 'true'
         with:
           version: latest
       - name: Local Supabase integration
+        if: steps.scope.outputs.run == 'true'
         run: scripts/integration
