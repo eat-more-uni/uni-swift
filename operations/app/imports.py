@@ -92,6 +92,14 @@ def imported_image(
         ) from error
 
 
+def _caption_model_client() -> Any | None:
+    if not os.getenv("OPENAI_API_KEY"):
+        return None
+    from openai import OpenAI
+
+    return OpenAI(timeout=12.0, max_retries=0)
+
+
 @router.post("/import")
 def import_recipe(
     request: ImportRequest,
@@ -100,9 +108,11 @@ def import_recipe(
     if isinstance(html, CaptionSource):
         if os.getenv("SOCIAL_EGRESS_VERIFIED") == "1":
             try:
-                return import_post_caption(html)
+                return import_post_caption(html, _caption_model_client)
             except (CaptionImportError, SocialImportError) as error:
                 logger.info("social_import stage=caption error=%s", error.code)
+                if error.code in {"unsafe_source", "screening_unavailable", "quota_exhausted", "multiple_recipes"}:
+                    raise RecipeAPIError(error.code, error.message, error.status_code) from error
         raise RecipeAPIError(
             "social_caption_required",
             "Uni couldn’t import a recipe from this post’s caption. Paste the written recipe in Uni instead.",

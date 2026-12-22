@@ -12,6 +12,7 @@ from app.deps import current_user
 from app.fetch import FetchResponse, RateLimiter, SocialPostLinkRequired, fetch_html, resolve_social_share
 from app.main import app
 from app.social_post import caption_source
+from test_social_import import CAPTION, client_for
 
 
 FIXTURES = json.loads((Path(__file__).parent / "fixtures/social_post_captions.json").read_text())
@@ -208,6 +209,8 @@ def test_social_share_does_not_follow_other_hosts(target):
 
 @pytest.mark.parametrize("metadata", [{}, {"description": "Recipe in the video"}, None])
 def test_missing_caption_or_unavailable_post_falls_back(monkeypatch, metadata):
+    monkeypatch.delenv("OPENAI_API_KEY")
+
     def acquire(_url):
         if metadata is None:
             raise social_import.SocialImportError("post_unavailable", "Could not read this post")
@@ -221,6 +224,57 @@ def test_missing_caption_or_unavailable_post_falls_back(monkeypatch, metadata):
     pasted = post("import/text", {"source_url": url, "text": FIXTURES[0]["caption"]})
     assert pasted.status_code == 200
     assert pasted.json()["source_url"] == url
+
+
+@pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
+@pytest.mark.parametrize("screening", ["allow", "block", "unavailable"])
+def test_unstructured_share_screens_before_model(monkeypatch, fixture, screening):
+    monkeypatch.setattr(social_import, "acquire_metadata", lambda _url: {
+        "description": CAPTION, "thumbnail": "https://example.com/not-used.jpg",
+    })
+    extraction = social_import.CaptionRecipeExtraction(
+        recipe_count="one", title="Toast", ingredients=["2 cups flour", "1 tsp cinnamon"],
+        instructions=["Bake for 10 minutes."],
+    )
+    client, responses = client_for(extraction)
+    decide = client.decisions.create
+    parse = responses.parse
+    events = []
+
+    def screen(**kwargs):
+        events.append("decision")
+        assert kwargs["input"] == CAPTION
+        if screening == "unavailable":
+            raise RuntimeError("screening unavailable")
+        result = decide(**kwargs)
+        if screening == "block":
+            result.answers[0].probability = 1
+        return result
+
+    def extract(**kwargs):
+        events.append("model")
+        assert kwargs["store"] is False
+        return parse(**kwargs)
+
+    client.decisions.create = screen
+    client.responses.parse = extract
+    monkeypatch.setattr(imports, "_caption_model_client", lambda: client)
+    result = post("import", {"url": fixture["url"]})
+    if screening == "allow":
+        assert events == ["decision", "model"]
+        assert result.status_code == 200
+        body = result.json()
+        assert body["source_url"] == fixture["recipe"]["source_url"]
+        assert body["source_name"] == fixture["recipe"]["source_name"]
+        assert body["ingredients"] == [{"quantity": "2", "unit": "cup", "text": "flour"}]
+        assert body["instructions"] == ["Bake for 10 minutes."]
+        assert "image_url" not in body
+    else:
+        assert events == ["decision"]
+        assert responses.calls == []
+        assert (result.status_code, result.json()["code"]) == {
+            "block": (422, "unsafe_source"), "unavailable": (503, "screening_unavailable"),
+        }[screening]
 
 
 def test_partial_fetched_recipe_has_both_lists_for_the_share_client(monkeypatch):

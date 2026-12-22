@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
@@ -145,7 +146,7 @@ def _usable_thumbnail(value: Any) -> str | None:
     return value
 
 
-def import_post_caption(source: CaptionSource) -> dict[str, Any]:
+def import_post_caption(source: CaptionSource, make_client: Callable[[], Any | None]) -> dict[str, Any]:
     metadata = acquire_metadata(source.url)
     caption = metadata.get("description")
     if not isinstance(caption, str) or not caption.strip() or len(caption) > MAX_CAPTION_CHARS:
@@ -160,7 +161,15 @@ def import_post_caption(source: CaptionSource) -> dict[str, Any]:
         ):
             raise CaptionImportError("unsupported_social_link", "Use a direct public post link.")
         source = resolved
-    recipe = import_pasted_caption(caption, source)
+    try:
+        recipe = import_pasted_caption(caption, source)
+    except CaptionImportError as error:
+        if error.code not in {"no_recipe_found", "social_caption_format"}:
+            raise
+        client = make_client()
+        if client is None:
+            raise
+        recipe = _extract_caption(source.url, caption, source.name, None, client)
     recipe.setdefault("ingredients", [])
     recipe.setdefault("instructions", [])
     return recipe
@@ -180,6 +189,14 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
     if len(caption) > MAX_CAPTION_CHARS:
         raise SocialImportError("too_large", "That caption is too long to import.", 413)
 
+    source_name = metadata.get("uploader") or metadata.get("channel")
+    source_name = source_name[:200] if isinstance(source_name, str) else None
+    return _extract_caption(url, caption, source_name, _usable_thumbnail(metadata.get("thumbnail")), openai_client)
+
+
+def _extract_caption(
+    url: str, caption: str, source_name: str | None, image_url: str | None, openai_client: Any,
+) -> dict[str, Any]:
     try:
         outcome = OpenAIImportGateway(openai_client).extract_recipe(
             caption,
@@ -211,9 +228,6 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
     if not ingredients and not instructions:
         raise SocialImportError("no_recipe_found", "No recipe was found in the caption. Create it manually.")
 
-    source_name = metadata.get("uploader") or metadata.get("channel")
-    source_name = source_name[:200] if isinstance(source_name, str) else None
-    image_url = _usable_thumbnail(metadata.get("thumbnail"))
     result: dict[str, Any] = {"source_url": url}
     warnings: list[str] = []
     fields: list[tuple[str, Any]] = [
@@ -235,5 +249,5 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
         warnings.append("missing_image")
     warnings.append("missing_yield")
     result["warnings"] = warnings
-    logger.info("social_import result=partial_or_complete platform=%s", platform)
+    logger.info("social_import result=partial_or_complete")
     return result

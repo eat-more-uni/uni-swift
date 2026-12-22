@@ -73,8 +73,10 @@ from the worktree where you invoked the script.
 Share a public Instagram or TikTok post to Uni, or paste its link in the app.
 With the metadata worker enabled, Uni looks for a written recipe in the caption
 and previews a draft with attribution. If extraction fails or is disabled, paste
-the caption in Uni. These platforms do not use a model or download media in this
-flow. See [supported links and device checks](docs/social-post-captions.md).
+the caption in Uni. A structured caption is parsed without a model. If it cannot
+be parsed and `OPENAI_API_KEY` is configured, Uni screens the caption with
+Decisions before model extraction. No media is downloaded. See [supported links
+and device checks](docs/social-post-captions.md).
 
 The downloader is off unless `SOCIAL_EGRESS_VERIFIED=1`. Set it only after
 verifying the deployed `yt-dlp` subprocess cannot reach private, loopback,
@@ -93,8 +95,8 @@ out of the prompt. A page without recipe evidence does not call OpenAI.
 Set `OPENAI_API_KEY` on the backend to enable this fallback;
 `WEB_EXTRACTION_MODEL` defaults to `SOCIAL_EXTRACTION_MODEL` or `gpt-6-luna`.
 
-Legacy model-based YouTube captions and website text excerpts pass through an
-OpenAI Decisions check before recipe extraction. It checks for instructions aimed at the model
+Model-based social captions and website text excerpts pass through an OpenAI
+Decisions check before recipe extraction. It checks for instructions aimed at the model
 and unsafe requests. A flagged source stops import; an unavailable or invalid
 decision also stops extraction. The same request returns recipe count and
 ingredient and step signals for future media routing. Usable website JSON-LD
