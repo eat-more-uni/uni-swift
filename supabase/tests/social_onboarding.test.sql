@@ -32,6 +32,12 @@ select throws_ok($$insert into storage.objects (bucket_id, name, owner_id)
 set local request.jwt.claim.sub = 'b1000000-0000-0000-0000-000000000002';
 select is(public.social_access()->>'status', 'needs_enrollment', 'legacy profile without acceptance needs enrollment');
 select is(public.social_access()->'existing_identity'->>'handle', 'p1_member', 'returning cook sees existing identity');
+select lives_ok($$select public.enroll_social_member('p1_member', 'Member', 1)$$,
+  'returning cook accepts the rules');
+select is(public.social_access()->>'status', 'eligible', 'returning cook is now a member');
+select throws_ok($$insert into storage.objects (bucket_id, name, owner_id)
+  values ('social-avatars', 'b3000000-0000-0000-0000-000000000004.jpg', 'b1000000-0000-0000-0000-000000000002')$$,
+  '42501', null, 'eligible member cannot use onboarding avatar staging');
 
 set local request.jwt.claim.sub = 'b1000000-0000-0000-0000-000000000003';
 select is(public.social_access()->>'status', 'staged_out', 'outsider is staged out');

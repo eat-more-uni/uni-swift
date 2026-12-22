@@ -40,12 +40,13 @@ JOURNEYS = {
         "LibraryJourneyTests/testAdvanceAndFinishCookMode": "cook-completed",
     },
     "social-membership": {
-        "SocialMembershipJourneyTests/testNewCookSkipsPhotoJoinsAndStartsPublic": None,
-        "SocialMembershipJourneyTests/testHandleCollisionReturnsToHandleThenSucceeds": None,
-        "SocialMembershipJourneyTests/testFailedSaveKeepsDraftAndRecovers": None,
-        "SocialMembershipJourneyTests/testDecliningRulesJoinsNothingAndResumesTheDraftOnce": None,
-        "SocialMembershipJourneyTests/testReturningCookOnlyReviewsRules": None,
-        "SocialMembershipJourneyTests/testMemberChangesAudienceDefaults": None,
+        "SocialMembershipJourneyTests/testNewCookSkipsPhotoJoinsAndStartsPublic": "social-first-enrollment-defaults",
+        "SocialMembershipJourneyTests/testHandleCollisionReturnsToHandleThenSucceeds": "social-collision-recovered",
+        "SocialMembershipJourneyTests/testFailedSaveKeepsDraftAndRecovers": "social-save-recovered-kitchen",
+        "SocialMembershipJourneyTests/testDecliningRulesJoinsNothingAndResumesTheDraftOnce": "social-declined-kitchen",
+        "SocialMembershipJourneyTests/testReturningCookOnlyReviewsRules": "social-returning-member",
+        "SocialMembershipJourneyTests/testMemberChangesAudienceDefaults": "social-edited-defaults",
+        "SocialMembershipJourneyTests/testInvalidSessionClearsSocialProfileButKeepsKitchen": "social-invalid-session-kitchen",
     },
 }
 RUN_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError)

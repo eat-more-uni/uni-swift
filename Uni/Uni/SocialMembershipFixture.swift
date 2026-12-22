@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 final class SocialMembershipFixture {
     enum Scenario: String {
-        case new, returning, member
+        case new, returning, member, expiringMember = "expiring-member"
     }
 
     static let current: SocialMembershipFixture? = {
@@ -13,7 +13,7 @@ final class SocialMembershipFixture {
         guard let flag = arguments.firstIndex(of: "--social-fixture") else { return nil }
         guard arguments.indices.contains(flag + 1),
               let scenario = Scenario(rawValue: arguments[flag + 1])
-        else { fatalError("Expected --social-fixture new|returning|member") }
+        else { fatalError("Expected --social-fixture new|returning|member|expiring-member") }
         return SocialMembershipFixture(scenario: scenario)
     }()
 
@@ -28,7 +28,7 @@ final class SocialMembershipFixture {
 
     private init(scenario: Scenario) {
         self.scenario = scenario
-        if scenario == .member {
+        if scenario == .member || scenario == .expiringMember {
             profile = Self.profile(handle: "member_cook", name: "Member Cook", defaults: .firstEnrollment)
         }
     }
@@ -85,7 +85,9 @@ final class SocialMembershipFixture {
 
 struct SocialMembershipFixtureRoot: View {
     let fixture: SocialMembershipFixture
+    @Environment(\.scenePhase) private var scenePhase
     @State private var membership: SocialMembership
+    @State private var account: UUID? = SocialMembershipFixture.account
 
     init(fixture: SocialMembershipFixture) {
         self.fixture = fixture
@@ -97,9 +99,15 @@ struct SocialMembershipFixtureRoot: View {
             .environment(\.eligibleSocialAccountID, membership.eligibleAccountID)
             .environment(\.socialMembership, membership)
             .environment(\.socialMealLoader, { _ in [] })
-            .task {
-                membership.transition(to: SocialMembershipFixture.account)
-                await membership.monitor(account: SocialMembershipFixture.account)
+            .task(id: account) { [account] in
+                membership.transition(to: account)
+                guard let account else { return }
+                await membership.monitor(account: account)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if fixture.scenario == .expiringMember, phase == .background {
+                    account = nil
+                }
             }
     }
 }

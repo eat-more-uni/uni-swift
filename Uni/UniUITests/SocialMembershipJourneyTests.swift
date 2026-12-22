@@ -82,6 +82,14 @@ final class SocialMembershipJourneyTests: XCTestCase {
     }
 
     @MainActor
+    private func attachScreenshot(_ app: XCUIApplication, name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
     func testNewCookSkipsPhotoJoinsAndStartsPublic() {
         let app = launch("new")
         openJoin(app)
@@ -97,6 +105,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         tap(app.buttons["social-settings"])
         XCTAssertTrue(summary(of: app.buttons["social-recipe-default"]).contains("Public"))
         XCTAssertTrue(summary(of: app.buttons["social-meal-default"]).contains("Public"))
+        attachScreenshot(app, name: "social-first-enrollment-defaults")
         openKitchen(app)
     }
 
@@ -116,6 +125,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         reachRules(app)
         tap(app.buttons["social-enrollment-accept"])
         XCTAssertTrue(app.buttons["social-profile-entry"].waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "social-collision-recovered")
     }
 
     @MainActor
@@ -130,6 +140,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         tap(app.buttons["social-enrollment-accept"])
         XCTAssertTrue(app.buttons["social-profile-entry"].waitForExistence(timeout: 10))
         openKitchen(app)
+        attachScreenshot(app, name: "social-save-recovered-kitchen")
     }
 
     @MainActor
@@ -148,6 +159,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         tap(app.buttons["social-enrollment-later"])
         XCTAssertFalse(app.buttons["social-profile-entry"].exists)
         openKitchen(app)
+        attachScreenshot(app, name: "social-declined-kitchen")
     }
 
     @MainActor
@@ -159,6 +171,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         tap(app.buttons["social-enrollment-accept"])
         XCTAssertTrue(app.buttons["social-profile-entry"].waitForExistence(timeout: 10))
         openKitchen(app)
+        attachScreenshot(app, name: "social-returning-member")
     }
 
     @MainActor
@@ -176,6 +189,23 @@ final class SocialMembershipJourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["social-defaults-result"].waitForExistence(timeout: 10))
         XCTAssertTrue(summary(of: app.buttons["social-recipe-default"]).contains("Private"))
         XCTAssertTrue(summary(of: app.buttons["social-meal-default"]).contains("Friends"))
+        attachScreenshot(app, name: "social-edited-defaults")
+    }
+
+    @MainActor
+    func testInvalidSessionClearsSocialProfileButKeepsKitchen() {
+        let app = launch("expiring-member")
+        openProfile(app)
+        let socialProfile = app.buttons["social-profile-entry"]
+        waitForHittable(socialProfile)
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+
+        XCTAssertTrue(socialProfile.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["social-join-entry"].exists)
+        openKitchen(app)
+        attachScreenshot(app, name: "social-invalid-session-kitchen")
     }
 }
 #endif
