@@ -4,7 +4,9 @@ import resource
 import socket
 import sys
 
+from .fetch import resolve_social_share
 from .social_import import MAX_METADATA_BYTES
+from .social_post import caption_source
 
 
 def _public_destination(address: tuple, family: int = 0) -> tuple:
@@ -51,6 +53,11 @@ def main() -> int:
     from yt_dlp.globals import plugin_dirs
 
     plugin_dirs.value = []
+    url = sys.argv[1]
+    source = caption_source(url)
+    if source is not None and source.is_share_link:
+        source = resolve_social_share(source)
+        url = source.url
 
     with YoutubeDL({
         "quiet": True,
@@ -63,10 +70,12 @@ def main() -> int:
         "extractor_retries": 0,
         "js_runtimes": {},
     }) as downloader:
-        info = downloader.extract_info(sys.argv[1], download=False)
+        info = downloader.extract_info(url, download=False)
     if not isinstance(info, dict) or info.get("_type") == "playlist":
         return 1
     selected = {name: info.get(name) for name in ("description", "uploader", "channel", "thumbnail")}
+    if source is not None:
+        selected["source_url"] = source.url
     encoded = json.dumps(selected, ensure_ascii=False).encode("utf-8")
     if len(encoded) > MAX_METADATA_BYTES:
         return 1

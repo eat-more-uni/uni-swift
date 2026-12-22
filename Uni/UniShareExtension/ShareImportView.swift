@@ -431,7 +431,7 @@ struct ShareImportView: View {
                                 .tint(.white)
                                 .transition(.scale(scale: 0.7).combined(with: .opacity))
                         } else {
-                            Text("Save")
+                            Text(recipe.savesAsDraft ? "Save draft" : "Save")
                                 .transition(.scale(scale: 0.7).combined(with: .opacity))
                         }
                     }
@@ -441,9 +441,9 @@ struct ShareImportView: View {
                     .background(UniColor.active, in: Capsule())
                 }
                 .buttonStyle(ShareSaveButtonStyle())
-                .disabled(!recipe.canPublish || isSaving)
+                .disabled(!recipe.canSave || isSaving)
                 .allowsHitTesting(saved == nil)
-                .accessibilityLabel(saved == nil ? "Save recipe" : "Recipe saved")
+                .accessibilityLabel(saved == nil ? (recipe.savesAsDraft ? "Save draft" : "Save recipe") : "Recipe saved")
                 .sensoryFeedback(.impact(weight: .medium), trigger: isSaving)
                 .sensoryFeedback(.success, trigger: saved != nil)
             }
@@ -519,7 +519,6 @@ struct ShareImportView: View {
         do {
             let result = try await client.save(
                 recipe,
-                status: "published",
                 folderID: selectedFolderID,
                 cover: cover
             )

@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 from .ingredient_parser import parse_ingredient
 from .import_ai import ImportAIError, OpenAIImportGateway
+from .social_post import CaptionImportError, CaptionSource, caption_platform, caption_source, import_pasted_caption
 from .text_evidence import (
     CaptionRecipeExtraction,
     verified_snippets,
@@ -100,6 +101,8 @@ def acquire_metadata(url: str) -> dict[str, Any]:
             )
         except subprocess.TimeoutExpired as error:
             raise SocialImportError("timeout", "The post took too long to respond.", 504) from error
+        except OSError as error:
+            raise SocialImportError("post_unavailable", "The caption reader could not start.") from error
         finally:
             logger.info("social_import stage=metadata duration_ms=%d", (time.monotonic() - started) * 1000)
         if completed.returncode != 0:
@@ -140,6 +143,27 @@ def _usable_thumbnail(value: Any) -> str | None:
     ):
         return None
     return value
+
+
+def import_post_caption(source: CaptionSource) -> dict[str, Any]:
+    metadata = acquire_metadata(source.url)
+    caption = metadata.get("description")
+    if not isinstance(caption, str) or not caption.strip() or len(caption) > MAX_CAPTION_CHARS:
+        raise CaptionImportError("no_recipe_found", "No usable recipe caption was found.")
+    if source.is_share_link:
+        resolved_url = metadata.get("source_url")
+        resolved = caption_source(resolved_url) if isinstance(resolved_url, str) else None
+        if (
+            resolved is None or resolved.is_share_link
+            or caption_platform(urlsplit(resolved.url).hostname or "")
+            != caption_platform(urlsplit(source.url).hostname or "")
+        ):
+            raise CaptionImportError("unsupported_social_link", "Use a direct public post link.")
+        source = resolved
+    recipe = import_pasted_caption(caption, source)
+    recipe.setdefault("ingredients", [])
+    recipe.setdefault("instructions", [])
+    return recipe
 
 
 def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:

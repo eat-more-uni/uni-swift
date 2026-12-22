@@ -411,7 +411,7 @@ struct RecipeImportView: View {
                     Section {
                         Link("Open original post", destination: post)
                     } footer: {
-                        Text("Uni doesn't read posts directly. Copy the written recipe from the post if you can see it.")
+                        Text("If the post has a written recipe, copy it here to make a draft.")
                     }
                 }
                 Section {
@@ -457,7 +457,7 @@ struct RecipeImportView: View {
                 } header: {
                     Text("Recipe URL")
                 } footer: {
-                    Text("Paste a public recipe URL. For TikTok or Instagram, you'll also need the written caption. Nothing is saved until you tap Save or Publish.")
+                    Text("Paste a public recipe URL. Uni looks for a written recipe in Instagram and TikTok captions, not in photos or video. Nothing is saved until you tap Save or Publish.")
                 }
             }
 

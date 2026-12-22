@@ -30,7 +30,16 @@ struct SharedRecipe: Decodable {
         case warnings
     }
 
-    var canPublish: Bool {
+    var savesAsDraft: Bool {
+        guard let host = URL(string: sourceURL)?.host?.lowercased() else { return false }
+        return ["instagram.com", "tiktok.com"].contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
+    var canSave: Bool {
+        savesAsDraft ? !ingredients.isEmpty || !instructions.isEmpty : canPublish
+    }
+
+    private var canPublish: Bool {
         title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             && !ingredients.isEmpty && !instructions.isEmpty
     }
@@ -235,11 +244,10 @@ struct ShareImportClient {
 
     func save(
         _ recipe: SharedRecipe,
-        status: String,
         folderID: UUID?,
         cover: Data?
     ) async throws -> SharedSaveResult {
-        let body = RecipeBody(recipe: recipe, status: status)
+        let body = RecipeBody(recipe: recipe, status: recipe.savesAsDraft ? "draft" : "published")
         let request = try apiRequest(path: "v1/recipes", body: body)
         let saved = try JSONDecoder().decode(SavedRecipe.self, from: await send(request))
         var warnings: [String] = []

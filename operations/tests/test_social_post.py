@@ -7,9 +7,9 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from app import imports
+from app import imports, social_import
 from app.deps import current_user
-from app.fetch import FetchResponse, RateLimiter, fetch_html
+from app.fetch import FetchResponse, RateLimiter, SocialPostLinkRequired, fetch_html, resolve_social_share
 from app.main import app
 from app.social_post import caption_source
 
@@ -30,6 +30,7 @@ def offline_import(monkeypatch):
     monkeypatch.setattr(imports, "fetch_html", unexpected)
     monkeypatch.setattr(imports, "fetch_image", unexpected)
     monkeypatch.setattr(imports, "import_social_caption", unexpected)
+    monkeypatch.setattr(social_import, "acquire_metadata", unexpected)
     monkeypatch.setattr(imports, "limiter", RateLimiter())
     # This object has no write methods; trying to persist a result would fail.
     app.dependency_overrides[current_user] = lambda: (object(), "caption-test")
@@ -48,13 +49,29 @@ def post(path, body):
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
-def test_direct_url_and_pasted_caption_produce_an_unsaved_recipe(fixture, caplog):
+def test_share_link_imports_the_fetched_caption(fixture, monkeypatch, caplog):
+    visited = []
+
+    def metadata(url):
+        visited.append(url)
+        return {"description": fixture["caption"], "thumbnail": "https://example.com/ignored.jpg"}
+
+    monkeypatch.setattr(social_import, "acquire_metadata", metadata)
+    result = post("import", {"url": fixture["url"]})
+    assert result.status_code == 200
+    assert result.json() == fixture["recipe"]
+    assert visited == [fixture["recipe"]["source_url"]]
+    assert fixture["recipe"]["title"] not in caplog.text
+
+
+@pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
+def test_direct_url_and_pasted_caption_fallback(fixture, caplog, monkeypatch):
+    monkeypatch.delenv("SOCIAL_EGRESS_VERIFIED")
     url, caption = fixture["url"], fixture["caption"]
-    # A URL (even with extension-provided page text) must not auto-extract.
     link = post("import", {"url": url, "shared_text": caption})
     assert link.status_code == 422
     assert link.json()["code"] == "social_caption_required"
-    assert "can't read this post directly" in link.json()["message"]
+    assert "Paste the written recipe" in link.json()["message"]
 
     result = post("import/text", {"source_url": url, "text": caption, "image_url": "https://example.com/cover.jpg"})
     assert result.status_code == 200
@@ -105,10 +122,10 @@ def test_missing_or_unsupported_content_does_not_make_a_draft(fixture, text, cod
 
 
 @pytest.mark.parametrize("url", [
-    "https://vm.tiktok.com/UniTest/",
-    "https://tiktok.com/t/UniTest/",
+    "https://vm.tiktok.com/@uni_fixture/video/9000000000000000001",
+    "https://tiktok.com/t/",
     "https://www.tiktok.com/@uni_fixture",
-    "https://www.instagram.com/share/reel/UniFixture_01/",
+    "https://www.instagram.com/share/stories/UniFixture_01/",
     "https://www.instagram.com/stories/uni_fixture/1234/",
     "https://www.instagram.com:443/reel/UniFixture_01/",
     "https://www。instagram。com/reel/UniFixture_01/",
@@ -141,6 +158,77 @@ def test_website_redirect_to_platform_cannot_fetch_the_post_or_use_shared_text(m
     assert result.status_code == 422
     assert result.json()["code"] == "unsupported_social_link"
     assert visited == ["https://example.com/redirect"]
+
+
+@pytest.mark.parametrize(("index", "shared_url", "clean_url"), [
+    (0, "https://vm.tiktok.com/UniTest/?foo=bar", "https://vm.tiktok.com/UniTest/"),
+    (0, "https://tiktok.com/t/UniTest/", "https://www.tiktok.com/t/UniTest/"),
+    (1, "https://www.instagram.com/share/reel/UniFixture_01/", "https://www.instagram.com/share/reel/UniFixture_01/"),
+    (1, "https://www.instagram.com/share/UniFixture_01/?igsh=abc", "https://www.instagram.com/share/UniFixture_01/"),
+])
+def test_share_redirect_resolves_to_attributed_recipe(monkeypatch, index, shared_url, clean_url):
+    fixture = FIXTURES[index]
+    target = fixture["recipe"]["source_url"]
+    calls = []
+    closed = []
+
+    def requester(url, address, _timeout):
+        calls.append((url, address))
+        return FetchResponse(302, {"location": fixture["url"]}, [], lambda: closed.append(True))
+
+    def metadata(url):
+        source = resolve_social_share(caption_source(url), resolver=lambda *_: ["93.184.216.34"], requester=requester)
+        return {"source_url": source.url, "description": fixture["caption"]}
+
+    monkeypatch.setattr(social_import, "acquire_metadata", metadata)
+    result = post("import", {"url": shared_url})
+    assert result.status_code == 200
+    assert result.json()["source_url"] == target
+    assert result.json() == fixture["recipe"]
+    assert calls == [(clean_url, "93.184.216.34")]
+    assert closed == [True]
+
+
+@pytest.mark.parametrize("target", [
+    "https://example.com/other-page",
+    "https://www.instagram.com/reel/UniFixture_01/",
+])
+def test_social_share_does_not_follow_other_hosts(target):
+    source = caption_source("https://vm.tiktok.com/UniTest/")
+    visited = []
+
+    def requester(url, *_):
+        visited.append(url)
+        return FetchResponse(302, {"location": target}, [])
+
+    with pytest.raises(SocialPostLinkRequired):
+        resolve_social_share(source, resolver=lambda *_: ["93.184.216.34"], requester=requester)
+    assert visited == [source.url]
+
+
+@pytest.mark.parametrize("metadata", [{}, {"description": "Recipe in the video"}, None])
+def test_missing_caption_or_unavailable_post_falls_back(monkeypatch, metadata):
+    def acquire(_url):
+        if metadata is None:
+            raise social_import.SocialImportError("post_unavailable", "Could not read this post")
+        return metadata
+
+    monkeypatch.setattr(social_import, "acquire_metadata", acquire)
+    url = "https://vm.tiktok.com/UniTest/"
+    result = post("import", {"url": url})
+    assert result.status_code == 422
+    assert result.json()["code"] == "social_caption_required"
+    pasted = post("import/text", {"source_url": url, "text": FIXTURES[0]["caption"]})
+    assert pasted.status_code == 200
+    assert pasted.json()["source_url"] == url
+
+
+def test_partial_fetched_recipe_has_both_lists_for_the_share_client(monkeypatch):
+    monkeypatch.setattr(social_import, "acquire_metadata", lambda _url: {"description": "Ingredients:\n1 cup rice"})
+    result = post("import", {"url": FIXTURES[0]["url"]})
+    assert result.status_code == 200
+    assert result.json()["instructions"] == []
+    assert result.json()["ingredients"] == [{"quantity": "1", "unit": "cup", "text": "rice"}]
 
 
 def test_caption_import_is_authenticated():

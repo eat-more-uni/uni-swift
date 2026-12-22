@@ -1,5 +1,3 @@
-"""Parse a cook-supplied caption; never retrieve or verify the social post."""
-
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -9,7 +7,7 @@ from .ingredient_parser import parse_ingredient
 
 DIRECT_POST_MESSAGE = (
     "Use a direct public TikTok video or photo link, or an Instagram post or Reel link. "
-    "Short links, profiles, and stories aren't supported."
+    "Profiles and stories aren't supported."
 )
 CAPTION_FORMAT_MESSAGE = (
     "Paste the written part of one recipe. Use Ingredients and Instructions headings "
@@ -17,6 +15,9 @@ CAPTION_FORMAT_MESSAGE = (
 )
 TIKTOK_POST = re.compile(r"/(?P<author>@[A-Za-z0-9._-]{1,64})/(?:video|photo)/[0-9]{10,25}/?")
 INSTAGRAM_POST = re.compile(r"/(?:p|reel)/[A-Za-z0-9_-]{5,64}/?")
+INSTAGRAM_SHARE = re.compile(r"/share/(?:(?:p|reel)/)?[A-Za-z0-9_-]{5,64}/?")
+TIKTOK_SHARE = re.compile(r"/t/[A-Za-z0-9]{4,64}/?")
+TIKTOK_SHORT = re.compile(r"/[A-Za-z0-9]{4,64}/?")
 HEADING = re.compile(r"(ingredients|instructions|directions|method|steps|notes)\s*:?", re.I)
 BULLET = re.compile(r"^(?:[-*]\s+|[•▪]\s*)")
 STEP_NUMBER = re.compile(r"^[0-9]{1,3}[.)]\s+")
@@ -34,6 +35,7 @@ class CaptionImportError(Exception):
 class CaptionSource:
     url: str
     name: str
+    is_share_link: bool = False
 
 
 def caption_platform(host: str) -> str | None:
@@ -60,7 +62,7 @@ def caption_source(url: str) -> CaptionSource | None:
     domain = platform + ".com"
     allowed = {domain, "www." + domain}
     if platform == "tiktok":
-        allowed.add("m.tiktok.com")
+        allowed.update({"m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"})
     if (
         parsed.scheme != "https"
         or parsed.netloc.lower() not in allowed
@@ -68,11 +70,21 @@ def caption_source(url: str) -> CaptionSource | None:
         or any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c == "\\" for c in url)
     ):
         raise CaptionImportError("unsupported_social_link", DIRECT_POST_MESSAGE)
+    host = parsed.netloc.lower()
+    path = parsed.path.rstrip("/")
+    if platform == "instagram" and INSTAGRAM_SHARE.fullmatch(path):
+        return CaptionSource(f"https://www.instagram.com{path}/", "Instagram", is_share_link=True)
+    if platform == "tiktok":
+        if host in {"vm.tiktok.com", "vt.tiktok.com"}:
+            if not TIKTOK_SHORT.fullmatch(path):
+                raise CaptionImportError("unsupported_social_link", DIRECT_POST_MESSAGE)
+            return CaptionSource(f"https://{host}{path}/", "TikTok", is_share_link=True)
+        if TIKTOK_SHARE.fullmatch(path):
+            return CaptionSource(f"https://www.tiktok.com{path}/", "TikTok", is_share_link=True)
     pattern = TIKTOK_POST if platform == "tiktok" else INSTAGRAM_POST
     match = pattern.fullmatch(parsed.path)
     if not match:
         raise CaptionImportError("unsupported_social_link", DIRECT_POST_MESSAGE)
-    path = parsed.path.rstrip("/")
     if platform == "tiktok":
         return CaptionSource(f"https://www.tiktok.com{path}", f"TikTok · {match['author']}")
     # Instagram post URLs do not establish the creator's name.

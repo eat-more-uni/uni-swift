@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from threading import Lock
 from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 
-from .social_post import DIRECT_POST_MESSAGE, caption_platform
+from .social_post import DIRECT_POST_MESSAGE, CaptionSource, caption_platform, caption_source
 
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
@@ -306,6 +306,46 @@ def _decode_html(body: bytes, content_type: str) -> str:
 def _close_response(response: FetchResponse) -> None:
     if response.close is not None:
         response.close()
+
+
+def resolve_social_share(
+    source: CaptionSource,
+    *,
+    resolver: Resolver = resolve_addresses,
+    requester: Requester = request_once,
+    clock: Callable[[], float] = time.monotonic,
+) -> CaptionSource:
+    deadline = clock() + TOTAL_TIMEOUT_SECONDS
+    platform = caption_platform(urlsplit(source.url).hostname or "")
+    visited: set[str] = set()
+    for _ in range(MAX_REDIRECTS):
+        if not source.is_share_link:
+            return source
+        if source.url in visited:
+            raise FetchFailed
+        visited.add(source.url)
+        parsed, port = _parsed_url(source.url)
+        addresses = _validated_addresses(resolver, parsed.hostname or "", port)
+        remaining = deadline - clock()
+        if remaining <= 0:
+            raise FetchTimeout
+        response = requester(source.url, addresses[0], remaining)
+        try:
+            location = response.headers.get("location")
+            if response.status not in {301, 302, 303, 307, 308} or not location:
+                raise FetchFailed
+            target = urljoin(source.url, location)
+            if caption_platform(urlsplit(target).hostname or "") != platform:
+                raise SocialPostLinkRequired
+            resolved = caption_source(target)
+            if resolved is None:
+                raise SocialPostLinkRequired
+        finally:
+            _close_response(response)
+        if not resolved.is_share_link:
+            return resolved
+        source = resolved
+    raise FetchFailed
 
 
 def _fetch(
