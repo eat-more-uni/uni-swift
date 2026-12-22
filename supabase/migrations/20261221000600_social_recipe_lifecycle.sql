@@ -332,7 +332,7 @@ begin
 end;
 $$;
 
-update public.social_recipes set title = title;
+update public.social_recipes set title = title where title is not null;
 
 revoke all on function uni_social_private.recipe_credit(text, text),
   uni_social_private.kitchen_recipe_fields(public.recipes), uni_social_private.public_recipe_metadata(),
