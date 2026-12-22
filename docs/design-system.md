@@ -22,13 +22,13 @@ a value or a control that isn't here, add it here first, then build it.
 - **Motion answers a touch.** Every animation starts from something the cook
   did, and none of them loop or decorate.
 - **One primary action per decision.** Extra actions live in a menu, not beside it.
-- **Private by default.** Nothing becomes visible to others without a plain preview of who sees what.
+- **Visible only by choice.** The Kitchen, imports, copies and drafts start private. Anything shared shows a plain preview of who sees what first, and nothing publishes without a previewed choice.
 - **Reuse before inventing.** Existing screens, shared components and copy rules come first. No global redesign inside a feature.
 - **Mobile first.** Thumb reach, interruptions, Dynamic Type and Reduce Motion are part of done.
 
 ### Not Uni
 
-- Engagement feeds: ratings, streaks, likes, comments, follower graphs, push nudges.
+- Engagement mechanics in the social beta: ratings, streaks, likes, comments, follower graphs, push nudges. Revisit only by owner decision.
 - Stacked cards, many badges, loud gradients, decorative motion, emoji copy.
 - Web patterns: hover affordances, modal piles, dense toolbars.
 
