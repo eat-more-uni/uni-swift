@@ -67,7 +67,7 @@ struct AppView: View {
     }
 
     private var socialAccessAccount: UUID? {
-        guard scenePhase == .active, SocialFeedAvailability.isEnabled else { return nil }
+        guard scenePhase != .background, SocialFeedAvailability.isEnabled else { return nil }
         return accountID
     }
 }

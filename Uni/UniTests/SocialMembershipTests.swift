@@ -172,4 +172,32 @@ struct SocialMembershipTests {
         inbox.clear(url)
         #expect(inbox.pendingURL == nil)
     }
+
+    @Test func repeating_the_same_account_transition_keeps_the_draft() async {
+        let server = FakeServer()
+        let membership = await prepared(server)
+        membership.draft?.name = "Fixture Cook"
+        membership.draft?.avatar = Data([1])
+        membership.transition(to: accountA)
+        #expect(membership.draft?.name == "Fixture Cook")
+        #expect(membership.draft?.avatar == Data([1]))
+    }
+
+    @Test func leaving_to_nil_clears_the_draft_and_eligibility() async {
+        let server = FakeServer()
+        let membership = await prepared(server)
+        membership.draft?.name = "Fixture Cook"
+        membership.transition(to: nil)
+        #expect(membership.draft == nil)
+        #expect(membership.eligibleAccountID == nil)
+    }
+
+    @Test func enrollment_never_saves_defaults_or_publishes() async {
+        let server = FakeServer()
+        let membership = await prepared(server)
+        membership.draft?.name = "Fixture Cook"
+        _ = await membership.accept(rules)
+        #expect(server.savedDefaults.isEmpty)
+        #expect(membership.profile?.defaults == SocialAudienceDefaults(recipe: .public, meal: .public))
+    }
 }
