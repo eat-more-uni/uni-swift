@@ -127,6 +127,25 @@ When Xcode Cloud compute runs out, PRs that change no app code can still merge
 on **Checks** and **Integration** plus review; app changes wait for compute to
 come back.
 
+## Migrations
+
+Merging to `main` deploys `supabase/migrations` to the hosted project through the
+Supabase GitHub integration, so a migration is live as soon as its PR merges.
+
+- **Checks** runs `scripts/check_migrations.py` on every PR. It rejects editing
+  or renaming a migration already on `main`, a version older than the latest on
+  `main`, and destructive statements: dropping a table, column, schema or
+  function, truncating, changing a column type, adding NOT NULL, UNIQUE or
+  PRIMARY KEY to an existing column, and UPDATE or DELETE without WHERE. A
+  destructive migration that is intended carries a `-- allow-destructive:
+  <reason>` line and the `needs-human-review` label.
+- **Migration deploy watch** runs after a push to `main` that changes
+  migrations. It waits up to 15 minutes for the Supabase check on that commit
+  and opens an issue if it did not succeed. Stop merging migrations until the
+  issue is resolved.
+- Keep changes additive. Old app builds stay installed, so remove an old column
+  or function only in a later PR, after no shipped build uses it.
+
 ## Xcode Cloud
 
 The PR workflow runs the `Uni Tests` scheme's Test action with no custom
