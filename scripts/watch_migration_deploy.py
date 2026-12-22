@@ -7,6 +7,8 @@ import time
 CHECK_NAME = "Supabase Preview"
 TIMEOUT_SECONDS = 900
 POLL_SECONDS = 30
+FETCH_ATTEMPTS = 3
+FETCH_RETRY_SECONDS = 5
 
 
 def state(check_runs):
@@ -17,10 +19,6 @@ def state(check_runs):
     if latest["status"] != "completed":
         return "pending"
     return "success" if latest["conclusion"] in ("success", "neutral") else "failure"
-
-
-FETCH_ATTEMPTS = 3
-FETCH_RETRY_SECONDS = 5
 
 
 def fetch(repo, sha, sleep=time.sleep):

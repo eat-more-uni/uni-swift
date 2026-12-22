@@ -68,7 +68,7 @@ def row_changes_without_where(statement):
 
 
 def normalized_name(name):
-    return name.replace('"', "").removeprefix("public.").rstrip("(,")
+    return re.split(r"[(,]", name.replace('"', "").removeprefix("public."))[0]
 
 
 def statements(sql):

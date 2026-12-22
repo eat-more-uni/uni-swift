@@ -64,6 +64,10 @@ class DestructiveFindingsTests(unittest.TestCase):
         self.assertEqual(check_migrations.destructive_findings(created), [])
         self.assertEqual(check_migrations.destructive_findings(existing), ["adds a unique or primary key constraint"])
 
+    def test_compact_create_table_style_still_counts_as_created_in_the_file(self):
+        sql = "create table public.items(id int); create unique index items_id on public.items (id);"
+        self.assertEqual(check_migrations.destructive_findings(sql), [])
+
     def test_safe_alterations_pass(self):
         sql = """
         alter table recipes alter column title drop default;

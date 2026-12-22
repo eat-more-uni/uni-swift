@@ -35,7 +35,7 @@ changed. -->
 
 ### Manual steps
 
-<!-- Migrations, Supabase/dashboard changes, new secrets, Xcode Cloud settings.
+<!-- Supabase dashboard changes, new secrets, Xcode Cloud settings. A migration is not a manual step: it deploys on merge, so add the `supabase-change` label instead.
 "None" lets this merge without waiting for Anlon. Anything listed here waits. -->
 
 None
