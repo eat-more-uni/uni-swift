@@ -18,6 +18,7 @@ struct OwnSocialProfileView: View {
                             } label: {
                                 SocialProfileRow(title: "Meals", icon: "photo.on.rectangle")
                             }
+                            SocialFriendsHost(account: account, services: relationshipServices)
                             NavigationLink {
                                 SocialAccessBoundary {
                                     SocialAudienceSettings(membership: membership, defaults: profile.defaults)
