@@ -17,6 +17,7 @@ struct LibraryView: View {
     @Namespace private var folderZoom
     @State private var coverZoom = CoverZoomCoordinator()
     @Environment(UniDockOverride.self) private var dockOverride: UniDockOverride?
+    @Environment(\.eligibleSocialAccountID) private var socialAccountID
 
     let store: RecipeStore
     let onNewRecipe: () -> Void
@@ -379,9 +380,9 @@ struct LibraryView: View {
             HStack(alignment: .firstTextBaseline) {
                 sectionHeading("Folders")
                 Spacer()
-                if SocialFeedAvailability.isEnabled {
+                if socialAccountID != nil {
                     NavigationLink {
-                        SavedSocialRecipesView()
+                        SocialAccessBoundary { SavedSocialRecipesView() }
                     } label: {
                         Label("Saved", systemImage: "bookmark")
                             .uniText(UniFont.label)

@@ -42,6 +42,8 @@ class Upstream:
         self.drop_rpc_response = False
         self.unavailable_before_upload = False
         self.preview_changed = False
+        self.access = {"status": "eligible", "rules_version": 1}
+        self.deny_at_publish = False
         self.lock = Lock()
 
     def handle(self, request):
@@ -53,15 +55,16 @@ class Upstream:
         token = request.headers.get("authorization")
         self.events.append((request.method, path, token))
         if path == "/auth/v1/user":
-            ids = {"Bearer invited-token": ACTOR, "Bearer uninvited-token": OTHER, "Bearer other-invite": OTHER}
+            ids = {"Bearer invited-token": ACTOR, "Bearer other-invite": OTHER}
             if token not in ids:
                 return httpx.Response(401, json={"message": "invalid token"})
             return httpx.Response(200, json={"id": ids[token], "aud": "authenticated",
                                              "created_at": "2026-01-01T00:00:00Z", "app_metadata": {}, "user_metadata": {}})
-        if path == "/rest/v1/my_social_profile":
+        if path == "/rest/v1/rpc/social_access":
             assert request.headers["apikey"] == deps.SUPABASE_PUBLISHABLE_KEY
-            assert request.url.params == httpx.QueryParams({"select": "id", "limit": "1"})
-            return httpx.Response(200, json=[] if token == "Bearer uninvited-token" else [{"id": ACTOR}])
+            assert token in {"Bearer invited-token", "Bearer other-invite"}
+            assert json.loads(request.read()) == {}
+            return httpx.Response(200, json=self.access)
         assert request.headers["apikey"] == meal_publish.SUPABASE_SECRET_KEY
         if path.startswith("/storage/v1/object/"):
             name = path.split("/")[-1]
@@ -95,6 +98,9 @@ class Upstream:
         meal_id = payload["meal_id"]
         assert f"{meal_id}.jpg" in self.objects
         assert payload["photo_aspect_ratio"] == pytest.approx(2 / 3)
+        if self.deny_at_publish:
+            return httpx.Response(403, json={"code": "42501", "message": "Social access is unavailable",
+                                             "details": None, "hint": None})
         if self.preview_changed:
             return httpx.Response(400, json={"code": "23514", "message": "The public recipe preview changed; review it again",
                                              "details": None, "hint": None})
@@ -129,12 +135,12 @@ def submission(**updates):
             "confirmed_recipe": PREVIEW, "photo": jpeg(), "caption": "Lunch", **updates}
 
 
-@pytest.mark.parametrize("token, code", [(None, 401), ("invalid-token", 401), ("uninvited-token", 403)])
-def test_unauthorized_preview_and_write_do_not_touch_service(harness, token, code):
+@pytest.mark.parametrize("token", [None, "invalid-token"])
+def test_unauthenticated_preview_and_write_do_not_touch_service(harness, token):
     api, upstream = harness
     headers = auth(token) if token else {}
-    assert api.get(f"/v1/social/kitchen-recipes/{RECIPE}/meal-preview", headers=headers).status_code == code
-    assert api.post("/v1/social/meals", headers=headers, json=submission()).status_code == code
+    assert api.get(f"/v1/social/kitchen-recipes/{RECIPE}/meal-preview", headers=headers).status_code == 401
+    assert api.post("/v1/social/meals", headers=headers, json=submission()).status_code == 401
     assert not any(path.startswith(("/storage/", "/rest/v1/rpc/")) for _, path, _ in upstream.events)
 
 
@@ -143,6 +149,25 @@ def test_disabled_by_default(harness, monkeypatch):
     monkeypatch.delenv("UNI_SOCIAL_MEAL_PUBLISH")
     assert api.post("/v1/social/meals", headers=auth(), json=submission()).status_code == 404
     assert all(path == "/auth/v1/user" for _, path, _ in upstream.events)
+
+
+@pytest.mark.parametrize("decision", ["needs_enrollment", "staged_out", "suspended", "disabled", "signed_out", "unknown", None])
+def test_server_access_denial_precedes_preview_or_storage(harness, decision):
+    api, upstream = harness
+    upstream.access = {"status": decision} if decision else [{"id": ACTOR}]
+    preview = api.get(f"/v1/social/kitchen-recipes/{RECIPE}/meal-preview", headers=auth())
+    post = api.post("/v1/social/meals", headers=auth(), json=submission())
+    assert [(r.status_code, r.json()["code"]) for r in (preview, post)] == [(403, "meal_access")] * 2
+    assert not upstream.objects and not upstream.meals
+    assert {path for _, path, _ in upstream.events} == {"/auth/v1/user", "/rest/v1/rpc/social_access"}
+
+
+def test_gate_change_after_photo_staging_does_not_publish(harness):
+    api, upstream = harness
+    upstream.deny_at_publish = True
+    post = api.post("/v1/social/meals", headers=auth(), json=submission())
+    assert (post.status_code, post.json()["code"]) == (403, "meal_access")
+    assert len(upstream.objects) == 1 and not upstream.meals
 
 
 def test_preview_reads_only_authenticated_owners_projection(harness):

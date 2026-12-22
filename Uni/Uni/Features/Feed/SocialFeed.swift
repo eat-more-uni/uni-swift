@@ -87,12 +87,3 @@ nonisolated struct SocialFeedSection: Sendable {
         }
     }
 }
-
-/// Public galleries can keep what they already showed if the network drops.
-/// An authoritative response (including withdrawal) is never treated as offline.
-nonisolated enum SocialRefreshFailure {
-    static func keepsPreviousContent(_ error: Error) -> Bool {
-        guard let error = error as? URLError else { return false }
-        return [.notConnectedToInternet, .networkConnectionLost, .timedOut].contains(error.code)
-    }
-}

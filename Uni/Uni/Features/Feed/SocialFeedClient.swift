@@ -1,5 +1,10 @@
 import Foundation
 import Supabase
+import SwiftUI
+
+extension EnvironmentValues {
+    @Entry var eligibleSocialAccountID: UUID? = nil
+}
 
 /// Reads the social publication, never a private RecipeStore row. Direct
 /// client writes are limited to bookmarks; meal publishing uses APIClient.
@@ -7,6 +12,13 @@ enum SocialFeedClient {
     private static let cookColumns = "id,handle,display_name"
     private static let mealColumns = "id,caption,photo_path,photo_ratio,"
         + "cook:social_profiles(\(cookColumns)),recipe:social_recipes!inner(id,title)"
+
+    static func isEligible(account: UUID) async throws -> Bool {
+        guard try await supabase.auth.session.user.id == account else { return false }
+        let access: SocialAccessDecision = try await supabase.rpc("social_access").execute().value
+        guard try await supabase.auth.session.user.id == account else { return false }
+        return access.grantsAccess
+    }
 
     static func meals(profileID: UUID? = nil) async throws -> [SocialMeal] {
         let query = supabase.from("social_meals").select(mealColumns)
@@ -26,7 +38,7 @@ enum SocialFeedClient {
     }
 
     static func photo(path: String) async throws -> Data {
-        try await supabase.storage.from("social-meals").download(path: path)
+        try await supabase.storage.from("social-meals").download(path: path, cacheNonce: UUID().uuidString)
     }
 
     static func ownProfile() async throws -> SocialCook? {
@@ -37,7 +49,7 @@ enum SocialFeedClient {
 
     static func bookmarkedRecipes() async throws -> [SharedRecipeSummary] {
         let rows: [BookmarkSummary] = try await supabase.from("social_bookmarks")
-            .select("recipe:social_recipes(id,title)")
+            .select("recipe:social_recipes!inner(id,title)")
             .order("saved_at", ascending: false)
             .order("recipe_id", ascending: false)
             .execute().value
@@ -72,6 +84,12 @@ enum SocialFeedClient {
     private nonisolated struct BookmarkID: Decodable, Sendable {
         let recipe_id: UUID
     }
+}
+
+nonisolated struct SocialAccessDecision: Decodable, Sendable {
+    let status: String
+
+    var grantsAccess: Bool { status == "eligible" }
 }
 
 /// Off in all builds unless explicitly enabled for a database that has the
