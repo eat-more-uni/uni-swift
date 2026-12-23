@@ -169,6 +169,23 @@ final class LibraryJourneyTests: XCTestCase {
         attachScreenshot(app, "draft-tags-saved")
     }
 
+    func testLateDraftPageFailsThenLoadsOnRetry() {
+        let app = launchLibrary(lateDrafts: true)
+        showDrafts(app)
+        XCTAssertTrue(app.descendants(matching: .any)["draft-recipe-00000000-0000-0000-0000-000000000005"].firstMatch
+            .waitForExistence(timeout: 10))
+        let retry = app.buttons["kitchen-page-retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["draft-recipe-00000000-0000-0000-0000-000000000006"].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["No drafts"].exists)
+        attachScreenshot(app, "late-drafts-failed")
+        tap(retry)
+        XCTAssertTrue(app.descendants(matching: .any)["draft-recipe-00000000-0000-0000-0000-000000000006"].firstMatch
+            .waitForExistence(timeout: 10))
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 5))
+        attachScreenshot(app, "late-drafts-loaded")
+    }
+
     private func scroll(_ view: XCUIElement, to element: XCUIElement) {
         XCTAssertTrue(view.waitForExistence(timeout: 5))
         for _ in 0..<4 where !element.isHittable { view.swipeUp() }
@@ -213,9 +230,9 @@ final class LibraryJourneyTests: XCTestCase {
         tap(folder)
     }
 
-    private func launchLibrary() -> XCUIApplication {
+    private func launchLibrary(lateDrafts: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--pr-import-fixture", "library"]
+        app.launchArguments = ["--pr-import-fixture", "library"] + (lateDrafts ? ["--late-drafts"] : [])
         app.launch()
         XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
         return app

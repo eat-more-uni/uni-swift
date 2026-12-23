@@ -50,9 +50,14 @@ final class PRImportFixture {
          "tags":[{"name":"Weeknight"}]}
         """#
         let seed = try! JSONDecoder().decode(Recipe.self, from: Data(soupJSON.utf8))
-        let (seeds, folders) = PRFixtureURLProtocol.mode == .library
+        let lateDrafts = ProcessInfo.processInfo.arguments.contains("--late-drafts")
+        let (baseSeeds, folders) = PRFixtureURLProtocol.mode == .library
             ? Self.kitchenDataset(seed: seed, soupJSON: soupJSON) : ([seed], [])
-        let state = FixtureLibrary(recipes: seeds)
+        var seeds = baseSeeds
+        if lateDrafts, let draft = seeds.first(where: { $0.status == .draft }) {
+            seeds.append(Self.lateDraft(like: draft))
+        }
+        let state = FixtureLibrary(recipes: seeds, lateDrafts: lateDrafts)
         PRFixtureURLProtocol.library = state
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [PRFixtureURLProtocol.self]
@@ -74,6 +79,15 @@ final class PRImportFixture {
                 try state.setFolder(folder, for: recipe, assigned: assigned)
             }
         )
+    }
+
+    private static func lateDraft(like draft: Recipe) -> Recipe {
+        try! JSONDecoder().decode(Recipe.self, from: Data(#"""
+        {"id":"00000000-0000-0000-0000-000000000006",
+         "user_id":"\#(draft.userID.uuidString)",
+         "title":"Late draft", "status":"draft", "version":1,
+         "created_at":"2026-01-01T00:00:00Z", "updated_at":"2026-01-01T00:00:00Z"}
+        """#.utf8))
     }
 
     private static func kitchenDataset(seed: Recipe, soupJSON: String) -> ([Recipe], [Folder]) {
@@ -180,9 +194,12 @@ nonisolated final class PRFixtureURLProtocol: URLProtocol, @unchecked Sendable {
 nonisolated private final class FixtureLibrary: @unchecked Sendable {
     private let lock = NSLock()
     private var recipes: [Recipe]
+    private let lateDrafts: Bool
+    private var lateDraftPageFailed = false
 
-    init(recipes: [Recipe]) {
+    init(recipes: [Recipe], lateDrafts: Bool = false) {
         self.recipes = recipes
+        self.lateDrafts = lateDrafts
     }
 
     func all() -> [Recipe] {
@@ -191,9 +208,20 @@ nonisolated private final class FixtureLibrary: @unchecked Sendable {
 
     func page(_ request: KitchenRequest) throws -> KitchenPage {
         let matches = all().filter { request.query.matches($0) }
+        let paged = lateDrafts && request.query.status == .draft && matches.count > 1
+        if paged, request.cursor != nil {
+            let failFirst = lock.withLock { () -> Bool in
+                defer { lateDraftPageFailed = true }
+                return !lateDraftPageFailed
+            }
+            if failFirst { throw URLError(.notConnectedToInternet) }
+        }
+        let shown = paged ? (request.cursor == nil ? Array(matches.prefix(1)) : Array(matches.dropFirst())) : matches
+        let cursor: Any = paged && request.cursor == nil
+            ? ["updated_at": "2026-01-01T00:00:00Z", "id": shown[0].id.uuidString] : NSNull()
         let body = try JSONSerialization.data(withJSONObject: [
-            "recipes": try JSONSerialization.jsonObject(with: JSONEncoder().encode(matches)),
-            "next_cursor": NSNull(),
+            "recipes": try JSONSerialization.jsonObject(with: JSONEncoder().encode(shown)),
+            "next_cursor": cursor,
         ])
         return try JSONDecoder().decode(KitchenPage.self, from: body)
     }
