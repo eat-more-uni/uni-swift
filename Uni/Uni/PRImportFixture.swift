@@ -66,6 +66,9 @@ final class PRImportFixture {
             folders: folders,
             loadLibrary: { (state.all(), folders) },
             fetchRecipe: { try state.recipe($0) },
+            kitchenAccountID: { seed.userID },
+            fetchKitchenPage: { _, request in try state.page(request) },
+            fetchKitchenSummary: { _, _ in try state.summary(folders: folders) },
             writeFolderMembership: { folder, recipe, assigned in
                 guard folders.contains(where: { $0.id == folder }) else { throw URLError(.fileDoesNotExist) }
                 try state.setFolder(folder, for: recipe, assigned: assigned)
@@ -184,6 +187,25 @@ nonisolated private final class FixtureLibrary: @unchecked Sendable {
 
     func all() -> [Recipe] {
         lock.withLock { recipes }
+    }
+
+    func page(_ request: KitchenRequest) throws -> KitchenPage {
+        let matches = all().filter { request.query.matches($0) }
+        let body = try JSONSerialization.data(withJSONObject: [
+            "recipes": try JSONSerialization.jsonObject(with: JSONEncoder().encode(matches)),
+            "next_cursor": NSNull(),
+        ])
+        return try JSONDecoder().decode(KitchenPage.self, from: body)
+    }
+
+    func summary(folders: [Folder]) throws -> KitchenSummary {
+        let published = all().filter { $0.status == .published }
+        let counts: [[String: Any]] = folders.map { folder in
+            ["id": folder.id.uuidString, "name": folder.name,
+             "recipe_count": published.filter { $0.folderIDs.contains(folder.id) }.count]
+        }
+        let body = try JSONSerialization.data(withJSONObject: ["tags": [Any](), "folders": counts])
+        return try JSONDecoder().decode(KitchenSummary.self, from: body)
     }
 
     func recipe(_ id: UUID) throws -> Recipe {
