@@ -147,10 +147,10 @@ select throws_ok($$select public.save_kitchen_recipe(null, null, pg_temp.r1_payl
   '{"origin":"import","social_audience":"public","source_url":"https://www.example.invalid/loaf?auth=PRIVATE#private"}'))$$,
   '23514', 'An imported recipe stays private', 'a linked domain import cannot be shared');
 select lives_ok($$select public.save_kitchen_recipe(null, null, pg_temp.r1_payload('Unknown import', 54,
-  '{"origin":"import","social_audience":"public"}'))$$, 'an import without a link can be shared');
+  '{"origin":"import","social_audience":"public"}'))$$, 'an import without a link is an ordinary original and can be shared');
 select is_empty($$select id from public.social_recipes where title in ('Named import', 'Domain import')$$, 'linked imports are never discoverable');
 select results_eq($$select title, origin, source_name, source_url, adapted_from from public.social_recipes where title like '% import' order by title$$,
-  $$values ('Unknown import'::text, 'import'::text, 'Imported recipe'::text, null::text, null::text)$$,
+  $$values ('Unknown import'::text, 'original'::text, null::text, null::text, null::text)$$,
   'external credit is display-only and never becomes a Uni identity');
 reset role;
 set constraints all immediate;
