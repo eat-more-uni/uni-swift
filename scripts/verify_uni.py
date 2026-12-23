@@ -30,6 +30,9 @@ JOURNEYS = {
     "draft-tags": {
         "LibraryJourneyTests/testSaveAddedAndRemovedDraftTags": "draft-tags-saved",
     },
+    "draft-late-page": {
+        "LibraryJourneyTests/testLateDraftPageFailsThenLoadsOnRetry": "late-drafts-loaded",
+    },
     "recipe-edit-publish": {
         "LibraryJourneyTests/testSaveReopenAndPublishEditedDraft": "published-draft",
     },

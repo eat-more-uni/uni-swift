@@ -67,9 +67,9 @@ final class PRImportFixture {
                 session: URLSession(configuration: configuration),
                 accessToken: { "fixture-token" }
             ),
-            recipes: seeds,
+            recipes: baseSeeds,
             folders: folders,
-            loadLibrary: { (state.all(), folders) },
+            loadLibrary: { (state.library(), folders) },
             fetchRecipe: { try state.recipe($0) },
             kitchenAccountID: { seed.userID },
             fetchKitchenPage: { _, request in try state.page(request) },
@@ -195,6 +195,7 @@ nonisolated private final class FixtureLibrary: @unchecked Sendable {
     private let lock = NSLock()
     private var recipes: [Recipe]
     private let lateDrafts: Bool
+    static let lateDraftID = UUID(uuidString: "00000000-0000-0000-0000-000000000006")!
     private var lateDraftPageFailed = false
 
     init(recipes: [Recipe], lateDrafts: Bool = false) {
@@ -204,6 +205,10 @@ nonisolated private final class FixtureLibrary: @unchecked Sendable {
 
     func all() -> [Recipe] {
         lock.withLock { recipes }
+    }
+
+    func library() -> [Recipe] {
+        all().filter { !(lateDrafts && $0.id == Self.lateDraftID) }
     }
 
     func page(_ request: KitchenRequest) throws -> KitchenPage {
