@@ -33,6 +33,9 @@ JOURNEYS = {
     "draft-late-page": {
         "LibraryJourneyTests/testLateDraftPageFailsThenLoadsOnRetry": "late-drafts-loaded",
     },
+    "folder-late-page": {
+        "LibraryJourneyTests/testLateRecipeFiledThenFolderPageFailsAndRetries": "late-folder-loaded",
+    },
     "recipe-edit-publish": {
         "LibraryJourneyTests/testSaveReopenAndPublishEditedDraft": "published-draft",
     },

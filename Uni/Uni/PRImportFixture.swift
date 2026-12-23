@@ -53,11 +53,15 @@ final class PRImportFixture {
         let lateDrafts = ProcessInfo.processInfo.arguments.contains("--late-drafts")
         let (baseSeeds, folders) = PRFixtureURLProtocol.mode == .library
             ? Self.kitchenDataset(seed: seed, soupJSON: soupJSON) : ([seed], [])
+        let lateRecipes = ProcessInfo.processInfo.arguments.contains("--late-recipe")
         var seeds = baseSeeds
         if lateDrafts, let draft = seeds.first(where: { $0.status == .draft }) {
             seeds.append(Self.lateDraft(like: draft))
         }
-        let state = FixtureLibrary(recipes: seeds, lateDrafts: lateDrafts)
+        if lateRecipes {
+            seeds.append(Self.lateRecipe(soupJSON: soupJSON))
+        }
+        let state = FixtureLibrary(recipes: seeds, lateDrafts: lateDrafts, lateRecipes: lateRecipes)
         PRFixtureURLProtocol.library = state
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [PRFixtureURLProtocol.self]
@@ -88,6 +92,17 @@ final class PRImportFixture {
          "title":"Late draft", "status":"draft", "version":1,
          "created_at":"2026-01-01T00:00:00Z", "updated_at":"2026-01-01T00:00:00Z"}
         """#.utf8))
+    }
+
+    private static func lateRecipe(soupJSON: String) -> Recipe {
+        let json = soupJSON
+            .replacingOccurrences(of: "000000000001", with: "000000000007")
+            .replacingOccurrences(of: "000000000011", with: "000000000071")
+            .replacingOccurrences(of: "000000000012", with: "000000000072")
+            .replacingOccurrences(of: "000000000013", with: "000000000073")
+            .replacingOccurrences(of: "Seeded soup", with: "Late soup")
+            .replacingOccurrences(of: "Weeknight", with: "Late")
+        return try! JSONDecoder().decode(Recipe.self, from: Data(json.utf8))
     }
 
     private static func kitchenDataset(seed: Recipe, soupJSON: String) -> ([Recipe], [Folder]) {
@@ -194,13 +209,14 @@ nonisolated final class PRFixtureURLProtocol: URLProtocol, @unchecked Sendable {
 nonisolated private final class FixtureLibrary: @unchecked Sendable {
     private let lock = NSLock()
     private var recipes: [Recipe]
-    private let lateDrafts: Bool
+    private let lateIDs: Set<UUID>
     static let lateDraftID = UUID(uuidString: "00000000-0000-0000-0000-000000000006")!
-    private var lateDraftPageFailed = false
+    static let lateRecipeID = UUID(uuidString: "00000000-0000-0000-0000-000000000007")!
+    private var latePageFailed = false
 
-    init(recipes: [Recipe], lateDrafts: Bool = false) {
+    init(recipes: [Recipe], lateDrafts: Bool = false, lateRecipes: Bool = false) {
         self.recipes = recipes
-        self.lateDrafts = lateDrafts
+        lateIDs = Set((lateDrafts ? [Self.lateDraftID] : []) + (lateRecipes ? [Self.lateRecipeID] : []))
     }
 
     func all() -> [Recipe] {
@@ -208,22 +224,24 @@ nonisolated private final class FixtureLibrary: @unchecked Sendable {
     }
 
     func library() -> [Recipe] {
-        all().filter { !(lateDrafts && $0.id == Self.lateDraftID) }
+        all().filter { !lateIDs.contains($0.id) }
     }
 
     func page(_ request: KitchenRequest) throws -> KitchenPage {
         let matches = all().filter { request.query.matches($0) }
-        let paged = lateDrafts && request.query.status == .draft && matches.count > 1
+        let early = matches.filter { !lateIDs.contains($0.id) }
+        let late = matches.filter { lateIDs.contains($0.id) }
+        let paged = !early.isEmpty && !late.isEmpty
         if paged, request.cursor != nil {
             let failFirst = lock.withLock { () -> Bool in
-                defer { lateDraftPageFailed = true }
-                return !lateDraftPageFailed
+                defer { latePageFailed = true }
+                return !latePageFailed
             }
             if failFirst { throw URLError(.notConnectedToInternet) }
         }
-        let shown = paged ? (request.cursor == nil ? Array(matches.prefix(1)) : Array(matches.dropFirst())) : matches
+        let shown = paged ? (request.cursor == nil ? early : late) : matches
         let cursor: Any = paged && request.cursor == nil
-            ? ["updated_at": "2026-01-01T00:00:00Z", "id": shown[0].id.uuidString] : NSNull()
+            ? ["updated_at": "2026-01-01T00:00:00Z", "id": shown[shown.count - 1].id.uuidString] : NSNull()
         let body = try JSONSerialization.data(withJSONObject: [
             "recipes": try JSONSerialization.jsonObject(with: JSONEncoder().encode(shown)),
             "next_cursor": cursor,

@@ -186,6 +186,39 @@ final class LibraryJourneyTests: XCTestCase {
         attachScreenshot(app, "late-drafts-loaded")
     }
 
+    func testLateRecipeFiledThenFolderPageFailsAndRetries() {
+        let app = launchLibrary(lateRecipe: true)
+        XCTAssertFalse(recipe("Late soup", in: app).exists)
+        openSoup(app)
+        setFolderMembership(app, assigned: true)
+        tap(app.buttons["Back"])
+        openRecipe(app, title: "Late soup", id: "00000000-0000-0000-0000-000000000007")
+        setFolderMembership(app, assigned: true)
+        tap(app.buttons["Back"])
+        openFolder(app)
+        XCTAssertTrue(app.staticTexts["2 recipes"].waitForExistence(timeout: 10))
+        XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
+        let retry = app.buttons["kitchen-page-retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 10))
+        XCTAssertFalse(recipe("Late soup", in: app).exists)
+        XCTAssertFalse(app.staticTexts["Empty folder"].exists)
+        attachScreenshot(app, "late-folder-failed")
+        tap(retry)
+        XCTAssertTrue(recipe("Late soup", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["2 recipes"].exists)
+        attachScreenshot(app, "late-folder-loaded")
+    }
+
+    private func openRecipe(_ app: XCUIApplication, title: String, id: String) {
+        tap(app.buttons["Search Kitchen"])
+        let query = app.textFields["kitchen-search-query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        query.typeText(title)
+        tap(app.buttons["kitchen-search-result-\(id)"])
+        XCTAssertTrue(app.buttons["recipe-cook"].waitForExistence(timeout: 10))
+    }
+
     private func scroll(_ view: XCUIElement, to element: XCUIElement) {
         XCTAssertTrue(view.waitForExistence(timeout: 5))
         for _ in 0..<4 where !element.isHittable { view.swipeUp() }
@@ -230,9 +263,10 @@ final class LibraryJourneyTests: XCTestCase {
         tap(folder)
     }
 
-    private func launchLibrary(lateDrafts: Bool = false) -> XCUIApplication {
+    private func launchLibrary(lateDrafts: Bool = false, lateRecipe: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--pr-import-fixture", "library"] + (lateDrafts ? ["--late-drafts"] : [])
+        app.launchArguments = ["--pr-import-fixture", "library"]
+            + (lateDrafts ? ["--late-drafts"] : []) + (lateRecipe ? ["--late-recipe"] : [])
         app.launch()
         XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
         return app
