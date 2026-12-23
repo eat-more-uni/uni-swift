@@ -95,9 +95,6 @@ struct DraftsView: View {
                     retry: { store.retryKitchenQuery(in: slot) }
                 )
             }
-            .task { store.startKitchenQuery(KitchenQuery(status: .draft), in: slot) }
-            .onDisappear { store.endKitchenQuery(in: slot) }
-            .refreshable { await store.refreshKitchenQuery(in: slot)?.value }
             .uniEmptyState(
                 UniEmptyState(
                     title: "No drafts",
@@ -106,6 +103,9 @@ struct DraftsView: View {
                 ),
                 when: store.kitchenState(in: slot)?.isSettledEmpty == true
             )
+            .task { store.startKitchenQuery(KitchenQuery(status: .draft), in: slot) }
+            .onDisappear { store.endKitchenQuery(in: slot) }
+            .refreshable { await store.refreshKitchenQuery(in: slot)?.value }
             .navigationDestination(item: $editingDraftID) { id in
                 if let draft = store.loadedRecipe(id: id) {
                     RecipeEditorView(store: store, recipe: draft)
