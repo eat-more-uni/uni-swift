@@ -193,6 +193,8 @@ struct ReelFetcherTests {
         _ = try await harness.fetcher().fetch(link: harness.link) { _ in }
         let request = try #require(ReelStubProtocol.requests(to: harness.pageHost).first)
         #expect(request.value(forHTTPHeaderField: "User-Agent")?.contains("Macintosh") == true)
+        #expect(request.value(forHTTPHeaderField: "Sec-Fetch-Mode") == "navigate")
+        #expect(request.value(forHTTPHeaderField: "Accept")?.hasPrefix("text/html") == true)
         #expect(request.httpShouldHandleCookies == false)
         #expect(request.value(forHTTPHeaderField: "Cookie") == nil)
     }
@@ -322,6 +324,7 @@ struct AVReelMediaExtractorTests {
         #expect(FileManager.default.fileExists(atPath: media.audioURL.path))
         #expect(media.audioURL.pathExtension == "m4a")
         #expect(media.frameURLs.count == 4)
+        #expect(Set(try media.frameURLs.map { try Data(contentsOf: $0) }).count == 4)
         #expect(media.frameURLs.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
     }
 

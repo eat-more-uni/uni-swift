@@ -46,8 +46,8 @@ nonisolated struct AVReelMediaExtractor: ReelMediaExtracting {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: limits.frameMaxDimension, height: limits.frameMaxDimension)
-        generator.requestedTimeToleranceBefore = .positiveInfinity
-        generator.requestedTimeToleranceAfter = .positiveInfinity
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
 
         let count = max(1, limits.frameCount)
         let times = (0..<count).map { index in
