@@ -20,4 +20,7 @@ echo "== Rebuilding the local database from supabase/migrations"
 supabase db reset --local
 echo "== SQL tests (supabase/tests)"
 supabase test db --local
+echo "== Concurrent import-job submissions"
+db_url=$(supabase status -o env 2>/dev/null | sed -n 's/^DB_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p')
+scripts/import_jobs_concurrency "$db_url"
 echo "Integration checks passed."
