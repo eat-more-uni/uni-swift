@@ -4,8 +4,6 @@ import ImageIO
 import UniformTypeIdentifiers
 
 nonisolated struct AVReelMediaExtractor: ReelMediaExtracting {
-    var textReader: any ReelTextReading = VisionReelTextReader()
-
     func extract(from video: URL, into directory: URL, limits: ReelFetchLimits) async throws -> ReelMedia {
         let asset = AVURLAsset(url: video)
         let duration: Double
@@ -21,19 +19,9 @@ nonisolated struct AVReelMediaExtractor: ReelMediaExtracting {
         guard !audioTracks.isEmpty else { throw ReelFetchFailure.noAudioTrack }
 
         let audioURL = directory.appendingPathComponent("audio.m4a")
-        let sampled = try await frames(of: asset, duration: duration, into: directory, limits: limits)
+        let frameURLs = try await frames(of: asset, duration: duration, into: directory, limits: limits)
         try await exportAudio(of: asset, to: audioURL)
-        let selector = ReelFrameSelector(maxTextFrames: limits.maxTextFrames, spreadFrameCount: limits.spreadFrameCount)
-        let selected = selector.select(from: sampled.map(\.lines))
-        let discarded = Set(sampled.indices).subtracting(selected)
-        for index in discarded {
-            try FileManager.default.removeItem(at: sampled[index].url)
-        }
-        return ReelMedia(
-            audioURL: audioURL,
-            frameURLs: selected.map { sampled[$0].url },
-            frameTexts: selected.map { sampled[$0].lines.joined(separator: "\n") }
-        )
+        return ReelMedia(audioURL: audioURL, frameURLs: frameURLs)
     }
 
     private func exportAudio(of asset: AVURLAsset, to url: URL) async throws {
@@ -54,35 +42,34 @@ nonisolated struct AVReelMediaExtractor: ReelMediaExtracting {
         duration: Double,
         into directory: URL,
         limits: ReelFetchLimits
-    ) async throws -> [(url: URL, lines: [String])] {
+    ) async throws -> [URL] {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: limits.frameMaxDimension, height: limits.frameMaxDimension)
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
 
-        let perInterval = Int((duration / limits.sampleIntervalSeconds).rounded(.up))
-        let count = max(1, min(limits.maxSampledFrames, max(perInterval, limits.spreadFrameCount)))
+        let count = max(1, min(limits.maxFrames, Int((duration / limits.sampleIntervalSeconds).rounded(.up))))
         let times = (0..<count).map { index in
             CMTime(seconds: duration * (Double(index) + 0.5) / Double(count), preferredTimescale: 600)
         }
 
-        var sampled: [(url: URL, lines: [String])] = []
+        var urls: [URL] = []
         do {
             for await result in generator.images(for: times) {
                 try Task.checkCancellation()
                 guard case .success(_, let image, _) = result else { continue }
-                let url = directory.appendingPathComponent("frame-\(sampled.count).jpg")
+                let url = directory.appendingPathComponent("frame-\(urls.count).jpg")
                 try writeJPEG(image, to: url)
-                sampled.append((url, textReader.lines(in: image)))
+                urls.append(url)
             }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             throw ReelFetchFailure.mediaUnreadable
         }
-        guard !sampled.isEmpty else { throw ReelFetchFailure.mediaUnreadable }
-        return sampled
+        guard !urls.isEmpty else { throw ReelFetchFailure.mediaUnreadable }
+        return urls
     }
 
     private func writeJPEG(_ image: CGImage, to url: URL) throws {
