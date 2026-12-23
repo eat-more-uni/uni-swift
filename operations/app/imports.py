@@ -113,9 +113,11 @@ def import_recipe(
             try:
                 return import_post_caption(html, _caption_model_client)
             except (CaptionImportError, SocialImportError) as error:
-                logger.info("social_import stage=caption error=%s", error.code)
+                logger.warning("social_import stage=caption error=%s detail=%s", error.code, error.message)
                 if error.code in {"unsafe_source", "screening_unavailable", "quota_exhausted", "multiple_recipes"}:
                     raise RecipeAPIError(error.code, error.message, error.status_code) from error
+        else:
+            logger.warning("social_import stage=caption error=fetch_disabled detail=SOCIAL_EGRESS_VERIFIED is not 1")
         raise RecipeAPIError(
             "social_caption_required",
             "Uni couldn’t import a recipe from this post’s caption. Paste the written recipe in Uni instead.",
