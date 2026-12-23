@@ -11,6 +11,10 @@ create function pg_temp.r3_payload(title text, n integer, extra jsonb default '{
     'instructions', jsonb_build_array(jsonb_build_object('id', pg_temp.r3_id(n + 1), 'text', 'Fold.'))) || extra;
 $$;
 
+create function pg_temp.r3_public_count(titles text[]) returns bigint language sql security definer set search_path = '' as $$
+  select count(*) from public.social_recipes where is_public and (titles is null or title = any(titles));
+$$;
+
 insert into auth.users (id, email) values
   (pg_temp.r3_id(1), 'r3-cook@example.invalid'), (pg_temp.r3_id(2), 'r3-viewer@example.invalid'),
   (pg_temp.r3_id(3), 'r3-outsider@example.invalid');
@@ -28,14 +32,14 @@ select lives_ok($$select public.save_kitchen_recipe(null, null, pg_temp.r3_paylo
   '{"origin":"import","social_audience":"public"}'))$$, 'pasted text with no link is an ordinary recipe and can be public');
 select lives_ok($$select public.save_kitchen_recipe(null, null, pg_temp.r3_payload('Grandma', 40,
   '{"source_name":"Grandma","social_audience":"public"}'))$$, 'a typed source name with no link stays ordinary and can be public');
-select is((select count(*) from public.social_recipes where is_public), 2::bigint, 'only ordinary recipes are public');
+select is(pg_temp.r3_public_count(null), 2::bigint, 'only ordinary recipes are public');
 select is((select origin from public.recipes where title = 'Pasted'), 'original', 'pasted text is not imported');
 select is((select origin from public.recipes where title = 'Linked'), 'import', 'a link import is imported');
 
 select throws_ok($$select public.save_kitchen_recipe(null, null, pg_temp.r3_payload('Linked public', 50,
   '{"source_url":"https://www.example.invalid/public","social_audience":"public"}'))$$,
   '23514', 'An imported recipe stays private', 'an imported recipe cannot be made public');
-select is((select count(*) from public.social_recipes where title in ('Linked', 'Linked public')), 0::bigint, 'no public recipe exists for imports');
+select is(pg_temp.r3_public_count(array['Linked', 'Linked public']), 0::bigint, 'no public recipe exists for imports');
 
 reset role;
 select public.publish_social_meal(pg_temp.r3_id(1), pg_temp.r3_id(60), null,

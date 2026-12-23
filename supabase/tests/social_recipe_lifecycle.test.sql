@@ -140,18 +140,18 @@ select lives_ok($$select public.save_kitchen_recipe(null, null, pg_temp.r1_paylo
   '{"origin":"import","source_name":"r1_cook_1","source_url":"https://www.youtube.com/watch?v=AbCdEF012_3&token=PRIVATE#fragment"}'))$$,
   'import defaults to private despite a Public preference');
 select is_empty($$select id from public.social_recipes where title = 'Named import'$$, 'private import is excluded from discovery');
-select lives_ok($$select public.save_kitchen_recipe((select id from public.recipes where title = 'Named import'), 1,
-  pg_temp.r1_payload('Named import', 50, '{"social_audience":"public"}'))$$, 'an uploader name needs no identity proof and survives an edit');
-select lives_ok($$select public.save_kitchen_recipe(null, null, pg_temp.r1_payload('Domain import', 52,
+select throws_ok($$select public.save_kitchen_recipe((select id from public.recipes where title = 'Named import'), 1,
+  pg_temp.r1_payload('Named import', 50, '{"social_audience":"public"}'))$$,
+  '23514', 'An imported recipe stays private', 'a linked import cannot be made public by an edit');
+select throws_ok($$select public.save_kitchen_recipe(null, null, pg_temp.r1_payload('Domain import', 52,
   '{"origin":"import","social_audience":"public","source_url":"https://www.example.invalid/loaf?auth=PRIVATE#private"}'))$$,
-  'a domain-only import can be shared');
+  '23514', 'An imported recipe stays private', 'a linked domain import cannot be shared');
 select lives_ok($$select public.save_kitchen_recipe(null, null, pg_temp.r1_payload('Unknown import', 54,
-  '{"origin":"import","social_audience":"public"}'))$$, 'an import without metadata can be shared');
+  '{"origin":"import","social_audience":"public"}'))$$, 'an import without a link can be shared');
+select is_empty($$select id from public.social_recipes where title in ('Named import', 'Domain import')$$, 'linked imports are never discoverable');
 select results_eq($$select title, origin, source_name, source_url, adapted_from from public.social_recipes where title like '% import' order by title$$,
-  $$values ('Domain import'::text, 'import'::text, 'example.invalid'::text, 'https://www.example.invalid/loaf'::text, null::text),
-           ('Named import', 'import', 'r1_cook_1', 'https://youtu.be/AbCdEF012_3', null),
-           ('Unknown import', 'import', 'Imported recipe', null, null)$$,
-  'external credit is display-only, excludes private URL parameters and never becomes a Uni identity');
+  $$values ('Unknown import'::text, 'import'::text, 'Imported recipe'::text, null::text, null::text)$$,
+  'external credit is display-only and never becomes a Uni identity');
 reset role;
 set constraints all immediate;
 select * from finish();
