@@ -5,20 +5,36 @@ struct KitchenPageFooter: View {
     let loadMore: () -> Void
     let retry: () -> Void
 
+    enum Mode: Equatable {
+        case hidden
+        case loading
+        case failed
+        case loadMore
+    }
+
+    static func mode(for state: KitchenQueryState?) -> Mode {
+        guard let state else { return .hidden }
+        switch state.phase {
+        case .failed: return .failed
+        case .loading, .idle: return .loading
+        case .ready: return state.hasNext ? .loadMore : .hidden
+        }
+    }
+
     var body: some View {
-        switch state?.phase {
+        switch Self.mode(for: state) {
         case .failed:
             VStack(spacing: UniSpace.s2) {
                 Text("Couldn’t load recipes.").foregroundStyle(.secondary)
                 Button("Retry", action: retry).accessibilityIdentifier("kitchen-page-retry")
             }
             .frame(maxWidth: .infinity, minHeight: 44)
-        case .loading, .idle, nil:
+        case .loading:
             ProgressView().frame(maxWidth: .infinity, minHeight: 44)
-        case .ready:
-            if state?.hasNext == true {
-                Color.clear.frame(height: 1).onAppear(perform: loadMore)
-            }
+        case .loadMore:
+            Color.clear.frame(height: 1).onAppear(perform: loadMore)
+        case .hidden:
+            EmptyView()
         }
     }
 }

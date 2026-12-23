@@ -11,6 +11,7 @@ struct FolderRecipeSelectionView: View {
     @State private var searchText = ""
     @State private var isSaving = false
     @State private var errorMessage: String?
+    @State private var slot = UUID()
 
     let store: RecipeStore
     let folder: Folder
@@ -43,18 +44,25 @@ struct FolderRecipeSelectionView: View {
 
             ScrollView {
                 gallery
+                KitchenPageFooter(
+                    state: store.kitchenState(in: slot),
+                    loadMore: { store.loadMoreKitchenRecipes(in: slot) },
+                    retry: { store.retryKitchenQuery(in: slot) }
+                )
             }
             .scrollBounceBehavior(.basedOnSize)
             .uniEmptyState(
                 emptyState,
-                when: filteredRecipes.isEmpty
+                when: isSettledEmpty
             )
 
-            if !recipes.isEmpty {
+            if !recipes.isEmpty || !selectedIDs.isEmpty {
                 actionBar
             }
         }
         .background(UniColor.canvas)
+        .task(id: searchText) { store.startKitchenQuery(query, in: slot) }
+        .onDisappear { store.endKitchenQuery(in: slot) }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .presentationBackground(UniColor.canvas)
@@ -72,12 +80,18 @@ struct FolderRecipeSelectionView: View {
         }
     }
 
+    private var query: KitchenQuery {
+        KitchenQuery(status: .published, folderID: mode == .edit ? folder.id : nil, search: searchText)
+    }
+
     private var recipes: [Recipe] {
-        let published = store.recipes.filter { $0.status == .published }
-        if mode == .add {
-            return published.filter { !$0.folderIDs.contains(folder.id) }
-        }
-        return FolderPreview.members(of: folder, in: store.recipes)
+        let loaded = store.kitchenRecipes(in: slot)
+        return mode == .add ? loaded.filter { !$0.folderIDs.contains(folder.id) } : loaded
+    }
+
+    private var isSettledEmpty: Bool {
+        guard let state = store.kitchenState(in: slot), case .ready = state.phase else { return false }
+        return recipes.isEmpty && !state.hasNext
     }
 
     private var destinations: [Folder] {
@@ -85,9 +99,7 @@ struct FolderRecipeSelectionView: View {
     }
 
     private var filteredRecipes: [Recipe] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return recipes }
-        return KitchenSearch.recipes(matching: query, in: recipes).map(\.recipe)
+        recipes
     }
 
     private var selectionButtonTitle: String {
@@ -245,7 +257,7 @@ struct FolderRecipeSelectionView: View {
     }
 
     private func move(to destination: Folder) async {
-        let moving = recipes.filter { selectedIDs.contains($0.id) }
+        let moving = selectedIDs.compactMap { store.loadedRecipe(id: $0) }
         await perform { try await store.move(moving, from: folder, to: destination) }
     }
 

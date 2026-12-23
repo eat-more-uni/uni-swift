@@ -69,8 +69,7 @@ struct FolderDetailView: View {
         .uniPanel(item: $filing, title: { $0.title(count: selection.selected.count) }) { filing, dismiss in
             FolderPicker(
                 destinations: destinations,
-                recipes: store.recipes,
-                coverRefreshID: store.coverRefreshID(for:)
+                store: store
             ) { destination in
                 dismiss()
                 Task { await file(into: destination, by: filing) }
@@ -340,8 +339,7 @@ private struct FolderFloatingOptionsLabel: View {
 /// The folders that selected recipes can be filed into.
 private struct FolderPicker: View {
     let destinations: [Folder]
-    let recipes: [Recipe]
-    let coverRefreshID: (UUID) -> UUID
+    let store: RecipeStore
     let onPick: (Folder) -> Void
 
     var body: some View {
@@ -350,12 +348,7 @@ private struct FolderPicker: View {
                 UniTileButton {
                     onPick(destination)
                 } label: {
-                    FolderTile(
-                        folder: destination,
-                        recipes: recipes,
-                        shape: .landscape,
-                        coverRefreshID: coverRefreshID
-                    ) { _ in }
+                    ScopedFolderTile(store: store, folder: destination)
                 }
             }
         }
