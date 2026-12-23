@@ -75,6 +75,7 @@ struct DraftsView: View {
     @State private var editingDraftID: Recipe.ID?
     @State private var isDeleting = false
     @State private var errorMessage: String?
+    @State private var slot = UUID()
 
     let store: RecipeStore
 
@@ -88,17 +89,25 @@ struct DraftsView: View {
                 }
                 .padding(.horizontal, GalleryLayoutMetrics.bezel)
                 .padding(.vertical, UniSpace.s4)
+                KitchenPageFooter(
+                    state: store.kitchenState(in: slot),
+                    loadMore: { store.loadMoreKitchenRecipes(in: slot) },
+                    retry: { store.retryKitchenQuery(in: slot) }
+                )
             }
+            .task { store.startKitchenQuery(KitchenQuery(status: .draft), in: slot) }
+            .onDisappear { store.endKitchenQuery(in: slot) }
+            .refreshable { await store.refreshKitchenQuery(in: slot)?.value }
             .uniEmptyState(
                 UniEmptyState(
                     title: "No drafts",
                     message: "Recipes you save as drafts will appear here.",
                     systemImage: "square.and.pencil"
                 ),
-                when: drafts.isEmpty
+                when: store.kitchenState(in: slot)?.isSettledEmpty == true
             )
             .navigationDestination(item: $editingDraftID) { id in
-                if let draft = drafts.first(where: { $0.id == id }) {
+                if let draft = store.loadedRecipe(id: id) {
                     RecipeEditorView(store: store, recipe: draft)
                 }
             }
@@ -143,7 +152,7 @@ struct DraftsView: View {
     }
 
     private var drafts: [Recipe] {
-        store.recipes.filter { $0.status == .draft }
+        store.kitchenRecipes(in: slot)
     }
 
     /// Tapping a draft opens it in the editor; the trash button on its
