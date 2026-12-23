@@ -49,22 +49,31 @@ enum SyntheticClip {
         writer.startSession(atSourceTime: .zero)
 
         let framesPerSecond = 10
-        for second in 0..<seconds {
-            for frame in 0..<framesPerSecond {
-                while !videoInput.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
-                let time = CMTime(value: CMTimeValue(second * framesPerSecond + frame), timescale: CMTimeScale(framesPerSecond))
-                guard adaptor.append(try pixelBuffer(shade: UInt8((second * 40 + frame * 4) % 255)), withPresentationTime: time) else {
+        let frameTotal = seconds * framesPerSecond
+        var nextFrame = 0
+        var nextSecond = withAudio ? 0 : seconds
+        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+        while nextFrame < frameTotal || nextSecond < seconds {
+            if nextFrame < frameTotal && videoInput.isReadyForMoreMediaData {
+                let time = CMTime(value: CMTimeValue(nextFrame), timescale: CMTimeScale(framesPerSecond))
+                let shade = UInt8((nextFrame / framesPerSecond * 40 + nextFrame % framesPerSecond * 4) % 255)
+                guard adaptor.append(try pixelBuffer(shade: shade), withPresentationTime: time) else {
                     throw writer.error ?? CocoaError(.fileWriteUnknown)
                 }
-            }
-            if withAudio {
-                while !audioInput.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
-                let buffer = try silence(frames: 44_100, at: CMTime(value: CMTimeValue(second), timescale: 1), format: format!)
+                nextFrame += 1
+                if nextFrame == frameTotal { videoInput.markAsFinished() }
+            } else if nextSecond < seconds && audioInput.isReadyForMoreMediaData {
+                let buffer = try silence(frames: 44_100, at: CMTime(value: CMTimeValue(nextSecond), timescale: 1), format: format!)
                 guard audioInput.append(buffer) else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+                nextSecond += 1
+                if nextSecond == seconds { audioInput.markAsFinished() }
+            } else {
+                guard writer.status == .writing, ContinuousClock.now < deadline else {
+                    throw writer.error ?? CocoaError(.fileWriteUnknown)
+                }
+                try await Task.sleep(nanoseconds: 2_000_000)
             }
         }
-        videoInput.markAsFinished()
-        if withAudio { audioInput.markAsFinished() }
         await writer.finishWriting()
         if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     }

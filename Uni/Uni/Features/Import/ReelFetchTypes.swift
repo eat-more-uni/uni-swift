@@ -23,7 +23,10 @@ nonisolated struct ReelFetchLimits: Sendable {
     var maxVideoBytes = 80_000_000
     var maxDurationSeconds = 180.0
     var maxRedirects = 3
-    var frameCount = 8
+    var sampleIntervalSeconds = 1.0
+    var maxSampledFrames = 180
+    var maxTextFrames = 12
+    var spreadFrameCount = 4
     var frameMaxDimension = 768.0
     var requestTimeout: TimeInterval = 30
 
@@ -50,6 +53,7 @@ nonisolated struct ReelFetchStats: Equatable, Sendable {
 nonisolated struct ReelMedia: Sendable {
     let audioURL: URL
     let frameURLs: [URL]
+    var frameTexts: [String] = []
 }
 
 nonisolated struct ReelFetchResult: Sendable {

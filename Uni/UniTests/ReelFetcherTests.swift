@@ -304,6 +304,39 @@ struct ReelFetcherTests {
     }
 }
 
+struct ReelFrameSelectorTests {
+    private let selector = ReelFrameSelector(maxTextFrames: 3, spreadFrameCount: 0)
+
+    @Test func keepsOneCopyOfEachQuantityCard() {
+        let chosen = selector.select(from: [
+            ["so good"],
+            ["Sauce", "200g tomatoes", "2 tbsp oil"],
+            ["Sauce", "200g tomatoes", "2 tbsp oil", "brand"],
+            ["Topping", "50g cheese", "1 cup basil"],
+        ])
+        #expect(chosen == [2, 3])
+    }
+
+    @Test func keepsCardsThatShareIngredientsWithDifferentAmounts() {
+        let chosen = selector.select(from: [
+            ["Base", "300g milk", "60g flour"],
+            ["Final", "100g milk", "600g flour", "base"],
+        ])
+        #expect(chosen == [0, 1])
+    }
+
+    @Test func ignoresShortSubtitlesAndCapsTextFrames() {
+        let chosen = selector.select(from: [["and then"], ["1 cup a"], ["2 cup b"], ["3 cup c"], ["4 cup d"]])
+        #expect(chosen.count == 3)
+        #expect(!chosen.contains(0))
+    }
+
+    @Test func spreadsFramesWhenThereIsNoText() {
+        let spread = ReelFrameSelector(maxTextFrames: 3, spreadFrameCount: 4)
+        #expect(spread.select(from: Array(repeating: [], count: 16)) == [2, 6, 10, 14])
+    }
+}
+
 struct AVReelMediaExtractorTests {
     private func directory() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("av-reel-\(UUID().uuidString)")
@@ -317,7 +350,7 @@ struct AVReelMediaExtractorTests {
         let video = directory.appendingPathComponent("video.mp4")
         try await SyntheticClip.write(seconds: 3, withAudio: true, to: video)
         var limits = ReelFetchLimits()
-        limits.frameCount = 4
+        limits.spreadFrameCount = 4
 
         let media = try await AVReelMediaExtractor().extract(from: video, into: directory, limits: limits)
 
