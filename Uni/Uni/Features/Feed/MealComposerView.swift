@@ -44,6 +44,7 @@ struct MealComposerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(MealFeedRefresh.self) private var feedRefresh: MealFeedRefresh?
     @State private var state: MealComposerState
+    @State private var pickerSlot = UUID()
     @State private var photoSelection: PhotosPickerItem?
     @State private var photoError: String?
     @State private var previewError: String?
@@ -199,40 +200,33 @@ struct MealComposerView: View {
     }
 
     private func kitchenPicker(_ store: RecipeStore) -> some View {
-        List {
-            let recipes = store.recipes.filter { $0.status == .published }
-            if recipes.isEmpty {
-                switch store.loadState {
-                case .idle, .loading:
-                    ProgressView("Loading Kitchen")
-                case .offline, .failed:
-                    Text("Couldn’t load Kitchen. Pull to refresh or try again.").foregroundStyle(.secondary)
-                    Button("Try Again") { Task { await store.load() } }
-                case .loaded:
-                    Text("No finished Kitchen recipes. Save a complete recipe or use Create Recipe.")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            ForEach(recipes) { recipe in
+        let state = store.kitchenState(in: pickerSlot)
+        return List {
+            ForEach(store.kitchenRecipes(in: pickerSlot)) { recipe in
                 Button(recipe.title) {
                     requestPreview(recipe.id)
                     recipeSheet = nil
                 }
                 .frame(minHeight: 44, alignment: .leading)
             }
+            if state?.isSettledEmpty == true {
+                Text("No finished Kitchen recipes. Save a complete recipe or use Create Recipe.")
+                    .foregroundStyle(.secondary)
+            }
+            KitchenPageFooter(
+                state: state,
+                loadMore: { store.loadMoreKitchenRecipes(in: pickerSlot) },
+                retry: { store.retryKitchenQuery(in: pickerSlot) }
+            )
         }
         .navigationTitle("Choose from Kitchen")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { recipeSheet = nil } }
         }
-        .task {
-            switch store.loadState {
-            case .idle, .loading: await store.load()
-            default: break
-            }
-        }
-        .refreshable { await store.load() }
+        .task { store.startKitchenQuery(KitchenQuery(status: .published), in: pickerSlot) }
+        .onDisappear { store.endKitchenQuery(in: pickerSlot) }
+        .refreshable { await store.refreshKitchenQuery(in: pickerSlot)?.value }
     }
 
     private func preview(_ recipe: MealRecipePreview) -> some View {
