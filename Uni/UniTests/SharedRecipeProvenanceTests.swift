@@ -29,4 +29,35 @@ struct SharedRecipeProvenanceTests {
         #expect(payload["source_url"] == nil)
         #expect(payload["notes"] == nil)
     }
+
+    private func decode(origin: String, sourceURL: String?) throws -> SharedRecipe {
+        let link = sourceURL.map { "\"\($0)\"" } ?? "null"
+        return try JSONDecoder().decode(SharedRecipe.self, from: Data("""
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "title": "Toast", "ingredients": ["Bread"], "instructions": ["Toast it"],
+              "cook": {"id": "00000000-0000-0000-0000-000000000002", "handle": "cook", "display_name": "Cook"},
+              "origin": "\(origin)", "source_url": \(link)
+            }
+            """.utf8))
+    }
+
+    @Test func importedRecipeOffersImportInsteadOfCopying() throws {
+        let linked = try decode(origin: "import", sourceURL: "https://example.invalid/toast")
+        #expect(linked.isImported)
+        #expect(linked.importItYourselfLink == "https://example.invalid/toast")
+        let copied = try decode(origin: "copy", sourceURL: "https://example.invalid/toast")
+        #expect(copied.isImported)
+    }
+
+    @Test func originalAndLinklessRecipesBehaveAsBefore() throws {
+        let original = try decode(origin: "original", sourceURL: nil)
+        #expect(!original.isImported)
+        #expect(original.importItYourselfLink == nil)
+        let namedOnly = try decode(origin: "copy", sourceURL: nil)
+        #expect(!namedOnly.isImported)
+        let unsafe = try decode(origin: "import", sourceURL: "javascript:alert(1)")
+        #expect(unsafe.isImported)
+        #expect(unsafe.importItYourselfLink == nil)
+    }
 }

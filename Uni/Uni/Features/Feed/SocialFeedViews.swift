@@ -263,7 +263,7 @@ private struct SharedRecipeActions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s1) {
-            if let saved {
+            if let saved, !recipe.isImported {
                 Button(saved ? "Remove from Saved" : "Save", systemImage: saved ? "bookmark.fill" : "bookmark") {
                     guard !isSaving, !isChecking else { return }
                     isSaving = true
@@ -280,7 +280,15 @@ private struct SharedRecipeActions: View {
                 }
                 .disabled(isSaving || isChecking)
             }
-            if isInvited {
+            if let link = recipe.importItYourselfLink {
+                NavigationLink {
+                    RecipeImportView(store: store, initialURL: link) {}
+                } label: {
+                    Label("Import it yourself", systemImage: "square.and.arrow.down")
+                }
+                .accessibilityIdentifier("import-it-yourself")
+            }
+            if isInvited, !recipe.isImported {
                 NavigationLink {
                     RecipeEditorView(store: store, draft: recipe.makeKitchenDraft())
                 } label: {

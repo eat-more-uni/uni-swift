@@ -35,6 +35,16 @@ nonisolated struct SharedRecipe: Decodable, Identifiable, Sendable {
         case sourceURL = "source_url"
     }
 
+    var isImported: Bool {
+        origin == .imported || (origin == .copy && sourceURL != nil)
+    }
+
+    var importItYourselfLink: String? {
+        guard isImported, let sourceURL, let url = URL(string: sourceURL),
+              ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
+        return sourceURL
+    }
+
     /// Prefill a new Kitchen draft, not an update to this public recipe.
     func makeKitchenDraft() -> RecipeWrite {
         RecipeWrite(
