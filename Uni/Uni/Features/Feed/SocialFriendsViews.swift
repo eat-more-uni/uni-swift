@@ -125,6 +125,7 @@ struct SocialCookProfileView: View {
         relationships.found.flatMap { $0.id == peer.id ? $0 : nil }
             ?? relationships.friends.first { $0.id == peer.id }
             ?? relationships.incoming.first { $0.id == peer.id }
+            ?? relationships.settled[peer.id]
             ?? peer
     }
 

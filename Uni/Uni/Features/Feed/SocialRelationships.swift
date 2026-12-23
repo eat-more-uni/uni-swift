@@ -76,6 +76,7 @@ final class SocialRelationships {
     private(set) var friends: [SocialPeer] = []
     private(set) var incomingCount = 0
     private(set) var found: SocialPeer?
+    private(set) var settled: [UUID: SocialPeer] = [:]
     private(set) var message: String?
     private(set) var isWorking = false
     private var searchID = UUID()
@@ -129,6 +130,10 @@ final class SocialRelationships {
         message = nil
         do {
             let result = try await services.change(account, peer.id, action, peer.requestID)
+            var updated = peer
+            updated.state = result.state
+            updated.requestID = result.requestID
+            settled[peer.id] = updated
             if found?.id == peer.id {
                 found?.state = result.state
                 found?.requestID = result.requestID

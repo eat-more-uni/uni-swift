@@ -232,7 +232,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         let crossed = app.otherElements["social-peer-crossed_cook"]
         XCTAssertTrue(crossed.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["social-accept"].firstMatch.exists)
-        XCTAssertFalse(app.staticTexts["social-friends-state"].exists)
+        XCTAssertFalse(crossed.staticTexts["social-friends-state"].exists)
 
         tap(app.buttons["social-accept"].firstMatch)
         XCTAssertTrue(app.staticTexts["Requests 1"].waitForExistence(timeout: 10))
@@ -289,7 +289,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         tap(app.buttons["social-accept"].firstMatch)
         tap(app.buttons["social-decline"].firstMatch)
         XCTAssertTrue(app.staticTexts["Requests 0"].waitForExistence(timeout: 10))
-        app.navigationBars.buttons.firstMatch.tap()
+        tap(app.buttons["Back"])
         XCTAssertFalse(app.staticTexts["social-requests-badge"].waitForExistence(timeout: 3))
         attachScreenshot(app, name: "social-no-badge")
     }
