@@ -1,10 +1,16 @@
 update public.recipes set origin = 'original'
   where origin = 'import' and credit_url is null and nullif(btrim(source_url), '') is null;
 
+update public.recipes r set origin = 'import',
+  credit_name = (select c.credit_name from uni_social_private.recipe_credit(r.source_name, r.source_url) c),
+  credit_url = (select c.credit_url from uni_social_private.recipe_credit(r.source_name, r.source_url) c)
+  where r.origin is null and nullif(btrim(r.source_url), '') is not null;
+update public.recipes set origin = 'original' where origin is null;
+
 create function uni_social_private.kitchen_recipe_imported(recipe public.recipes)
 returns boolean language sql immutable set search_path = '' as $$
   select case coalesce(recipe.origin, case when nullif(btrim(recipe.source_url), '') is not null then 'import' else 'original' end)
-    when 'import' then recipe.credit_url is not null or nullif(btrim(recipe.source_url), '') is not null
+    when 'import' then true
     when 'copy' then recipe.credit_url is not null
     else false end;
 $$;
@@ -119,7 +125,8 @@ begin
   end if;
 
   if target_id is null then
-    saved_origin := case when nullif(btrim(recipe->>'source_url'), '') is not null then 'import' else 'original' end;
+    saved_origin := case when requested_origin is distinct from 'original'
+      and nullif(btrim(recipe->>'source_url'), '') is not null then 'import' else 'original' end;
     if source_id is not null then
       select profile_id into source.profile_id from public.social_recipes where id = source_id;
       if source.profile_id is not null and viewer <> source.profile_id then
@@ -246,32 +253,26 @@ $$;
 create trigger keep_imported_recipe_private before insert or update of is_public on public.social_recipes
   for each row execute function uni_social_private.keep_imported_recipe_private();
 
-create function uni_social_private.meal_recipe_is_private_import(shared_recipe_id uuid)
+create function uni_social_private.tagged_import_readable(shared_recipe_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.social_recipes s join public.recipes r on r.id = s.source_recipe_id
-    where s.id = shared_recipe_id and not s.is_public and uni_social_private.kitchen_recipe_imported(r));
+  select exists (select 1 from public.social_meals m
+    join public.social_recipes s on s.id = m.recipe_id and not s.is_public
+    join public.recipes r on r.id = s.source_recipe_id and uni_social_private.kitchen_recipe_imported(r)
+    where m.recipe_id = shared_recipe_id and uni_social_private.can_read_social(m.profile_id, m.audience));
 $$;
 
-alter policy social_meals_member_read on public.social_meals
-  using (uni_social_private.can_read_social(profile_id, audience)
-    and (exists (select 1 from public.social_recipes r where r.id = recipe_id)
-      or uni_social_private.meal_recipe_is_private_import(recipe_id)));
+create policy social_recipes_tagged_import_read on public.social_recipes for select to authenticated
+  using (not is_public and uni_social_private.tagged_import_readable(id));
 
-create function public.social_meal_imported_recipe(target_meal_id uuid)
-returns jsonb language sql stable security definer set search_path = '' as $$
-  select uni_social_private.kitchen_recipe_fields(r) || jsonb_build_object('credit_name', r.credit_name, 'credit_url', r.credit_url)
-  from public.social_meals m
-  join public.social_recipes s on s.id = m.recipe_id and not s.is_public
-  join public.recipes r on r.id = s.source_recipe_id and uni_social_private.kitchen_recipe_imported(r)
-  where m.id = target_meal_id and uni_social_private.can_read_social(m.profile_id, m.audience);
-$$;
+alter policy social_bookmarks_owner_insert on public.social_bookmarks
+  with check (user_id = (select auth.uid())
+    and exists (select 1 from public.social_recipes r where r.id = recipe_id and r.is_public));
 
 update public.social_recipes s set is_public = false
   from public.recipes r where r.id = s.source_recipe_id and s.is_public and uni_social_private.kitchen_recipe_imported(r);
 update public.social_recipes set title = title where title is not null;
 
 revoke all on function uni_social_private.kitchen_recipe_imported(public.recipes),
-  uni_social_private.keep_imported_recipe_private(), uni_social_private.meal_recipe_is_private_import(uuid),
-  public.social_meal_imported_recipe(uuid) from public, anon, authenticated, service_role;
-grant execute on function public.social_meal_imported_recipe(uuid) to authenticated;
-grant execute on function uni_social_private.meal_recipe_is_private_import(uuid) to authenticated;
+  uni_social_private.keep_imported_recipe_private(), uni_social_private.tagged_import_readable(uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function uni_social_private.tagged_import_readable(uuid) to authenticated;
