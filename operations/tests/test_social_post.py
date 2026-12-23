@@ -380,3 +380,19 @@ def test_other_direct_post_shapes_and_exact_hostname():
     assert instagram and instagram.name == "Instagram"
     assert tiktok and tiktok.name == "TikTok · @uni_fixture"
     assert caption_source("https://tiktok.com.example.org/@uni_fixture/video/9000000000000000001") is None
+
+
+@pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
+@pytest.mark.parametrize(("egress", "caption", "logged"), [
+    (None, "unused", "error=fetch_disabled"),
+    ("1", "", "error=no_recipe_found detail=No usable recipe caption was found."),
+])
+def test_failed_caption_import_logs_the_reason_without_the_link(fixture, egress, caption, logged, monkeypatch, caplog):
+    if egress is None:
+        monkeypatch.delenv("SOCIAL_EGRESS_VERIFIED")
+    monkeypatch.setattr(social_import, "acquire_metadata", lambda url: {"description": caption})
+    assert post("import", {"url": fixture["url"]}).status_code == 422
+    reasons = [r.getMessage() for r in caplog.records if r.levelname == "WARNING" and r.name == "app.imports"]
+    assert len(reasons) == 1
+    assert logged in reasons[0]
+    assert fixture["url"] not in reasons[0]
