@@ -9,3 +9,5 @@
 No HTTP route, picker, social acquisition, transcription, video sampling or playback calls this helper yet. C2 wires photo evidence to the private preview, C3 adds audio/video preprocessing, and C4 invokes the same path automatically for supported shared posts with insufficient captions. The caption and website paths currently keep their existing behavior.
 
 Run from `operations`: `python -m pytest -q tests/test_media_import.py tests/test_import_ai.py`. Tests use the pinned OpenAI SDK with an offline HTTP transport. They prove request shapes, gate order, routing, and output validation. They make no live requests and do not measure model accuracy, provider eligibility or platform reachability. A human-labeled corpus is not a prerequisite to the build.
+
+Reels shared from the phone use this screening and routing with a different schema and live transcription; see [reel-media-import.md](reel-media-import.md).
