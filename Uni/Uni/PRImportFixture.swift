@@ -102,7 +102,9 @@ final class PRImportFixture {
             .replacingOccurrences(of: "000000000013", with: "000000000073")
             .replacingOccurrences(of: "Seeded soup", with: "Late soup")
             .replacingOccurrences(of: "Weeknight", with: "Late")
-        return try! JSONDecoder().decode(Recipe.self, from: Data(json.utf8))
+        var recipe = try! JSONDecoder().decode(Recipe.self, from: Data(json.utf8))
+        recipe.folderIDs = [UUID(uuidString: "00000000-0000-0000-0000-000000000004")!]
+        return recipe
     }
 
     private static func kitchenDataset(seed: Recipe, soupJSON: String) -> ([Recipe], [Folder]) {

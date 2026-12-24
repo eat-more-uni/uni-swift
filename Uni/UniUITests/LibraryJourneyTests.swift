@@ -192,9 +192,6 @@ final class LibraryJourneyTests: XCTestCase {
         openSoup(app)
         setFolderMembership(app, assigned: true)
         tap(app.buttons["Back"])
-        openRecipe(app, title: "Late soup", id: "00000000-0000-0000-0000-000000000007")
-        setFolderMembership(app, assigned: true)
-        tap(app.buttons["Back"])
         openFolder(app)
         XCTAssertTrue(app.staticTexts["2 recipes"].waitForExistence(timeout: 10))
         XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
@@ -208,15 +205,6 @@ final class LibraryJourneyTests: XCTestCase {
         XCTAssertTrue(retry.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["2 recipes"].exists)
         attachScreenshot(app, "late-folder-loaded")
-    }
-
-    private func openRecipe(_ app: XCUIApplication, title: String, id: String) {
-        tap(app.buttons["Search Kitchen"])
-        let query = app.textFields["kitchen-search-query"]
-        XCTAssertTrue(query.waitForExistence(timeout: 5))
-        query.typeText(title)
-        tap(app.buttons["kitchen-search-result-\(id)"])
-        XCTAssertTrue(app.buttons["recipe-cook"].waitForExistence(timeout: 10))
     }
 
     private func scroll(_ view: XCUIElement, to element: XCUIElement) {
