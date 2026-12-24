@@ -25,12 +25,12 @@ struct KitchenPageFooter: View {
         switch Self.mode(for: state) {
         case .failed:
             VStack(spacing: UniSpace.s2) {
-                Text("Couldn’t load recipes.").foregroundStyle(.secondary)
-                Button("Retry", action: retry).accessibilityIdentifier("kitchen-page-retry")
+                Text("Couldn’t load recipes.").uniText(UniFont.meta)
+                UniTextButton("Retry", action: retry).accessibilityIdentifier("kitchen-page-retry")
             }
             .frame(maxWidth: .infinity, minHeight: 44)
         case .loading:
-            ProgressView().frame(maxWidth: .infinity, minHeight: 44)
+            ProgressView().tint(UniColor.ink3).frame(maxWidth: .infinity, minHeight: 44)
         case .loadMore:
             Color.clear.frame(height: 1).onAppear(perform: loadMore)
         case .hidden:

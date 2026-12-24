@@ -172,39 +172,50 @@ final class LibraryJourneyTests: XCTestCase {
     func testLateDraftPageFailsThenLoadsOnRetry() {
         let app = launchLibrary(lateDrafts: true)
         showDrafts(app)
-        XCTAssertTrue(app.descendants(matching: .any)["draft-recipe-00000000-0000-0000-0000-000000000005"].firstMatch
-            .waitForExistence(timeout: 10))
+        XCTAssertTrue(draftTile(Self.earlyDraftID, in: app).waitForExistence(timeout: 10))
         let retry = app.buttons["kitchen-page-retry"]
         XCTAssertTrue(retry.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.descendants(matching: .any)["draft-recipe-00000000-0000-0000-0000-000000000006"].firstMatch.exists)
+        XCTAssertFalse(draftTile(Self.lateDraftID, in: app).exists)
         XCTAssertFalse(app.staticTexts["No drafts"].exists)
         attachScreenshot(app, "late-drafts-failed")
         tap(retry)
-        XCTAssertTrue(app.descendants(matching: .any)["draft-recipe-00000000-0000-0000-0000-000000000006"].firstMatch
-            .waitForExistence(timeout: 10))
+        XCTAssertTrue(draftTile(Self.lateDraftID, in: app).waitForExistence(timeout: 10))
         XCTAssertTrue(retry.waitForNonExistence(timeout: 5))
         attachScreenshot(app, "late-drafts-loaded")
+        openDraft(app, id: Self.lateDraftID)
+        XCTAssertEqual(trimmedValue(of: app.textFields["recipe-title"]), "Late draft")
+        attachScreenshot(app, "late-draft-opened")
     }
 
-    func testLateRecipeFiledThenFolderPageFailsAndRetries() {
+    func testLateRecipeFiledIntoFolderAfterPageRetry() {
         let app = launchLibrary(lateRecipe: true)
         XCTAssertFalse(recipe("Late soup", in: app).exists)
-        openSoup(app)
-        setFolderMembership(app, assigned: true)
-        tap(app.buttons["Back"])
         openFolder(app)
-        XCTAssertTrue(app.staticTexts["2 recipes"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Empty folder"].waitForExistence(timeout: 10))
+        tap(app.buttons["Add recipes"])
+        XCTAssertTrue(app.staticTexts["Add to Fixture favorites"].waitForExistence(timeout: 10))
         XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
         let retry = app.buttons["kitchen-page-retry"]
         XCTAssertTrue(retry.waitForExistence(timeout: 10))
-        XCTAssertTrue(recipe("Late soup", in: app).exists)
-        XCTAssertFalse(app.staticTexts["Empty folder"].exists)
-        attachScreenshot(app, "late-folder-failed")
+        XCTAssertFalse(recipe("Late soup", in: app).exists)
+        attachScreenshot(app, "late-recipe-page-failed")
         tap(retry)
-        XCTAssertTrue(recipe("Late soup", in: app).waitForExistence(timeout: 10))
+        let late = recipe("Late soup", in: app)
+        XCTAssertTrue(late.waitForExistence(timeout: 10))
         XCTAssertTrue(retry.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["2 recipes"].exists)
-        attachScreenshot(app, "late-folder-loaded")
+        tap(late)
+        tap(app.buttons["Add 1 recipes"])
+        XCTAssertTrue(app.staticTexts["1 recipe"].waitForExistence(timeout: 10))
+        XCTAssertTrue(recipe("Late soup", in: app).waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Empty folder"].exists)
+        attachScreenshot(app, "late-recipe-filed")
+    }
+
+    private static let earlyDraftID = "00000000-0000-0000-0000-000000000005"
+    private static let lateDraftID = "00000000-0000-0000-0000-000000000006"
+
+    private func draftTile(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["draft-recipe-\(id)"].firstMatch
     }
 
     private func scroll(_ view: XCUIElement, to element: XCUIElement) {
@@ -227,8 +238,8 @@ final class LibraryJourneyTests: XCTestCase {
         tap(app.descendants(matching: .any)["library-drafts"].firstMatch)
     }
 
-    private func openDraft(_ app: XCUIApplication) {
-        tap(app.descendants(matching: .any)["draft-recipe-00000000-0000-0000-0000-000000000005"].firstMatch)
+    private func openDraft(_ app: XCUIApplication, id: String = LibraryJourneyTests.earlyDraftID) {
+        tap(draftTile(id, in: app))
         XCTAssertTrue(app.textFields["recipe-title"].waitForExistence(timeout: 10))
     }
 

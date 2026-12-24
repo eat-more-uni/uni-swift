@@ -222,6 +222,15 @@ under other content, like Kitchen's recipes below its folders, uses
 `.uniEmptyState(state, when:)` instead. Pages don't build their own empty
 states.
 
+### Paged lists
+
+**`KitchenPageFooter`** sits under a list backed by a scoped Kitchen query
+(Drafts, a folder, the folder recipe picker). While a page loads it shows a
+spinner; when the next page fails it shows "Couldn’t load recipes." with a
+`UniTextButton` Retry; when more pages remain it loads the next one as it
+scrolls into view. It shows nothing when the list is complete. Settled empty
+is the screen's own `UniEmptyState`, never the footer.
+
 ### Panels
 
 **`UniPanel`** is the one sheet primitive. It comes from the bottom or drops
@@ -368,6 +377,10 @@ uses. The caret can't enter a chip, and deleting a chip deletes its words.
 **`FolderTile`** is a folder cover with its name and recipe count, `portrait`
 in Kitchen and `landscape` in all folders and folder pickers. It accepts
 dropped recipes.
+
+**`ScopedFolderTile`** is a `FolderTile` that loads its own cover recipes and
+count through a scoped Kitchen query, for folder pickers and the folder
+membership panel. It does not need the whole library loaded.
 
 ## Copy
 
