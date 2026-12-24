@@ -101,6 +101,7 @@ struct SocialMembershipFixtureRoot: View {
             .environment(\.eligibleSocialAccountID, membership.eligibleAccountID)
             .environment(\.socialMembership, membership)
             .environment(\.socialMealLoader, fixture.relationshipFixture.mealLoader)
+            .environment(\.socialCookRecipesLoader, fixture.relationshipFixture.recipesLoader)
             .environment(\.socialRelationshipServices, fixture.relationshipFixture.services)
             .task(id: account) { [account] in
                 membership.transition(to: account)

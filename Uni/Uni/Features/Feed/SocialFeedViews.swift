@@ -375,10 +375,10 @@ struct SocialRemote<Value: Sendable, Content: View>: View {
 
 struct SocialCookRecipesList: View {
     let cook: SocialCook
-    @Environment(\.socialMealLoader) private var loadMeals
+    let load: @MainActor (UUID) async throws -> [SharedRecipeSummary]
 
     var body: some View {
-        SocialRemote(load: { [id = cook.id] in SocialCookRecipes.unique(from: try await loadMeals(id)) }) { recipes in
+        SocialRemote(load: { [id = cook.id] in try await load(id) }) { recipes in
             VStack(alignment: .leading, spacing: UniSpace.s2) {
                 Text("Recipes \(recipes.count)").uniText(UniFont.section)
                     .accessibilityAddTraits(.isHeader)
@@ -397,12 +397,5 @@ struct SocialCookRecipesList: View {
             }
         }
         .frame(minHeight: 120)
-    }
-}
-
-nonisolated enum SocialCookRecipes {
-    static func unique(from meals: [SocialMeal]) -> [SharedRecipeSummary] {
-        var seen = Set<UUID>()
-        return meals.map(\.recipe).filter { seen.insert($0.id).inserted }
     }
 }

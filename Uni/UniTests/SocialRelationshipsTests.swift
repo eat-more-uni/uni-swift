@@ -16,6 +16,8 @@ private final class FakeRelationships {
     var peers: [SocialPeer]
     var changeError: Error?
     var changes: [(SocialRelationshipAction, UUID?)] = []
+    var pageSize = 24
+    var listCalls: [(SocialConnectionKind, Int)] = []
 
     init(_ peers: [SocialPeer]) { self.peers = peers }
 
@@ -33,12 +35,15 @@ private final class FakeRelationships {
                 }
                 return .init(state: self.peers[index].state, requestID: self.peers[index].requestID)
             },
-            list: { _, kind, _ in
+            list: { _, kind, offset in
+                self.listCalls.append((kind, offset))
                 let state: SocialRelationshipState = kind == .incoming ? .incoming : kind == .friends ? .friends : .outgoing
+                let all = self.peers.filter { $0.state == state }
+                let end = min(offset + self.pageSize, all.count)
                 return .init(
-                    items: self.peers.filter { $0.state == state },
+                    items: Array(all[offset..<end]),
                     incomingCount: self.peers.filter { $0.state == .incoming }.count,
-                    nextOffset: nil
+                    nextOffset: end < all.count ? end : nil
                 )
             }
         )
@@ -100,6 +105,48 @@ struct SocialRelationshipsTests {
         #expect(model.message != nil)
     }
 
+    @Test func loadMoreAppendsEveryPageAndCountsMatchRows() async {
+        let fake = FakeRelationships((0..<30).map { peer("f\($0)", .friends) } + (0..<26).map { peer("r\($0)", .incoming) })
+        let model = SocialRelationships(account: account, services: fake.services)
+        await model.refresh()
+        #expect(model.friends.count == 24)
+        #expect(model.friendsNextOffset == 24)
+        #expect(model.incoming.count == 24)
+        #expect(model.incomingCount == 26)
+        await model.loadMore(.friends)
+        await model.loadMore(.incoming)
+        #expect(model.friends.map(\.handle) == (0..<30).map { "f\($0)" })
+        #expect(model.friendsNextOffset == nil)
+        #expect(model.incoming.count == 26)
+        #expect(model.incoming.count == model.incomingCount)
+        #expect(model.incomingNextOffset == nil)
+        #expect(fake.listCalls.contains { $0.0 == .friends && $0.1 == 24 })
+        await model.loadMore(.friends)
+        #expect(fake.listCalls.filter { $0.0 == .friends && $0.1 == 24 }.count == 1)
+    }
+
+    @Test func refreshResetsToFirstPage() async {
+        let fake = FakeRelationships((0..<30).map { peer("f\($0)", .friends) })
+        let model = SocialRelationships(account: account, services: fake.services)
+        await model.refresh()
+        await model.loadMore(.friends)
+        #expect(model.friends.count == 30)
+        await model.refresh()
+        #expect(model.friends.count == 24)
+        #expect(model.friendsNextOffset == 24)
+    }
+
+    @Test func blockedPeerIsNeverListedAndHasNoActions() async {
+        let blocked = peer("gone", .blocked)
+        let fake = FakeRelationships([blocked, peer("ada", .friends)])
+        let model = SocialRelationships(account: account, services: fake.services)
+        await model.search(handle: "gone")
+        #expect(model.found?.state == .blocked)
+        await model.refresh()
+        #expect(model.friends.map(\.handle) == ["ada"])
+        #expect(model.incoming.isEmpty)
+    }
+
     @Test func decodesLookupAndPage() throws {
         let json = """
         {"items":[{"id":"00000000-0000-0000-0000-0000000000A2","handle":"ada","display_name":"Ada",
@@ -113,15 +160,9 @@ struct SocialRelationshipsTests {
     }
 }
 
-@Suite struct SocialCookRecipesTests {
-    @Test func pairedMealsListPublishedRecipeOnceInOrder() {
-        let cook = SocialCook(id: UUID(), handle: "c", displayName: "C")
-        let first = SharedRecipeSummary(id: UUID(), title: "A")
-        let second = SharedRecipeSummary(id: UUID(), title: "B")
-        let meals = [first, second, first].map {
-            SocialMeal(id: UUID(), caption: nil, photoPath: "p", photoRatio: 1, cook: cook, recipe: $0)
-        }
-        #expect(SocialCookRecipes.unique(from: meals) == [first, second])
-        #expect(SocialCookRecipes.unique(from: []).isEmpty)
+@Suite struct SocialProfileSegmentTests {
+    @Test func recipesSegmentNeedsAPublishedRecipesLoader() {
+        #expect(SocialProfileSegment.available(hasRecipes: false) == [.meals])
+        #expect(SocialProfileSegment.available(hasRecipes: true) == [.meals, .recipes])
     }
 }

@@ -28,8 +28,7 @@ struct SocialPeerActions: View {
     }
 
     private func action(_ title: String, _ action: SocialRelationshipAction, id: String) -> some View {
-        Button(title) { Task { await relationships.perform(action, on: peer) } }
-            .buttonStyle(.bordered)
+        UniTextButton(title) { Task { await relationships.perform(action, on: peer) } }
             .accessibilityIdentifier(id)
     }
 }
@@ -44,7 +43,8 @@ struct SocialPeerRow: View {
                 SocialCookProfileView(peer: peer, relationships: relationships)
             } label: {
                 HStack(spacing: UniSpace.s3) {
-                    SocialAvatar(name: peer.displayName, image: nil).frame(width: 44, height: 44)
+                    SocialRemoteAvatar(name: peer.displayName, path: peer.avatarPath, load: relationships.loadAvatar)
+                        .frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: UniSpace.s1) {
                         Text(peer.displayName).uniText(UniFont.body)
                         Text("@\(peer.handle)").uniText(UniFont.bodySmall)
@@ -87,10 +87,10 @@ struct SocialFriendsView: View {
                         Text(message).uniText(UniFont.bodySmall)
                             .accessibilityIdentifier("social-relationship-message")
                     }
-                    section("Requests", relationships.incoming, count: relationships.incomingCount,
-                            empty: "No pending requests.")
-                    section("Friends", relationships.friends, count: relationships.friends.count,
-                            empty: "No friends yet.")
+                    section("Requests", relationships.incoming, more: relationships.incomingNextOffset != nil,
+                            kind: .incoming, empty: "No pending requests.")
+                    section("Friends", relationships.friends, more: relationships.friendsNextOffset != nil,
+                            kind: .friends, empty: "No friends yet.")
                 }
                 .padding(UniSpace.s4)
             }
@@ -98,27 +98,28 @@ struct SocialFriendsView: View {
         .task { await relationships.refresh() }
     }
 
-    private func section(_ title: String, _ peers: [SocialPeer], count: Int, empty: String) -> some View {
+    private func section(
+        _ title: String, _ peers: [SocialPeer], more: Bool, kind: SocialConnectionKind, empty: String
+    ) -> some View {
         VStack(alignment: .leading, spacing: UniSpace.s2) {
-            Text("\(title) \(count)").uniText(UniFont.section).accessibilityAddTraits(.isHeader)
+            Text("\(title) \(peers.count)\(more ? "+" : "")").uniText(UniFont.section).accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("social-section-\(title.lowercased())")
             if peers.isEmpty {
                 Text(empty).uniText(UniFont.bodySmall)
             }
             ForEach(peers) { SocialPeerRow(peer: $0, relationships: relationships) }
+            if more {
+                UniTextButton("Load more") { Task { await relationships.loadMore(kind) } }
+                    .disabled(relationships.isPaging)
+                    .accessibilityIdentifier("social-more-\(title.lowercased())")
+            }
         }
     }
 }
 
 struct SocialCookProfileView: View {
-    enum Segment: String, CaseIterable, Identifiable {
-        case meals = "Meals", recipes = "Recipes"
-        var id: String { rawValue }
-    }
-
     let peer: SocialPeer
     let relationships: SocialRelationships
-    @State private var segment = Segment.meals
     @State private var confirmsRemoval = false
 
     private var current: SocialPeer {
@@ -133,58 +134,36 @@ struct SocialCookProfileView: View {
         UniScreen("Cook profile", showsBack: true, trailing: { menu }) {
             ScrollView {
                 VStack(alignment: .leading, spacing: UniSpace.s4) {
-                    HStack(spacing: UniSpace.s4) {
-                        SocialAvatar(name: current.displayName, image: nil).frame(width: 64, height: 64)
-                        VStack(alignment: .leading, spacing: UniSpace.s1) {
-                            Text(current.displayName).uniText(UniFont.section)
-                                .accessibilityAddTraits(.isHeader)
-                            Text("@\(current.handle)").uniText(UniFont.bodySmall)
-                        }
-                    }
+                    SocialProfileHeader(
+                        name: current.displayName, handle: current.handle, avatarPath: current.avatarPath,
+                        loadAvatar: relationships.loadAvatar
+                    )
                     if current.state == .blocked {
                         Text("This profile isn’t available.").uniText(UniFont.body)
                             .accessibilityIdentifier("social-cook-unavailable")
                     } else {
                         SocialPeerActions(peer: current, relationships: relationships)
-                        Picker("Show", selection: $segment) {
-                            ForEach(Segment.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .accessibilityIdentifier("social-cook-segments")
-                        switch segment {
-                        case .meals:
-                            NavigationLink {
-                                SocialAccessBoundary { SocialMealFeedView(cook: current.cook) }
-                            } label: {
-                                SocialProfileRow(title: "Meals", icon: "photo.on.rectangle")
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("social-cook-meals")
-                        case .recipes:
-                            SocialCookRecipesList(cook: current.cook)
-                        }
+                        SocialProfileSegments(cook: current.cook)
                     }
                 }
                 .padding(UniSpace.s4)
             }
         }
-        .confirmationDialog("Remove \(current.displayName) from friends?", isPresented: $confirmsRemoval,
-                            titleVisibility: .visible) {
-            Button("Remove friend", role: .destructive) {
+        .uniConfirm(
+            isPresented: $confirmsRemoval,
+            title: "Remove \(current.displayName) from friends?",
+            choice: .destructive("Remove friend") {
                 Task { await relationships.perform(.remove, on: current) }
             }
-        }
+        )
     }
 
     @ViewBuilder private var menu: some View {
         if current.state == .friends {
-            Menu {
+            UniIconMenu("More", systemImage: "ellipsis.circle") {
                 Button("Remove friend", role: .destructive) { confirmsRemoval = true }
                     .accessibilityIdentifier("social-menu-remove")
-            } label: {
-                Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
             }
-            .accessibilityLabel("More")
             .accessibilityIdentifier("social-cook-menu")
         }
     }
@@ -215,8 +194,10 @@ struct SocialFriendsEntry: View {
 struct SocialFriendsHost: View {
     @State private var relationships: SocialRelationships
 
-    init(account: UUID, services: SocialRelationshipServices) {
-        _relationships = State(initialValue: SocialRelationships(account: account, services: services))
+    init(account: UUID, services: SocialRelationshipServices, loadAvatar: @escaping (String) async throws -> Data) {
+        _relationships = State(initialValue: SocialRelationships(
+            account: account, services: services, loadAvatar: loadAvatar
+        ))
     }
 
     var body: some View { SocialFriendsEntry(relationships: relationships) }

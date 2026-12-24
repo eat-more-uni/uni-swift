@@ -247,7 +247,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
     }
 
     @MainActor
-    func testProfileSegmentsListPairedRecipeOnceAndRemoveFromMenu() {
+    func testProfileSegmentsListFixtureRecipesAndRemoveFromMenu() {
         let app = launch("member")
         openProfile(app)
         tap(app.buttons["social-profile-entry"])
@@ -255,7 +255,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         tap(app.buttons["Friend Cook"].firstMatch)
         XCTAssertTrue(app.buttons["social-cook-menu"].waitForExistence(timeout: 10))
         tap(app.buttons["Recipes"])
-        XCTAssertTrue(app.staticTexts["Recipes 1"].waitForExistence(timeout: 10), "Two meals of one recipe list it once")
+        XCTAssertTrue(app.staticTexts["Recipes 1"].waitForExistence(timeout: 10), "Fixture recipes loader lists the published recipe")
         XCTAssertTrue(app.buttons["Fixture Tomato Pasta"].exists)
         attachScreenshot(app, name: "social-cook-recipes")
         tap(app.buttons["social-cook-menu"])
@@ -277,6 +277,41 @@ final class SocialMembershipJourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Recipes 0"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["social-recipes-empty"].exists)
         attachScreenshot(app, name: "social-cook-private-empty")
+    }
+
+    @MainActor
+    func testBlockedCookShowsNoActionsAndNoLists() {
+        let app = launch("member")
+        openProfile(app)
+        tap(app.buttons["social-profile-entry"])
+        tap(app.buttons["social-friends-entry"])
+        search(app, "blocked_cook")
+        let row = app.otherElements["social-peer-blocked_cook"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        for id in ["social-add", "social-accept", "social-decline", "social-cancel", "social-remove"] {
+            XCTAssertFalse(row.buttons[id].exists, id)
+        }
+        tap(app.buttons["Blocked Cook"].firstMatch)
+        XCTAssertTrue(app.staticTexts["social-cook-unavailable"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["social-add"].exists)
+        XCTAssertFalse(app.buttons["social-remove"].exists)
+        XCTAssertFalse(app.buttons["social-cook-menu"].exists)
+        XCTAssertFalse(app.buttons["Meals"].exists)
+        XCTAssertFalse(app.buttons["Recipes"].exists)
+        XCTAssertFalse(app.buttons["social-cook-meals"].exists)
+        XCTAssertFalse(app.staticTexts["social-recipes-count"].exists)
+        attachScreenshot(app, name: "social-cook-blocked")
+    }
+
+    @MainActor
+    func testOwnProfileUsesSameSegments() {
+        let app = launch("member")
+        openProfile(app)
+        tap(app.buttons["social-profile-entry"])
+        XCTAssertTrue(app.buttons["Recipes"].waitForExistence(timeout: 10))
+        tap(app.buttons["Recipes"])
+        XCTAssertTrue(app.staticTexts["Recipes 0"].waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "social-own-segments")
     }
 
     @MainActor

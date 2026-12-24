@@ -75,27 +75,68 @@ final class SocialRelationships {
     private(set) var incoming: [SocialPeer] = []
     private(set) var friends: [SocialPeer] = []
     private(set) var incomingCount = 0
+    private(set) var incomingNextOffset: Int?
+    private(set) var friendsNextOffset: Int?
+    private(set) var isPaging = false
+    let loadAvatar: (String) async throws -> Data
     private(set) var found: SocialPeer?
     private(set) var settled: [UUID: SocialPeer] = [:]
     private(set) var message: String?
     private(set) var isWorking = false
     private var searchID = UUID()
+    private var pageEpoch = UUID()
 
-    init(account: UUID, services: SocialRelationshipServices) {
+    init(
+        account: UUID,
+        services: SocialRelationshipServices,
+        loadAvatar: @escaping (String) async throws -> Data = { _ in throw SocialRelationshipError.unavailable }
+    ) {
         self.account = account
         self.services = services
+        self.loadAvatar = loadAvatar
     }
 
     func refresh() async {
         do {
             let incomingPage = try await services.list(account, .incoming, 0)
             let friendPage = try await services.list(account, .friends, 0)
+            pageEpoch = UUID()
             incoming = incomingPage.items
             incomingCount = incomingPage.incomingCount
+            incomingNextOffset = incomingPage.nextOffset
             friends = friendPage.items
+            friendsNextOffset = friendPage.nextOffset
         } catch {
             message = Self.text(for: error)
         }
+    }
+
+    func loadMore(_ kind: SocialConnectionKind) async {
+        let offset = kind == .incoming ? incomingNextOffset : friendsNextOffset
+        guard let offset, !isPaging else { return }
+        isPaging = true
+        let epoch = pageEpoch
+        defer { isPaging = false }
+        do {
+            let page = try await services.list(account, kind, offset)
+            guard epoch == pageEpoch else { return }
+            if kind == .incoming {
+                incoming = Self.appending(page.items, to: incoming)
+                incomingNextOffset = page.nextOffset
+                incomingCount = page.incomingCount
+            } else {
+                friends = Self.appending(page.items, to: friends)
+                friendsNextOffset = page.nextOffset
+            }
+        } catch {
+            guard epoch == pageEpoch else { return }
+            message = Self.text(for: error)
+        }
+    }
+
+    private static func appending(_ page: [SocialPeer], to current: [SocialPeer]) -> [SocialPeer] {
+        let known = Set(current.map(\.id))
+        return current + page.filter { !known.contains($0.id) }
     }
 
     func search(handle: String) async {

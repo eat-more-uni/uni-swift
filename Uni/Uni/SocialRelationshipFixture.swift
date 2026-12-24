@@ -19,6 +19,7 @@ final class SocialRelationshipFixture {
             "pending_cook": peer("pending_cook", "Pending Cook", .incoming, 3),
             "new_cook": peer("new_cook", "New Cook", .none, 4),
             "private_cook": peer("private_cook", "Private Cook", .none, 5),
+            "blocked_cook": peer("blocked_cook", "Blocked Cook", .blocked, 6),
         ]
     }
 
@@ -35,6 +36,12 @@ final class SocialRelationshipFixture {
                     photoPath: "fixture/\(n).jpg", photoRatio: 1, cook: cook, recipe: Self.pairedRecipe
                 )
             }
+        }
+    }
+
+    var recipesLoader: @MainActor (UUID) async throws -> [SharedRecipeSummary] {
+        { [unowned self] cookID in
+            peers.values.contains { $0.id == cookID && $0.state == .friends } ? [Self.pairedRecipe] : []
         }
     }
 
