@@ -81,6 +81,7 @@ final class SocialInviteAcceptance {
         case ready(SocialInviter)
         case sending(SocialInviter)
         case requested(handle: String)
+        case alreadyRequestedYou(handle: String)
         case alreadyFriends(handle: String)
         case unavailable
         case failed(SocialInviter?)
@@ -119,9 +120,11 @@ final class SocialInviteAcceptance {
         phase = .sending(inviter)
         do {
             let outcome = try await services.redeem(account, token)
-            phase = outcome.state == .friends
-                ? .alreadyFriends(handle: outcome.handle)
-                : .requested(handle: outcome.handle)
+            switch outcome.state {
+            case .friends: phase = .alreadyFriends(handle: outcome.handle)
+            case .incoming: phase = .alreadyRequestedYou(handle: outcome.handle)
+            default: phase = .requested(handle: outcome.handle)
+            }
         } catch let error as SocialRelationshipError where error == .unavailable {
             phase = .unavailable
         } catch {
@@ -157,6 +160,11 @@ struct SocialInviteAcceptView: View {
                 Text("Request sent to @\(handle)").uniText(UniFont.section)
                     .accessibilityIdentifier("social-invite-requested")
                 Text("You’ll see their meals once they confirm.").uniText(UniFont.bodySmall)
+                UniTextButton("Done", action: dismiss).accessibilityIdentifier("social-invite-done")
+            case .alreadyRequestedYou(let handle):
+                Text("@\(handle) already sent you a request").uniText(UniFont.section)
+                    .accessibilityIdentifier("social-invite-incoming")
+                Text("Open Requests under Friends to accept it.").uniText(UniFont.bodySmall)
                 UniTextButton("Done", action: dismiss).accessibilityIdentifier("social-invite-done")
             case .alreadyFriends(let handle):
                 Text("You and @\(handle) are already friends").uniText(UniFont.section)
@@ -213,36 +221,62 @@ extension SocialInviteAcceptance: Identifiable {
     var id: String { "\(account)/\(token)" }
 }
 
+@MainActor
+@Observable
+final class SocialInvitePresentation {
+    private let inbox: SocialInviteInbox
+    private(set) var acceptance: SocialInviteAcceptance?
+
+    init(inbox: SocialInviteInbox) {
+        self.inbox = inbox
+    }
+
+    func sync(account: UUID?, eligibleAccount: UUID?, services: SocialInviteServices) {
+        guard let account, account == eligibleAccount, let token = inbox.pendingToken else {
+            acceptance = nil
+            return
+        }
+        if acceptance?.account == account, acceptance?.token == token { return }
+        acceptance = SocialInviteAcceptance(account: account, token: token, services: services)
+    }
+
+    func finish() {
+        guard acceptance != nil else { return }
+        acceptance = nil
+        if let url = inbox.pendingURL { inbox.clear(url) }
+    }
+}
+
 struct SocialInvitePresenter: ViewModifier {
     let invites: SocialInviteInbox
     let account: UUID?
     let eligibleAccount: UUID?
     @Environment(\.socialInviteServices) private var services
-    @State private var acceptance: SocialInviteAcceptance?
+    @State private var presentation: SocialInvitePresentation
+
+    init(invites: SocialInviteInbox, account: UUID?, eligibleAccount: UUID?) {
+        self.invites = invites
+        self.account = account
+        self.eligibleAccount = eligibleAccount
+        _presentation = State(initialValue: SocialInvitePresentation(inbox: invites))
+    }
 
     private struct Request: Equatable {
         let account: UUID?
-        let token: String?
-    }
-
-    private var request: Request {
-        let ready = account != nil && account == eligibleAccount
-        return Request(account: ready ? account : nil, token: ready ? invites.pendingToken : nil)
+        let eligibleAccount: UUID?
+        let pending: URL?
     }
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: request, initial: true) { _, request in
-                guard let account = request.account, let token = request.token else {
-                    acceptance = nil
-                    return
-                }
-                acceptance = SocialInviteAcceptance(account: account, token: token, services: services)
+            .onChange(of: Request(account: account, eligibleAccount: eligibleAccount, pending: invites.pendingURL), initial: true) {
+                presentation.sync(account: account, eligibleAccount: eligibleAccount, services: services)
             }
-            .sheet(item: $acceptance, onDismiss: {
-                if let url = invites.pendingURL { invites.clear(url) }
-            }) { acceptance in
-                SocialInviteAcceptView(acceptance: acceptance) { self.acceptance = nil }
+            .sheet(item: Binding(
+                get: { presentation.acceptance },
+                set: { if $0 == nil { presentation.finish() } }
+            )) { acceptance in
+                SocialInviteAcceptView(acceptance: acceptance) { presentation.finish() }
             }
     }
 }

@@ -124,4 +124,73 @@ struct SocialInvitesTests {
         #expect(sender.link == nil)
         #expect(sender.message?.contains("too many open invites") == true)
     }
+
+    @Test func an_inviter_who_already_requested_you_points_to_requests() async {
+        let fake = FakeInvites()
+        fake.redeemResult = SocialInviteOutcome(state: .incoming, handle: "cook")
+        let acceptance = SocialInviteAcceptance(account: account, token: "abc", services: fake.services)
+        await acceptance.load()
+        await acceptance.accept()
+        #expect(acceptance.phase == .alreadyRequestedYou(handle: "cook"))
+    }
+
+    private func pendingInbox() -> SocialInviteInbox {
+        let inbox = SocialInviteInbox()
+        inbox.receive(URL(string: "uni://invite/abc")!)
+        return inbox
+    }
+
+    @Test func an_eligible_member_sees_the_invite_without_spending_it() {
+        let fake = FakeInvites()
+        let presentation = SocialInvitePresentation(inbox: pendingInbox())
+        presentation.sync(account: account, eligibleAccount: account, services: fake.services)
+        #expect(presentation.acceptance?.token == "abc")
+        #expect(fake.previews == 0)
+        #expect(fake.redemptions == 0)
+    }
+
+    @Test func a_signed_out_open_shows_nothing_and_keeps_the_link() {
+        let fake = FakeInvites()
+        let inbox = pendingInbox()
+        let presentation = SocialInvitePresentation(inbox: inbox)
+        presentation.sync(account: nil, eligibleAccount: nil, services: fake.services)
+        #expect(presentation.acceptance == nil)
+        #expect(inbox.pendingToken == "abc")
+        #expect(fake.previews == 0)
+        #expect(fake.redemptions == 0)
+    }
+
+    @Test func losing_eligibility_hides_the_sheet_but_keeps_the_link() {
+        let fake = FakeInvites()
+        let inbox = pendingInbox()
+        let presentation = SocialInvitePresentation(inbox: inbox)
+        presentation.sync(account: account, eligibleAccount: account, services: fake.services)
+        presentation.sync(account: account, eligibleAccount: nil, services: fake.services)
+        #expect(presentation.acceptance == nil)
+        #expect(inbox.pendingToken == "abc")
+        presentation.finish()
+        #expect(inbox.pendingToken == "abc")
+        presentation.sync(account: account, eligibleAccount: account, services: fake.services)
+        #expect(presentation.acceptance?.token == "abc")
+    }
+
+    @Test func repeated_sync_keeps_the_same_acceptance() {
+        let fake = FakeInvites()
+        let presentation = SocialInvitePresentation(inbox: pendingInbox())
+        presentation.sync(account: account, eligibleAccount: account, services: fake.services)
+        let first = presentation.acceptance
+        presentation.sync(account: account, eligibleAccount: account, services: fake.services)
+        #expect(presentation.acceptance === first)
+    }
+
+    @Test func not_now_clears_the_link_and_spends_nothing() {
+        let fake = FakeInvites()
+        let inbox = pendingInbox()
+        let presentation = SocialInvitePresentation(inbox: inbox)
+        presentation.sync(account: account, eligibleAccount: account, services: fake.services)
+        presentation.finish()
+        #expect(presentation.acceptance == nil)
+        #expect(inbox.pendingURL == nil)
+        #expect(fake.redemptions == 0)
+    }
 }

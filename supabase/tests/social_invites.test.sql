@@ -12,11 +12,11 @@ create function pg_temp.i1_viewer(n integer) returns void language sql as $$
 $$;
 
 insert into auth.users (id, email)
-  select pg_temp.i1_user(n), 'i1-' || n || '@example.invalid' from generate_series(1, 5) n;
+  select pg_temp.i1_user(n), 'i1-' || n || '@example.invalid' from generate_series(1, 6) n;
 update uni_social_private.rollout set mode = 'open', rules_version = 1;
 insert into public.social_profiles (id, user_id, handle, display_name, accepted_rules_version, rules_accepted_at)
   select pg_temp.i1_cook(n), pg_temp.i1_user(n), 'i1_cook_' || n, 'I1 Cook ' || n, 1, now()
-  from generate_series(1, 5) n;
+  from generate_series(1, 6) n;
 insert into public.recipes (id, user_id, title)
   values ('e1030000-0000-0000-0000-000000000001', pg_temp.i1_user(1), 'I1 private kitchen');
 insert into public.social_recipes (id, profile_id, user_id, source_recipe_id, title, ingredients, instructions)
@@ -98,6 +98,13 @@ select pg_temp.i1_viewer(4);
 select throws_ok(format($$select public.redeem_social_invite(%L)$$, :'race_token'), 'P0002', null, 'a blocked pair cannot redeem');
 select pg_temp.i1_viewer(5);
 select is(public.redeem_social_invite(:'race_token')->>'state', 'outgoing', 'a failed block redemption did not spend the invite');
+
+select pg_temp.i1_viewer(1);
+select public.change_social_relationship(pg_temp.i1_cook(6), 'request');
+select public.create_social_invite()->>'token' as crossed_token \gset
+select pg_temp.i1_viewer(6);
+select is(public.redeem_social_invite(:'crossed_token')->>'state', 'incoming', 'an inviter who already requested is reported as incoming');
+select throws_ok(format($$select public.redeem_social_invite(%L)$$, :'crossed_token'), 'P0002', null, 'the incoming outcome spent the invite');
 
 select pg_temp.i1_viewer(1);
 create function pg_temp.i1_fill(n integer) returns void language plpgsql as $$

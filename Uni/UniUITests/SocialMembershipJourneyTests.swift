@@ -7,9 +7,9 @@ final class SocialMembershipJourneyTests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ scenario: String) -> XCUIApplication {
+    private func launch(_ scenario: String, inviteURL: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--social-fixture", scenario]
+        app.launchArguments = ["--social-fixture", scenario] + (inviteURL.map { ["--social-fixture-invite", $0] } ?? [])
         app.launch()
         waitForHittable(app.buttons["library-new-recipe"])
         assertSeededKitchen(app)
@@ -213,6 +213,36 @@ final class SocialMembershipJourneyTests: XCTestCase {
         let field = app.textFields["social-handle-field"]
         tap(field)
         field.typeText(handle + "\n")
+    }
+
+    @MainActor
+    func testFriendsInviteLinkCanBeCreated() {
+        let app = launch("member")
+        openProfile(app)
+        tap(app.buttons["social-profile-entry"])
+        tap(app.buttons["social-friends-entry"])
+        tap(app.buttons["social-invite-create"])
+        XCTAssertTrue(app.buttons["social-invite-share"].waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "social-invite-created")
+    }
+
+    @MainActor
+    func testOpenedInviteIsAcceptedAsAPendingRequest() {
+        let app = launch("member", inviteURL: "uni://invite/fixture-invite-token")
+        XCTAssertTrue(app.staticTexts["social-invite-title"].waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "social-invite-preview")
+        tap(app.buttons["social-invite-accept"])
+        XCTAssertTrue(app.staticTexts["social-invite-requested"].waitForExistence(timeout: 10))
+        tap(app.buttons["social-invite-done"])
+        XCTAssertTrue(app.staticTexts["social-invite-requested"].waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testNotNowDismissesAnInviteWithoutRequesting() {
+        let app = launch("member", inviteURL: "uni://invite/fixture-invite-token")
+        tap(app.buttons["social-invite-cancel"])
+        XCTAssertTrue(app.staticTexts["social-invite-title"].waitForNonExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["social-invite-requested"].exists)
     }
 
     @MainActor

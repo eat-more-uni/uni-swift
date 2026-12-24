@@ -17,6 +17,13 @@ final class SocialMembershipFixture {
         return SocialMembershipFixture(scenario: scenario)
     }()
 
+    static let inviteURL: URL? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "--social-fixture-invite"),
+              arguments.indices.contains(flag + 1) else { return nil }
+        return URL(string: arguments[flag + 1])
+    }()
+
     static let account = UUID(uuidString: "00000000-0000-0000-0000-0000000000a1")!
     static let takenHandle = "taken_cook"
     static let flakyName = "Flaky Cook"
@@ -90,6 +97,7 @@ struct SocialMembershipFixtureRoot: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var membership: SocialMembership
     @State private var account: UUID? = SocialMembershipFixture.account
+    @State private var invites = SocialInviteInbox()
 
     init(fixture: SocialMembershipFixture) {
         self.fixture = fixture
@@ -105,6 +113,8 @@ struct SocialMembershipFixtureRoot: View {
             .environment(\.socialCookRecipesLoader, fixture.relationshipFixture.recipesLoader)
             .environment(\.socialRelationshipServices, fixture.relationshipFixture.services)
             .environment(\.socialInviteServices, fixture.relationshipFixture.inviteServices)
+            .modifier(SocialInvitePresenter(invites: invites, account: account, eligibleAccount: membership.eligibleAccountID))
+            .task { if let url = SocialMembershipFixture.inviteURL { invites.receive(url) } }
             .task(id: account) { [account] in
                 membership.transition(to: account)
                 guard let account else { return }
