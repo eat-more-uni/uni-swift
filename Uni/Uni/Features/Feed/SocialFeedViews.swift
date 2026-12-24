@@ -131,6 +131,7 @@ struct SocialMealFeedView: View {
 private struct SocialMealPhoto: View {
     let path: String
     let ratio: Double
+    @Environment(\.sharedRecipeServices) private var services
     @State private var image: UIImage?
 
     var body: some View {
@@ -154,7 +155,7 @@ private struct SocialMealPhoto: View {
             .accessibilityHidden(true)
             .task(id: path) {
                 image = nil
-                guard let data = try? await SocialFeedClient.photo(path: path),
+                guard let data = try? await services.photo(path),
                       !Task.isCancelled,
                       let source = CGImageSourceCreateWithData(data as CFData, nil),
                       let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
@@ -209,13 +210,14 @@ struct OwnSocialMealsView: View {
 
 private struct SharedRecipeView: View {
     let summary: SharedRecipeSummary
+    @Environment(\.sharedRecipeServices) private var services
     @State private var composer: MealComposerPresentation?
 
     init(summary: SharedRecipeSummary) { self.summary = summary }
 
     var body: some View {
         UniScreen(summary.title, showsBack: true) {
-            SocialRemote(load: { try await SocialFeedClient.recipe(id: summary.id) }) { recipe in
+            SocialRemote(load: { try await services.recipe(summary.id) }) { recipe in
                 ScrollView {
                     VStack(alignment: .leading, spacing: UniSpace.s5) {
                         Text(recipe.title).uniText(UniFont.title2).accessibilityAddTraits(.isHeader)
@@ -269,7 +271,9 @@ private struct SharedRecipeView: View {
 
 private struct SharedRecipeActions: View {
     @Environment(RecipeStore.self) private var store
+    @Environment(\.sharedRecipeServices) private var services
     let recipe: SharedRecipe
+    @State private var importLink: String?
     @State private var isInvited = false
     @State private var saved: Bool?
     @State private var isSaving = false
@@ -287,7 +291,7 @@ private struct SharedRecipeActions: View {
                         defer { isSaving = false }
                         message = nil
                         do {
-                            try await SocialFeedClient.setBookmark(recipe.id, saved: !saved)
+                            try await services.setBookmark(recipe.id, !saved)
                             self.saved = !saved
                         } catch {
                             message = "Couldn’t change Saved. Try again."
@@ -297,10 +301,8 @@ private struct SharedRecipeActions: View {
                 .disabled(isSaving || isChecking)
             }
             if let link = recipe.importItYourselfLink {
-                NavigationLink {
-                    RecipeImportView(store: store, initialURL: link) {}
-                } label: {
-                    Label("Import it yourself", systemImage: "square.and.arrow.down")
+                Button("Import it yourself", systemImage: "square.and.arrow.down") {
+                    importLink = link
                 }
                 .accessibilityIdentifier("import-it-yourself")
             }
@@ -321,6 +323,9 @@ private struct SharedRecipeActions: View {
             }
         }
         .task(id: retry) { await loadBookmark() }
+        .fullScreenCover(isPresented: Binding(get: { importLink != nil }, set: { if !$0 { importLink = nil } })) {
+            RecipeImportView(store: store, initialURL: importLink, onClose: { importLink = nil }) { importLink = nil }
+        }
     }
 
     private func loadBookmark() async {
@@ -329,11 +334,11 @@ private struct SharedRecipeActions: View {
         defer { isChecking = false }
         message = nil
         do {
-            let profile = try await SocialFeedClient.ownProfile()
+            let profile = try await services.ownProfile()
             guard !Task.isCancelled else { return }
             isInvited = profile != nil
             guard isInvited else { saved = nil; return }
-            let current = try await SocialFeedClient.isBookmarked(recipe.id)
+            let current = try await services.isBookmarked(recipe.id)
             guard !Task.isCancelled else { return }
             saved = current
         } catch {

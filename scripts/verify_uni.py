@@ -41,6 +41,7 @@ JOURNEYS = {
     },
     "social-membership": {
         "SocialMembershipJourneyTests/testNewCookSkipsPhotoJoinsAndStartsPublic": "social-first-enrollment-defaults",
+        "SocialMembershipJourneyTests/testTaggedImportShowsCreditAndOffersNoCopy": "social-tagged-import",
         "SocialMembershipJourneyTests/testHandleCollisionReturnsToHandleThenSucceeds": "social-collision-recovered",
         "SocialMembershipJourneyTests/testFailedSaveKeepsDraftAndRecovers": "social-save-recovered-kitchen",
         "SocialMembershipJourneyTests/testDecliningRulesJoinsNothingAndResumesTheDraftOnce": "social-declined-kitchen",

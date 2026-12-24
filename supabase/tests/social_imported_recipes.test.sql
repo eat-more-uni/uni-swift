@@ -133,5 +133,20 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.r3_id(2)::text, true);
 select is((select count(*) from public.social_recipes where title = 'Linked revised'), 0::bigint, 'deleting the meals removes access');
 
+reset role;
+select set_config('request.jwt.claim.sub', pg_temp.r3_id(1)::text, true);
+set local role authenticated;
+select lives_ok($$select public.save_kitchen_recipe(null, null, pg_temp.r3_payload('Legacy', 120, '{"social_audience":"public"}'))$$,
+  'a recipe published before this rule');
+reset role;
+update public.recipes set source_url = 'not a web link', origin = null where title = 'Legacy';
+select is(pg_temp.r3_public_count(array['Legacy']), 1::bigint, 'the legacy publication starts public');
+select uni_social_private.backfill_imported_recipes();
+select is((select origin from public.recipes where title = 'Legacy'), 'import', 'the backfill classifies a legacy link');
+select is(pg_temp.r3_public_count(array['Legacy']), 0::bigint, 'the backfill makes it private even without a credit link');
+update public.recipes set origin = 'copy', credit_url = null where title = 'Legacy';
+select ok((select uni_social_private.kitchen_recipe_imported(r) from public.recipes r where title = 'Legacy'),
+  'a copy that carries a link stays imported without a credit link');
+
 select * from finish();
 rollback;

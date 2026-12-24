@@ -1,17 +1,8 @@
-update public.recipes set origin = 'original'
-  where origin = 'import' and credit_url is null and nullif(btrim(source_url), '') is null;
-
-update public.recipes r set origin = 'import',
-  credit_name = (select c.credit_name from uni_social_private.recipe_credit(r.source_name, r.source_url) c),
-  credit_url = (select c.credit_url from uni_social_private.recipe_credit(r.source_name, r.source_url) c)
-  where r.origin is null and nullif(btrim(r.source_url), '') is not null;
-update public.recipes set origin = 'original' where origin is null;
-
 create function uni_social_private.kitchen_recipe_imported(recipe public.recipes)
 returns boolean language sql immutable set search_path = '' as $$
   select case coalesce(recipe.origin, case when nullif(btrim(recipe.source_url), '') is not null then 'import' else 'original' end)
     when 'import' then true
-    when 'copy' then recipe.credit_url is not null
+    when 'copy' then recipe.credit_url is not null or nullif(btrim(recipe.source_url), '') is not null
     else false end;
 $$;
 
@@ -305,13 +296,26 @@ alter policy social_bookmarks_owner_insert on public.social_bookmarks
     and exists (select 1 from public.social_recipes r where r.id = recipe_id)
     and uni_social_private.social_recipe_is_public(recipe_id));
 
-update public.social_recipes s set is_public = false
-  from public.recipes r where r.id = s.source_recipe_id and s.is_public and uni_social_private.kitchen_recipe_imported(r);
-update public.social_recipes set title = title where title is not null;
+create function uni_social_private.backfill_imported_recipes()
+returns void language sql security definer set search_path = '' as $$
+  update public.recipes set origin = 'original'
+    where origin = 'import' and credit_url is null and nullif(btrim(source_url), '') is null;
+  update public.recipes r set origin = 'import',
+    credit_name = (select c.credit_name from uni_social_private.recipe_credit(r.source_name, r.source_url) c),
+    credit_url = (select c.credit_url from uni_social_private.recipe_credit(r.source_name, r.source_url) c)
+    where r.origin is null and nullif(btrim(r.source_url), '') is not null;
+  update public.recipes set origin = 'original' where origin is null;
+  update public.social_recipes s set is_public = false
+    from public.recipes r where r.id = s.source_recipe_id and s.is_public and uni_social_private.kitchen_recipe_imported(r);
+  update public.social_recipes set title = title where title is not null;
+$$;
+
+select uni_social_private.backfill_imported_recipes();
 
 revoke all on function uni_social_private.kitchen_recipe_imported(public.recipes),
   uni_social_private.keep_imported_recipe_private(), uni_social_private.tagged_import_readable(uuid),
-  uni_social_private.classify_new_recipe(), uni_social_private.refresh_private_snapshot(public.recipes)
+  uni_social_private.classify_new_recipe(), uni_social_private.refresh_private_snapshot(public.recipes),
+  uni_social_private.backfill_imported_recipes()
   from public, anon, authenticated, service_role;
 revoke all on function uni_social_private.social_recipe_is_public(uuid) from public, anon, authenticated, service_role;
 grant execute on function uni_social_private.tagged_import_readable(uuid), uni_social_private.social_recipe_is_public(uuid) to authenticated;
