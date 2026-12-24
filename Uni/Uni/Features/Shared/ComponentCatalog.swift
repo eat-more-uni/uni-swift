@@ -26,6 +26,7 @@ struct ComponentCatalog: View {
                 buttons
                 panels
                 selectionBar
+                pageFooter
                 emptyState
                 cards
                 chips
@@ -177,6 +178,19 @@ struct ComponentCatalog: View {
                 SelectAllButton(selection: $selection, ids: [1, 2, 3])
             }
             .padding(.horizontal, -UniSpace.s4)
+        }
+    }
+
+    private static func footerState(_ phase: KitchenQueryState.Phase) -> KitchenQueryState {
+        var state = KitchenQueryState(ownerID: UUID(), query: KitchenQuery(), ids: [])
+        state.phase = phase
+        return state
+    }
+
+    private var pageFooter: some View {
+        section("Page footer") {
+            KitchenPageFooter(state: Self.footerState(.loading), loadMore: {}, retry: {})
+            KitchenPageFooter(state: Self.footerState(.failed(.offline)), loadMore: {}, retry: {})
         }
     }
 
