@@ -20,6 +20,11 @@ create function pg_temp.t1_rev(subject_kind text, subject uuid) returns text
   select uni_social_private.subject_revision(subject_kind, subject);
 $$;
 
+create function pg_temp.t1_suspended(profile uuid) returns boolean
+  language sql security definer set search_path = '' as $$
+  select suspended_at is not null from public.social_profiles where id = profile;
+$$;
+
 insert into auth.users (id, email) select pg_temp.t1_id(1, n), 't1-' || n || '@example.invalid' from generate_series(1, 5) n;
 update uni_social_private.rollout set mode = 'open', rules_version = 1;
 insert into public.social_profiles (id, user_id, handle, display_name, accepted_rules_version, rules_accepted_at)
@@ -142,7 +147,7 @@ select is((select count(*) from storage.objects where name = pg_temp.t1_id(8, 5)
 
 select pg_temp.t1_viewer(4);
 select lives_ok($$select public.set_social_suspension(pg_temp.t1_id(2, 5), true)$$, 'the moderator suspends a cook');
-select is((select suspended_at is not null from public.social_profiles where id = pg_temp.t1_id(2, 5)), true, 'suspension is recorded');
+select is((pg_temp.t1_suspended(pg_temp.t1_id(2, 5))), true, 'suspension is recorded');
 select pg_temp.t1_viewer(2);
 select is_empty($$select id from public.social_meals where id = pg_temp.t1_id(5, 7)$$, 'a suspended cook''s meals are hidden');
 select is_empty($$select name from storage.objects where name = pg_temp.t1_id(5, 7)::text || '.jpg'$$, 'a suspended cook''s photos are hidden');
