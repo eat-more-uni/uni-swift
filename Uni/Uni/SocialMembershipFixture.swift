@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 final class SocialMembershipFixture {
     enum Scenario: String {
-        case new, returning, member, expiringMember = "expiring-member", taggedImport = "tagged-import"
+        case new, returning, member, expiringMember = "expiring-member", taggedImport = "tagged-import", hiddenRecipe = "hidden-recipe"
     }
 
     static let current: SocialMembershipFixture? = {
@@ -13,7 +13,7 @@ final class SocialMembershipFixture {
         guard let flag = arguments.firstIndex(of: "--social-fixture") else { return nil }
         guard arguments.indices.contains(flag + 1),
               let scenario = Scenario(rawValue: arguments[flag + 1])
-        else { fatalError("Expected --social-fixture new|returning|member|expiring-member|tagged-import") }
+        else { fatalError("Expected --social-fixture new|returning|member|expiring-member|tagged-import|hidden-recipe") }
         return SocialMembershipFixture(scenario: scenario)
     }()
 
@@ -28,7 +28,7 @@ final class SocialMembershipFixture {
 
     private init(scenario: Scenario) {
         self.scenario = scenario
-        if scenario == .member || scenario == .expiringMember || scenario == .taggedImport {
+        if scenario == .member || scenario == .expiringMember || scenario == .taggedImport || scenario == .hiddenRecipe {
             profile = Self.profile(handle: "member_cook", name: "Member Cook", defaults: .firstEnrollment)
         }
     }
@@ -90,7 +90,28 @@ final class SocialMembershipFixture {
     private static let taggedRecipeID = UUID(uuidString: "00000000-0000-0000-0000-0000000000e1")!
 
     var mealLoader: @MainActor (UUID?) async throws -> [SocialMeal] {
-        scenario == .taggedImport ? { _ in Self.taggedMeals } : relationshipFixture.mealLoader
+        switch scenario {
+        case .taggedImport: return { _ in Self.taggedMeals }
+        case .hiddenRecipe: return { _ in Self.hiddenMeals }
+        default: return relationshipFixture.mealLoader
+        }
+    }
+
+    private static var hiddenMeals: [SocialMeal] {
+        let cook = "\"cook\": {\"id\": \"\(taggedCook.id.uuidString)\", \"handle\": \"soup_cook\", \"display_name\": \"Soup Cook\"}"
+        let json = """
+        [{"id": "00000000-0000-0000-0000-0000000000f2", "caption": null, "photo_path": "fixture/unavailable.jpg", "photo_ratio": 1, \(cook)},
+         {"id": "00000000-0000-0000-0000-0000000000f3", "caption": null, "photo_path": "fixture/title-only.jpg", "photo_ratio": 1, \(cook)}]
+        """
+        let labels = """
+        [{"meal_id": "00000000-0000-0000-0000-0000000000f2", "state": "unavailable", "recipe_id": null, "title": null},
+         {"meal_id": "00000000-0000-0000-0000-0000000000f3", "state": "title_only", "recipe_id": null, "title": "Disclosed stew"}]
+        """
+        let decoder = JSONDecoder()
+        guard let meals = try? decoder.decode([SocialMeal].self, from: Data(json.utf8)),
+              let decodedLabels = try? decoder.decode([SocialMealRecipeLabel].self, from: Data(labels.utf8))
+        else { return [] }
+        return SocialMeal.resolve(meals, labels: decodedLabels)
     }
 
     private static var taggedMeals: [SocialMeal] {

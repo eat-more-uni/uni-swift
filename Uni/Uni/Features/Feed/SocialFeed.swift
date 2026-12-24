@@ -75,12 +75,49 @@ nonisolated struct SocialMeal: Decodable, Hashable, Identifiable, Sendable {
     let photoPath: String
     let photoRatio: Double
     let cook: SocialCook
-    let recipe: SharedRecipeSummary
+    var recipe: SharedRecipeSummary? = nil
+    var disclosedTitle: String? = nil
+
+    var displayTitle: String { recipe?.title ?? disclosedTitle ?? "Recipe unavailable" }
 
     private enum CodingKeys: String, CodingKey {
-        case id, caption, cook, recipe
+        case id, caption, cook
         case photoPath = "photo_path"
         case photoRatio = "photo_ratio"
+    }
+
+    func resolved(with label: SocialMealRecipeLabel?) -> SocialMeal {
+        var meal = self
+        guard let label else { return meal }
+        switch label.state {
+        case "readable":
+            if let id = label.recipeID, let title = label.title {
+                meal.recipe = SharedRecipeSummary(id: id, title: title)
+            }
+        case "title_only":
+            meal.disclosedTitle = label.title
+        default:
+            break
+        }
+        return meal
+    }
+
+    static func resolve(_ meals: [SocialMeal], labels: [SocialMealRecipeLabel]) -> [SocialMeal] {
+        let byMeal = Dictionary(labels.map { ($0.mealID, $0) }, uniquingKeysWith: { first, _ in first })
+        return meals.map { $0.resolved(with: byMeal[$0.id]) }
+    }
+}
+
+nonisolated struct SocialMealRecipeLabel: Decodable, Sendable {
+    let mealID: UUID
+    let state: String
+    let recipeID: UUID?
+    let title: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case state, title
+        case mealID = "meal_id"
+        case recipeID = "recipe_id"
     }
 }
 
@@ -101,9 +138,10 @@ nonisolated struct SocialFeedSection: Sendable {
         }
         let leading = meals.prefix(shelfPosition)
         let remaining = meals.dropFirst(shelfPosition)
-        var seen = Set(leading.map(\.recipe.id))
+        var seen = Set(leading.compactMap { $0.recipe?.id })
         var candidates: [SocialMeal] = []
-        for meal in remaining where seen.insert(meal.recipe.id).inserted {
+        for meal in remaining {
+            guard let recipeID = meal.recipe?.id, seen.insert(recipeID).inserted else { continue }
             candidates.append(meal)
             if candidates.count == 6 { break }
         }

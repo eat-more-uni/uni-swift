@@ -125,6 +125,17 @@ final class SocialMembershipJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testHiddenRecipeMealsShowLabelsWithoutLinks() {
+        let app = launch("hidden-recipe")
+        tap(app.buttons["Feed"])
+        XCTAssertTrue(app.staticTexts["Recipe unavailable"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Disclosed stew"].exists)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recipe unavailable")).count, 0)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Disclosed stew")).count, 0)
+        attachScreenshot(app, name: "social-hidden-recipe")
+    }
+
+    @MainActor
     func testHandleCollisionReturnsToHandleThenSucceeds() {
         let app = launch("new")
         openJoin(app)

@@ -29,7 +29,7 @@ struct SharedRecipeServices {
 enum SocialFeedClient {
     private static let cookColumns = "id,handle,display_name"
     private static let mealColumns = "id,caption,photo_path,photo_ratio,"
-        + "cook:social_profiles(\(cookColumns)),recipe:social_recipes!inner(id,title)"
+        + "cook:social_profiles(\(cookColumns))"
 
     static func isEligible(account: UUID) async throws -> Bool {
         guard try await supabase.auth.session.user.id == account else { return false }
@@ -41,11 +41,17 @@ enum SocialFeedClient {
     static func meals(profileID: UUID? = nil) async throws -> [SocialMeal] {
         let query = supabase.from("social_meals").select(mealColumns)
         let scoped = profileID.map { query.eq("profile_id", value: $0.uuidString) } ?? query
-        return try await scoped
+        let meals: [SocialMeal] = try await scoped
             .order("posted_at", ascending: false)
             .order("id", ascending: false)
             .limit(24)
             .execute().value
+        guard !meals.isEmpty else { return [] }
+        let labels: [SocialMealRecipeLabel] = try await supabase.from("social_meal_recipes")
+            .select("meal_id,state,recipe_id,title")
+            .in("meal_id", values: meals.map(\.id.uuidString))
+            .execute().value
+        return SocialMeal.resolve(meals, labels: labels)
     }
 
     static func recipe(id: UUID) async throws -> SharedRecipe {
