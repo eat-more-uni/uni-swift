@@ -65,6 +65,15 @@ select throws_ok($$select public.save_kitchen_recipe((select id from public.reci
   pg_temp.r3_payload('Odd link', 70, '{"social_audience":"public"}'))$$,
   '23514', 'An imported recipe stays private', 'a directly cleared link does not make an import public');
 
+select lives_ok($$insert into public.recipes (user_id, title, source_url)
+  values (pg_temp.r3_id(1), 'Direct link', 'https://www.example.invalid/direct')$$, 'a client may insert a linked recipe directly');
+select is((select origin from public.recipes where title = 'Direct link'), 'import', 'a direct insert with a link is imported');
+update public.recipes set source_url = null where title = 'Direct link';
+select throws_ok($$select public.save_kitchen_recipe((select id from public.recipes where title = 'Direct link'),
+  (select version from public.recipes where title = 'Direct link'),
+  pg_temp.r3_payload('Direct link', 100, '{"social_audience":"public"}'))$$,
+  '23514', 'An imported recipe stays private', 'clearing the link after a direct insert does not make it public');
+
 reset role;
 select public.publish_social_meal(pg_temp.r3_id(1), pg_temp.r3_id(60), null,
   (select id from public.recipes where title = 'Linked'), 'Tonight', 1,
@@ -101,10 +110,28 @@ select set_config('request.jwt.claim.sub', pg_temp.r3_id(5)::text, true);
 select is((select count(*) from public.social_recipes where title = 'Linked'), 0::bigint, 'a user with no social profile reads nothing');
 
 reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', pg_temp.r3_id(1)::text, true);
+select lives_ok($$select public.save_kitchen_recipe((select id from public.recipes where title = 'Linked'),
+  (select version from public.recipes where title = 'Linked'),
+  pg_temp.r3_payload('Linked revised', 20, '{"source_url":"https://www.example.invalid/linked","source_name":"Example"}'))$$,
+  'a tagged import can be edited');
+select set_config('request.jwt.claim.sub', pg_temp.r3_id(2)::text, true);
+select is((select title from public.social_recipes where source_url like '%/linked'), 'Linked revised',
+  'viewers of a tagged meal read the edited recipe');
+select is((select instructions from public.social_recipes where source_url like '%/linked'), array['Fold.'],
+  'viewers of a tagged import read its steps');
+select is((select source_name from public.social_recipes where source_url like '%/linked'), 'Example',
+  'viewers of a tagged import get its credit');
+select throws_ok($$select public.save_kitchen_recipe(null, null, pg_temp.r3_payload('Stolen', 110,
+  jsonb_build_object('copied_from_recipe_id', (select id from public.social_recipes where title = 'Linked revised'))))$$,
+  'P0002', 'Shared recipe is unavailable', 'a tagged import cannot be copied');
+
+reset role;
 delete from public.social_meals where id in (pg_temp.r3_id(60), pg_temp.r3_id(61));
 set local role authenticated;
 select set_config('request.jwt.claim.sub', pg_temp.r3_id(2)::text, true);
-select is((select count(*) from public.social_recipes where title = 'Linked'), 0::bigint, 'deleting the meals removes access');
+select is((select count(*) from public.social_recipes where title = 'Linked revised'), 0::bigint, 'deleting the meals removes access');
 
 select * from finish();
 rollback;

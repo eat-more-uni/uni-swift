@@ -224,9 +224,12 @@ private struct SharedRecipeView: View {
                         } label: {
                             Text("By \(recipe.cook.displayName)").uniText(UniFont.body)
                         }
+                        credit(recipe)
                         SharedRecipeActions(recipe: recipe)
                             .id(recipe.id)
-                        MealPostingButton { composer = .init(id: $0) }
+                        if !recipe.isImported {
+                            MealPostingButton { composer = .init(id: $0) }
+                        }
                         lines("Ingredients", recipe.ingredients)
                         lines("Instructions", recipe.instructions)
                     }
@@ -238,6 +241,19 @@ private struct SharedRecipeView: View {
                 }
             }
             .id(summary.id)
+        }
+    }
+
+    private func credit(_ recipe: SharedRecipe) -> some View {
+        VStack(alignment: .leading, spacing: UniSpace.s1) {
+            ForEach(recipe.creditLines, id: \.self) { line in
+                Text(line).uniText(UniFont.meta).foregroundStyle(UniColor.ink3)
+            }
+            if let link = recipe.originalLink {
+                Link("Original post", destination: link)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("original-post")
+            }
         }
     }
 

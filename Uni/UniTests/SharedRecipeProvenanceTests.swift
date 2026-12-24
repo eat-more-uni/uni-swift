@@ -30,14 +30,14 @@ struct SharedRecipeProvenanceTests {
         #expect(payload["notes"] == nil)
     }
 
-    private func decode(origin: String, sourceURL: String?) throws -> SharedRecipe {
+    private func decode(origin: String, sourceURL: String?, extra: String = "") throws -> SharedRecipe {
         let link = sourceURL.map { "\"\($0)\"" } ?? "null"
         return try JSONDecoder().decode(SharedRecipe.self, from: Data("""
             {
               "id": "00000000-0000-0000-0000-000000000001",
               "title": "Toast", "ingredients": ["Bread"], "instructions": ["Toast it"],
               "cook": {"id": "00000000-0000-0000-0000-000000000002", "handle": "cook", "display_name": "Cook"},
-              "origin": "\(origin)", "source_url": \(link)
+              "origin": "\(origin)", "source_url": \(link)\(extra)
             }
             """.utf8))
     }
@@ -59,5 +59,15 @@ struct SharedRecipeProvenanceTests {
         let unsafe = try decode(origin: "import", sourceURL: "javascript:alert(1)")
         #expect(unsafe.isImported)
         #expect(unsafe.importItYourselfLink == nil)
+        #expect(unsafe.originalLink == nil)
+        #expect(original.creditLines.isEmpty)
+        let linked = try decode(origin: "import", sourceURL: "https://example.invalid/post")
+        #expect(linked.originalLink?.absoluteString == "https://example.invalid/post")
+    }
+
+    @Test func creditNamesTheAdaptedCookAndSource() throws {
+        let recipe = try decode(origin: "copy", sourceURL: nil,
+                                extra: #", "adapted_from": "@cook", "source_name": "Grandma""#)
+        #expect(recipe.creditLines == ["Adapted from @cook", "From Grandma"])
     }
 }

@@ -40,9 +40,17 @@ nonisolated struct SharedRecipe: Decodable, Identifiable, Sendable {
     }
 
     var importItYourselfLink: String? {
-        guard isImported, let sourceURL, let url = URL(string: sourceURL),
+        isImported ? originalLink?.absoluteString : nil
+    }
+
+    var originalLink: URL? {
+        guard let sourceURL, let url = URL(string: sourceURL),
               ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
-        return sourceURL
+        return url
+    }
+
+    var creditLines: [String] {
+        [adaptedFrom.map { "Adapted from \($0)" }, sourceName.map { "From \($0)" }].compactMap { $0 }
     }
 
     /// Prefill a new Kitchen draft, not an update to this public recipe.

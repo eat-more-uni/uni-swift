@@ -15,6 +15,33 @@ returns boolean language sql immutable set search_path = '' as $$
     else false end;
 $$;
 
+create function uni_social_private.classify_new_recipe()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.origin is null then
+    new.origin := case when nullif(btrim(new.source_url), '') is not null then 'import' else 'original' end;
+    if new.origin = 'import' then
+      select credit_name, credit_url into new.credit_name, new.credit_url
+        from uni_social_private.recipe_credit(new.source_name, new.source_url);
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger classify_new_recipe before insert on public.recipes
+  for each row execute function uni_social_private.classify_new_recipe();
+
+create function uni_social_private.refresh_private_snapshot(kitchen public.recipes)
+returns void language sql security definer set search_path = '' as $$
+  update public.social_recipes s set title = f.fields->>'title',
+    ingredients = array(select jsonb_array_elements_text(f.fields->'ingredients')),
+    instructions = array(select jsonb_array_elements_text(f.fields->'instructions'))
+  from (select uni_social_private.kitchen_recipe_fields(kitchen) as fields) f
+  where s.source_recipe_id = kitchen.id and not s.is_public and f.fields->>'title' <> ''
+    and jsonb_array_length(f.fields->'ingredients') > 0 and jsonb_array_length(f.fields->'instructions') > 0;
+$$;
+
 create or replace function uni_social_private.public_recipe_metadata()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -78,6 +105,9 @@ begin
     select r.is_public into readable from public.social_recipes r where r.source_recipe_id = kitchen_recipe_id for share;
     if readable is false and not coalesce(uni_social_private.kitchen_recipe_imported(kitchen), false) then
       raise foreign_key_violation using message = 'Shared recipe is unavailable';
+    end if;
+    if readable is false then
+      perform uni_social_private.refresh_private_snapshot(kitchen);
     end if;
   end if;
   return uni_social_private.publish_social_meal(actor_id, meal_id, shared_recipe_id, kitchen_recipe_id,
@@ -212,6 +242,7 @@ begin
       raise check_violation using message = 'An imported recipe stays private';
     end if;
     update public.social_recipes set is_public = false where source_recipe_id = kitchen.id and is_public;
+    perform uni_social_private.refresh_private_snapshot(kitchen);
     return jsonb_build_object('id', kitchen.id);
   end if;
 
@@ -279,7 +310,8 @@ update public.social_recipes s set is_public = false
 update public.social_recipes set title = title where title is not null;
 
 revoke all on function uni_social_private.kitchen_recipe_imported(public.recipes),
-  uni_social_private.keep_imported_recipe_private(), uni_social_private.tagged_import_readable(uuid)
+  uni_social_private.keep_imported_recipe_private(), uni_social_private.tagged_import_readable(uuid),
+  uni_social_private.classify_new_recipe(), uni_social_private.refresh_private_snapshot(public.recipes)
   from public, anon, authenticated, service_role;
 revoke all on function uni_social_private.social_recipe_is_public(uuid) from public, anon, authenticated, service_role;
 grant execute on function uni_social_private.tagged_import_readable(uuid), uni_social_private.social_recipe_is_public(uuid) to authenticated;
