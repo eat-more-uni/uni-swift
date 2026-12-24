@@ -131,6 +131,7 @@ struct SocialMealFeedView: View {
 private struct SocialMealPhoto: View {
     let path: String
     let ratio: Double
+    @Environment(\.socialPhotoLoader) private var loadPhoto
     @State private var image: UIImage?
 
     var body: some View {
@@ -154,7 +155,7 @@ private struct SocialMealPhoto: View {
             .accessibilityHidden(true)
             .task(id: path) {
                 image = nil
-                guard let data = try? await SocialFeedClient.photo(path: path),
+                guard let data = try? await loadPhoto(path),
                       !Task.isCancelled,
                       let source = CGImageSourceCreateWithData(data as CFData, nil),
                       let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [

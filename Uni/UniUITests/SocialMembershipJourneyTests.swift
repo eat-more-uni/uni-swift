@@ -242,6 +242,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Requests 0"].waitForExistence(timeout: 10))
 
         tap(app.buttons["social-remove"].firstMatch)
+        tap(app.buttons["Remove friend"])
         XCTAssertTrue(app.staticTexts["Friends 1"].waitForExistence(timeout: 10))
         attachScreenshot(app, name: "social-friends-requests")
     }
@@ -254,14 +255,22 @@ final class SocialMembershipJourneyTests: XCTestCase {
         tap(app.buttons["social-friends-entry"])
         tap(app.buttons["Friend Cook"].firstMatch)
         XCTAssertTrue(app.buttons["social-cook-menu"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["social-remove"].exists)
+        tap(app.buttons["social-cook-meals"])
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Fixture Tomato Pasta"))
+                .firstMatch.waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "social-cook-meals")
+        tap(app.buttons["Back"].firstMatch)
         tap(app.buttons["Recipes"])
         XCTAssertTrue(app.staticTexts["Recipes 1"].waitForExistence(timeout: 10), "Fixture recipes loader lists the published recipe")
         XCTAssertTrue(app.buttons["Fixture Tomato Pasta"].exists)
         attachScreenshot(app, name: "social-cook-recipes")
-        tap(app.buttons["social-cook-menu"])
+        app.buttons["social-cook-menu"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         tap(app.buttons["social-menu-remove"])
         tap(app.buttons["Remove friend"])
-        XCTAssertFalse(app.buttons["social-cook-menu"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["social-add"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["social-cook-menu"].exists)
     }
 
     @MainActor

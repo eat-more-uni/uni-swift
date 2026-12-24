@@ -15,6 +15,7 @@ private func peer(_ handle: String, _ state: SocialRelationshipState) -> SocialP
 private final class FakeRelationships {
     var peers: [SocialPeer]
     var changeError: Error?
+    var requestOutcome = SocialRelationshipState.outgoing
     var changes: [(SocialRelationshipAction, UUID?)] = []
     var pageSize = 24
     var listCalls: [(SocialConnectionKind, Int)] = []
@@ -29,7 +30,7 @@ private final class FakeRelationships {
                 if let error = self.changeError { throw error }
                 let index = self.peers.firstIndex { $0.id == target }!
                 switch action {
-                case .request: self.peers[index].state = .outgoing
+                case .request: self.peers[index].state = self.requestOutcome
                 case .accept: self.peers[index].state = .friends
                 default: self.peers[index].state = .none
                 }
@@ -60,6 +61,17 @@ struct SocialRelationshipsTests {
         await model.search(handle: "missing")
         #expect(model.found == nil)
         #expect(model.message != nil)
+    }
+
+    @Test func crossedRequestStaysPendingUntilAccepted() async {
+        let fake = FakeRelationships([peer("ada", .none)])
+        fake.requestOutcome = .incoming
+        let model = SocialRelationships(account: account, services: fake.services)
+        await model.search(handle: "ada")
+        await model.perform(.request, on: model.found!)
+        #expect(model.found?.state == .incoming)
+        #expect(model.incoming.map(\.handle) == ["ada"])
+        #expect(model.friends.isEmpty)
     }
 
     @Test func badgeCountsOnlyIncomingAndClearsAfterAcceptOrDecline() async {

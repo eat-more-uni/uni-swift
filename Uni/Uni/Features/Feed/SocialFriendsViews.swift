@@ -3,6 +3,7 @@ import SwiftUI
 struct SocialPeerActions: View {
     let peer: SocialPeer
     let relationships: SocialRelationships
+    var remove: (() -> Void)?
 
     var body: some View {
         HStack(spacing: UniSpace.s2) {
@@ -19,7 +20,10 @@ struct SocialPeerActions: View {
             case .friends:
                 Text("Friends").uniText(UniFont.bodySmall)
                     .accessibilityIdentifier("social-friends-state")
-                action("Remove", .remove, id: "social-remove")
+                if let remove {
+                    UniTextButton("Remove", action: remove)
+                        .accessibilityIdentifier("social-remove")
+                }
             case .blocked:
                 EmptyView()
             }
@@ -36,6 +40,7 @@ struct SocialPeerActions: View {
 struct SocialPeerRow: View {
     let peer: SocialPeer
     let relationships: SocialRelationships
+    let remove: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s2) {
@@ -54,7 +59,7 @@ struct SocialPeerRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(peer.displayName)
-            SocialPeerActions(peer: peer, relationships: relationships)
+            SocialPeerActions(peer: peer, relationships: relationships, remove: remove)
         }
         .padding(UniSpace.s3)
         .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
@@ -66,6 +71,7 @@ struct SocialPeerRow: View {
 struct SocialFriendsView: View {
     let relationships: SocialRelationships
     @State private var handle = ""
+    @State private var removing: SocialPeer?
 
     var body: some View {
         UniScreen("Friends", showsBack: true) {
@@ -81,7 +87,7 @@ struct SocialFriendsView: View {
                         .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
                         .accessibilityIdentifier("social-handle-field")
                     if let found = relationships.found {
-                        SocialPeerRow(peer: found, relationships: relationships)
+                        row(found)
                     }
                     if let message = relationships.message {
                         Text(message).uniText(UniFont.bodySmall)
@@ -96,6 +102,18 @@ struct SocialFriendsView: View {
             }
         }
         .task { await relationships.refresh() }
+        .uniConfirm(
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            title: "Remove \(removing?.displayName ?? "") from friends?",
+            choice: .destructive("Remove friend") { [removing] in
+                guard let removing else { return }
+                Task { await relationships.perform(.remove, on: removing) }
+            }
+        )
+    }
+
+    private func row(_ peer: SocialPeer) -> some View {
+        SocialPeerRow(peer: peer, relationships: relationships) { removing = peer }
     }
 
     private func section(
@@ -107,7 +125,7 @@ struct SocialFriendsView: View {
             if peers.isEmpty {
                 Text(empty).uniText(UniFont.bodySmall)
             }
-            ForEach(peers) { SocialPeerRow(peer: $0, relationships: relationships) }
+            ForEach(peers) { row($0) }
             if more {
                 UniTextButton("Load more") { Task { await relationships.loadMore(kind) } }
                     .disabled(relationships.isPaging)
