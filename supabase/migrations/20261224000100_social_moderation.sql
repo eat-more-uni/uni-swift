@@ -134,6 +134,22 @@ create policy moderation_meal_photo_read on storage.objects as restrictive for s
 create policy moderation_avatar_read on storage.objects as restrictive for select to authenticated
   using (bucket_id <> 'social-avatars' or not uni_social_private.avatar_denied(name));
 
+create or replace view public.social_meal_recipes with (security_barrier = true) as
+  select m.id as meal_id, m.published_with_recipe,
+    case when readable.ok then 'readable' when titled.ok then 'title_only' else 'unavailable' end as state,
+    case when readable.ok then s.id end as recipe_id,
+    case when readable.ok or titled.ok then s.title end as title
+  from public.social_meals m
+  left join public.social_recipes s on s.id = m.recipe_id
+  cross join lateral (select s.id is not null and (
+      (s.is_public and uni_social_private.can_read_social(s.profile_id, 'public'))
+      or uni_social_private.tagged_import_readable(s.id)) as ok) readable
+  cross join lateral (select s.id is not null and m.recipe_title_disclosed
+      and s.profile_id = m.profile_id and uni_social_private.can_read_social(m.profile_id, 'friends') as ok) titled
+  where uni_social_private.can_read_social(m.profile_id, m.audience)
+    and not uni_social_private.subject_denied('meal', m.id)
+    and not uni_social_private.subject_denied('recipe', m.recipe_id);
+
 create function uni_social_private.require_moderator()
 returns uuid language plpgsql stable security definer set search_path = '' as $$
 begin
