@@ -29,7 +29,7 @@ struct SharedRecipeServices {
 enum SocialFeedClient {
     private static let cookColumns = "id,handle,display_name"
     private static let mealColumns = "id,caption,photo_path,photo_ratio,"
-        + "cook:social_profiles(\(cookColumns)),recipe:social_recipes!inner(id,title)"
+        + "cook:social_profiles(\(cookColumns))"
 
     static func isEligible(account: UUID) async throws -> Bool {
         guard try await supabase.auth.session.user.id == account else { return false }
@@ -41,11 +41,45 @@ enum SocialFeedClient {
     static func meals(profileID: UUID? = nil) async throws -> [SocialMeal] {
         let query = supabase.from("social_meals").select(mealColumns)
         let scoped = profileID.map { query.eq("profile_id", value: $0.uuidString) } ?? query
-        return try await scoped
+        let meals: [SocialMeal] = try await scoped
             .order("posted_at", ascending: false)
             .order("id", ascending: false)
             .limit(24)
             .execute().value
+        guard !meals.isEmpty else { return [] }
+        let labels: [MealRecipeLabel] = try await supabase.from("social_meal_recipes")
+            .select("meal_id,state,recipe_id,title")
+            .in("meal_id", values: meals.map(\.id.uuidString))
+            .execute().value
+        let byMeal = Dictionary(labels.map { ($0.mealID, $0) }, uniquingKeysWith: { first, _ in first })
+        return meals.map { meal in
+            var resolved = meal
+            guard let label = byMeal[meal.id] else { return resolved }
+            switch label.state {
+            case "readable":
+                if let id = label.recipeID, let title = label.title {
+                    resolved.recipe = SharedRecipeSummary(id: id, title: title)
+                }
+            case "title_only":
+                resolved.disclosedTitle = label.title
+            default:
+                break
+            }
+            return resolved
+        }
+    }
+
+    private nonisolated struct MealRecipeLabel: Decodable, Sendable {
+        let mealID: UUID
+        let state: String
+        let recipeID: UUID?
+        let title: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case state, title
+            case mealID = "meal_id"
+            case recipeID = "recipe_id"
+        }
     }
 
     static func recipe(id: UUID) async throws -> SharedRecipe {

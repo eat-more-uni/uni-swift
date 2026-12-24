@@ -67,21 +67,28 @@ struct SocialMealFeedView: View {
         }
     }
 
+    @ViewBuilder
+    private func mealLink<Label: View>(_ meal: SocialMeal, @ViewBuilder label: () -> Label) -> some View {
+        if let recipe = meal.recipe {
+            NavigationLink { SharedRecipeView(summary: recipe) } label: { label() }
+                .buttonStyle(.plain)
+        } else {
+            label()
+        }
+    }
+
     private func gallery(_ meals: [SocialMeal]) -> some View {
         MasonryLayout(fixedColumnCount: 2) {
             ForEach(meals) { meal in
                 VStack(alignment: .leading, spacing: UniSpace.s1) {
-                    NavigationLink {
-                        SharedRecipeView(summary: meal.recipe)
-                    } label: {
+                    mealLink(meal) {
                         VStack(alignment: .leading, spacing: UniSpace.s2) {
                             SocialMealPhoto(path: meal.photoPath, ratio: meal.photoRatio)
-                            Text(meal.recipe.title)
+                            Text(meal.displayTitle)
                                 .uniText(UniFont.label)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                    .buttonStyle(.plain)
 
                     if let caption = meal.caption, !caption.isEmpty {
                         Text(caption).uniText(UniFont.bodySmall)
@@ -111,15 +118,12 @@ struct SocialMealFeedView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: UniSpace.s2), count: 3),
                       alignment: .leading, spacing: UniSpace.s3) {
                 ForEach(meals) { meal in
-                    NavigationLink {
-                        SharedRecipeView(summary: meal.recipe)
-                    } label: {
+                    mealLink(meal) {
                         VStack(alignment: .leading, spacing: UniSpace.s1) {
                             SocialMealPhoto(path: meal.photoPath, ratio: 1)
-                            Text(meal.recipe.title).uniText(UniFont.meta).lineLimit(2)
+                            Text(meal.displayTitle).uniText(UniFont.meta).lineLimit(2)
                         }
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }

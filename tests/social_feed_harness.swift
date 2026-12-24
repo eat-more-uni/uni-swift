@@ -7,15 +7,16 @@ struct SocialFeedHarness {
         {
           "id": "50000000-0000-0000-0000-000000000001", "caption": null,
           "photo_path": "50000000-0000-0000-0000-000000000001.jpg", "photo_ratio": 0.75,
-          "cook": { "id": "30000000-0000-0000-0000-000000000001", "handle": "cook_a", "display_name": "Cook A" },
-          "recipe": { "id": "40000000-0000-0000-0000-000000000001", "title": "Salad" }
+          "cook": { "id": "30000000-0000-0000-0000-000000000001", "handle": "cook_a", "display_name": "Cook A" }
         }
         """
         func meal(_ post: Int, for recipe: Int) throws -> SocialMeal {
             let json = fixture
                 .replacingOccurrences(of: "50000000-0000-0000-0000-000000000001", with: String(format: "50000000-0000-0000-0000-%012d", post))
                 .replacingOccurrences(of: "40000000-0000-0000-0000-000000000001", with: String(format: "40000000-0000-0000-0000-%012d", recipe))
-            return try JSONDecoder().decode(SocialMeal.self, from: Data(json.utf8))
+            var decoded = try JSONDecoder().decode(SocialMeal.self, from: Data(json.utf8))
+            decoded.recipe = SharedRecipeSummary(id: UUID(uuidString: String(format: "40000000-0000-0000-0000-%012d", recipe))!, title: "Salad")
+            return decoded
         }
         func expect(_ condition: Bool, _ name: String) {
             guard condition else { fatalError("FAIL: \(name)") }
@@ -24,6 +25,12 @@ struct SocialFeedHarness {
         let sample = try meal(1, for: 1)
         expect(sample.cook.displayName == "Cook A" && sample.photoRatio == 0.75 && sample.caption == nil,
                "production model reads an optional-caption public meal payload")
+
+        var hidden = try meal(1, for: 1)
+        hidden.recipe = nil
+        expect(hidden.displayTitle == "Recipe unavailable", "a meal without a readable recipe still has a display title")
+        hidden.disclosedTitle = "Disclosed"
+        expect(hidden.displayTitle == "Disclosed" && hidden.recipe == nil, "a disclosed title carries no recipe identity")
 
         let early = try (1...8).map { try meal($0, for: $0) }
         let short = SocialFeedSection(meals: early)
