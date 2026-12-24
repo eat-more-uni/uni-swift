@@ -64,13 +64,15 @@ grant all on g1_pages to authenticated;
 insert into g1_pages select 1, public.social_feed_page(2);
 select is(pg_temp.g1_keys((select page from g1_pages where n = 1)), 'meal:03:friends,meal:01:friends', 'friends first by event time; the paired recipe is not a second tile');
 insert into g1_pages select 2, public.social_feed_page(2, (select page->'next_cursor' from g1_pages where n = 1));
-select is(pg_temp.g1_keys((select page from g1_pages where n = 2)), 'recipe:02:friends,meal:05:public', 'the page crosses the friend and public boundary');
+select is(pg_temp.g1_keys((select page from g1_pages where n = 2)), 'recipe:02:friends,recipe:06:public', 'the page crosses the friend and public boundary');
 insert into g1_pages select 3, public.social_feed_page(2, (select page->'next_cursor' from g1_pages where n = 2));
-select is(pg_temp.g1_keys((select page from g1_pages where n = 3)), 'recipe:04:public,recipe:05:public', 'ties on event time break by kind then id; a meal does not suppress an earlier recipe of another post');
-select is((select page->'next_cursor' from g1_pages where n = 3), null::jsonb, 'the last page has no cursor');
+select is(pg_temp.g1_keys((select page from g1_pages where n = 3)), 'meal:05:public,recipe:04:public', 'ties on event time break by kind then id; a meal does not suppress an earlier recipe of another post');
+insert into g1_pages select 4, public.social_feed_page(2, (select page->'next_cursor' from g1_pages where n = 3));
+select is(pg_temp.g1_keys((select page from g1_pages where n = 4)), 'recipe:05:public', 'the final page holds the remaining recipe');
+select is((select page->'next_cursor' from g1_pages where n = 4), null::jsonb, 'the last page has no cursor');
 
 select is(pg_temp.g1_keys(public.social_feed_page(50)),
-  'meal:03:friends,meal:01:friends,recipe:02:friends,meal:05:public,recipe:04:public,recipe:05:public',
+  'meal:03:friends,meal:01:friends,recipe:02:friends,recipe:06:public,meal:05:public,recipe:04:public,recipe:05:public',
   'one page holds the same items in the same order, once each');
 select is((select count(*) from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(4, 1)::text), 0::bigint, 'the paired recipe is never a standalone card');
 select is((select count(*) from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' in (pg_temp.g1_id(5, 6)::text, pg_temp.g1_id(5, 7)::text, pg_temp.g1_id(4, 7)::text)), 0::bigint, 'a friends-only meal of a non-friend and a blocked cook are hidden');
@@ -78,7 +80,7 @@ select is((select i->'recipe'->>'state' from jsonb_array_elements(public.social_
 
 select is(pg_temp.g1_keys(public.social_feed_page(50, null, pg_temp.g1_id(2, 1), 'recipes')), 'recipe:01:friends,recipe:02:friends', 'profile Recipes keeps the paired original');
 select is(pg_temp.g1_keys(public.social_feed_page(50, null, pg_temp.g1_id(2, 1), 'meals')), 'meal:03:friends,meal:01:friends', 'profile Meals lists only meals');
-select is(pg_temp.g1_keys(public.social_feed_page(50, null, pg_temp.g1_id(2, 3), 'feed')), 'meal:05:public,recipe:04:public,recipe:05:public', 'an author filter stays within one cook');
+select is(pg_temp.g1_keys(public.social_feed_page(50, null, pg_temp.g1_id(2, 3), 'feed')), 'recipe:06:public,meal:05:public,recipe:04:public,recipe:05:public', 'an author filter stays within one cook');
 
 reset role;
 insert into public.social_meals (id, profile_id, recipe_id, photo_ratio, audience, posted_at)
@@ -87,7 +89,7 @@ set local role authenticated;
 select pg_temp.g1_viewer(2);
 select is(pg_temp.g1_keys(public.social_feed_page(1)), 'meal:08:friends', 'a fresh insert appears at the top of a new first page');
 select is(pg_temp.g1_keys(public.social_feed_page(50, jsonb_set((select page->'next_cursor' from g1_pages where n = 1), '{t}', '"2030-01-01T00:00:00Z"'))),
-  'meal:03:friends,meal:01:friends,recipe:02:friends,meal:05:public,recipe:04:public,recipe:05:public',
+  'meal:03:friends,meal:01:friends,recipe:02:friends,recipe:06:public,meal:05:public,recipe:04:public,recipe:05:public',
   'a continued page keeps its refresh boundary; the later meal is excluded');
 
 reset role;
