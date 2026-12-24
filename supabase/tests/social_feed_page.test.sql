@@ -69,7 +69,7 @@ insert into g1_pages select 3, public.social_feed_page(2, (select page->'next_cu
 select is(pg_temp.g1_keys((select page from g1_pages where n = 3)), 'meal:05:public,recipe:04:public', 'ties on event time break by kind then id; a meal does not suppress an earlier recipe of another post');
 insert into g1_pages select 4, public.social_feed_page(2, (select page->'next_cursor' from g1_pages where n = 3));
 select is(pg_temp.g1_keys((select page from g1_pages where n = 4)), 'recipe:05:public', 'the final page holds the remaining recipe');
-select is((select page->'next_cursor' from g1_pages where n = 4), null::jsonb, 'the last page has no cursor');
+select is((select page->'next_cursor' from g1_pages where n = 4), 'null'::jsonb, 'the last page has no cursor');
 
 select is(pg_temp.g1_keys(public.social_feed_page(50)),
   'meal:03:friends,meal:01:friends,recipe:02:friends,recipe:06:public,meal:05:public,recipe:04:public,recipe:05:public',
