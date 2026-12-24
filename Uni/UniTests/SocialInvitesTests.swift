@@ -106,7 +106,7 @@ struct SocialInvitesTests {
         #expect(fake.redemptions == 0)
     }
 
-    @Test func the_sender_issues_a_uni_link_without_contact_data() async {
+    @Test func the_sender_issues_a_uni_link_from_the_token_alone() async {
         let fake = FakeInvites()
         let sender = SocialInviteSender(account: account, services: fake.services)
         await sender.create()
@@ -114,6 +114,12 @@ struct SocialInvitesTests {
         let inbox = SocialInviteInbox()
         inbox.receive(sender.link!.url)
         #expect(inbox.pendingToken == "abc-DEF_123")
+    }
+
+    @Test func invite_requests_carry_only_the_invite_token() throws {
+        let body = try JSONEncoder().encode(SocialInviteClient.Token(invite_token: "abc-DEF_123"))
+        let object = try #require(JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(object == ["invite_token": "abc-DEF_123"])
     }
 
     @Test func the_sender_reports_the_open_invite_limit() async {

@@ -54,7 +54,7 @@ enum SocialInviteClient {
         }
     }
 
-    private nonisolated struct Token: Encodable, Sendable {
+    nonisolated struct Token: Encodable, Sendable {
         let invite_token: String
     }
 }
