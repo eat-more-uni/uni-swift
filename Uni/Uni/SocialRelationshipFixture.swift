@@ -45,6 +45,19 @@ final class SocialRelationshipFixture {
         }
     }
 
+    var inviteServices: SocialInviteServices {
+        SocialInviteServices(
+            create: { _ in SocialInviteLink(token: "fixture-invite-token", expiresAt: Date(timeIntervalSince1970: 4_000_000_000)) },
+            preview: { _, token in
+                token == "fixture-invite-token" ? SocialInviter(handle: "friend_cook", displayName: "Friend Cook") : nil
+            },
+            redeem: { _, token in
+                guard token == "fixture-invite-token" else { throw SocialRelationshipError.unavailable }
+                return SocialInviteOutcome(state: .outgoing, handle: "friend_cook")
+            }
+        )
+    }
+
     var services: SocialRelationshipServices {
         SocialRelationshipServices(
             lookup: { [unowned self] _, handle in

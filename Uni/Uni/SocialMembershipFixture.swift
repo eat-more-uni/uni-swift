@@ -104,6 +104,7 @@ struct SocialMembershipFixtureRoot: View {
             .environment(\.socialPhotoLoader) { _ in throw SocialRelationshipError.unavailable }
             .environment(\.socialCookRecipesLoader, fixture.relationshipFixture.recipesLoader)
             .environment(\.socialRelationshipServices, fixture.relationshipFixture.services)
+            .environment(\.socialInviteServices, fixture.relationshipFixture.inviteServices)
             .task(id: account) { [account] in
                 membership.transition(to: account)
                 guard let account else { return }
