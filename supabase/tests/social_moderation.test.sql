@@ -17,7 +17,7 @@ create function pg_temp.t1_case(case_kind text default null, subject uuid defaul
 $$;
 create function pg_temp.t1_rev(subject_kind text, subject uuid) returns text
   language sql security definer set search_path = '' as $$
-  select pg_temp.t1_rev(subject_kind, subject);
+  select uni_social_private.subject_revision(subject_kind, subject);
 $$;
 
 insert into auth.users (id, email) select pg_temp.t1_id(1, n), 't1-' || n || '@example.invalid' from generate_series(1, 5) n;
@@ -28,7 +28,7 @@ insert into public.social_profiles (id, user_id, handle, display_name, accepted_
   values (pg_temp.t1_id(2, 5), pg_temp.t1_id(1, 5), 't1_cook_5', 'T1 Cook 5', 1, now(), pg_temp.t1_id(8, 5)::text || '.jpg');
 insert into uni_social_private.moderators (user_id) values (pg_temp.t1_id(1, 4));
 insert into public.recipes (id, user_id, title, status)
-  select pg_temp.t1_id(3, n), pg_temp.t1_id(1, 1), 'T1 kitchen ' || n, 'published' from generate_series(1, 7) n;
+  select pg_temp.t1_id(3, n), pg_temp.t1_id(1, case when n = 7 then 5 else 1 end), 'T1 kitchen ' || n, 'published' from generate_series(1, 7) n;
 insert into public.social_recipes (id, profile_id, user_id, source_recipe_id, title, ingredients, instructions, is_public)
   select pg_temp.t1_id(4, n), pg_temp.t1_id(2, case when n = 7 then 5 else 1 end), pg_temp.t1_id(1, case when n = 7 then 5 else 1 end),
     pg_temp.t1_id(3, n), 'T1 recipe ' || n, array['Salt'], array['Stir'], true from generate_series(1, 7) n;
