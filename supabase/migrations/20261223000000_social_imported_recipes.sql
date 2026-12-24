@@ -264,9 +264,15 @@ $$;
 create policy social_recipes_tagged_import_read on public.social_recipes for select to authenticated
   using (not is_public and uni_social_private.tagged_import_readable(id));
 
+create function uni_social_private.social_recipe_is_public(shared_recipe_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.social_recipes where id = shared_recipe_id and is_public);
+$$;
+
 alter policy social_bookmarks_owner_insert on public.social_bookmarks
   with check (user_id = (select auth.uid())
-    and exists (select 1 from public.social_recipes r where r.id = recipe_id and r.is_public));
+    and exists (select 1 from public.social_recipes r where r.id = recipe_id)
+    and uni_social_private.social_recipe_is_public(recipe_id));
 
 update public.social_recipes s set is_public = false
   from public.recipes r where r.id = s.source_recipe_id and s.is_public and uni_social_private.kitchen_recipe_imported(r);
@@ -275,4 +281,5 @@ update public.social_recipes set title = title where title is not null;
 revoke all on function uni_social_private.kitchen_recipe_imported(public.recipes),
   uni_social_private.keep_imported_recipe_private(), uni_social_private.tagged_import_readable(uuid)
   from public, anon, authenticated, service_role;
-grant execute on function uni_social_private.tagged_import_readable(uuid) to authenticated;
+revoke all on function uni_social_private.social_recipe_is_public(uuid) from public, anon, authenticated, service_role;
+grant execute on function uni_social_private.tagged_import_readable(uuid), uni_social_private.social_recipe_is_public(uuid) to authenticated;

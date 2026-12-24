@@ -84,6 +84,8 @@ select is((select source_url from public.social_recipes where title = 'Linked'),
 select is((select cardinality(ingredients) from public.social_recipes where title = 'Linked'), 1, 'ingredients are shown');
 select is((select count(*) from public.social_meals where id = pg_temp.r3_id(61)), 0::bigint, 'an eligible non-friend cannot see the Friends meal');
 select is((select count(*) from public.social_recipes where title = 'Odd link'), 0::bigint, 'an untagged private import stays hidden');
+select lives_ok(format($$insert into public.social_bookmarks (user_id, recipe_id) values (%L, %L)$$, pg_temp.r3_id(3),
+  (select id from public.social_recipes where title = 'Pasted')), 'a public recipe can be bookmarked');
 select throws_ok(format($$insert into public.social_bookmarks (user_id, recipe_id) values (%L, %L)$$, pg_temp.r3_id(3),
   (select id from public.social_recipes where title = 'Linked')), '42501', null, 'a tagged import cannot be bookmarked');
 
