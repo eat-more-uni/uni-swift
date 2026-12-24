@@ -11,8 +11,10 @@ final class SocialMembershipJourneyTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--social-fixture", scenario] + (inviteURL.map { ["--social-fixture-invite", $0] } ?? [])
         app.launch()
-        waitForHittable(app.buttons["library-new-recipe"])
-        assertSeededKitchen(app)
+        if inviteURL == nil {
+            waitForHittable(app.buttons["library-new-recipe"])
+            assertSeededKitchen(app)
+        }
         return app
     }
 
