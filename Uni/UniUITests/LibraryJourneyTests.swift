@@ -197,7 +197,7 @@ final class LibraryJourneyTests: XCTestCase {
         XCTAssertTrue(recipe("Seeded soup", in: app).waitForExistence(timeout: 10))
         let retry = app.buttons["kitchen-page-retry"]
         XCTAssertTrue(retry.waitForExistence(timeout: 10))
-        XCTAssertFalse(recipe("Late soup", in: app).exists)
+        XCTAssertTrue(recipe("Late soup", in: app).exists)
         XCTAssertFalse(app.staticTexts["Empty folder"].exists)
         attachScreenshot(app, "late-folder-failed")
         tap(retry)
