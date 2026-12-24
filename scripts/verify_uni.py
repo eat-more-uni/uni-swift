@@ -47,6 +47,12 @@ JOURNEYS = {
         "SocialMembershipJourneyTests/testReturningCookOnlyReviewsRules": "social-returning-member",
         "SocialMembershipJourneyTests/testMemberChangesAudienceDefaults": "social-edited-defaults",
         "SocialMembershipJourneyTests/testInvalidSessionClearsSocialProfileButKeepsKitchen": "social-invalid-session-kitchen",
+        "SocialMembershipJourneyTests/testFriendsSearchAcceptDeclineRemoveAndBadge": "social-friends-requests",
+        "SocialMembershipJourneyTests/testProfileSegmentsListFixtureRecipesAndRemoveFromMenu": "social-cook-recipes",
+        "SocialMembershipJourneyTests/testPrivateCookShowsNoRecipesAndNoFriendMenu": "social-cook-private-empty",
+        "SocialMembershipJourneyTests/testBlockedCookShowsNoActionsAndNoLists": "social-cook-blocked",
+        "SocialMembershipJourneyTests/testOwnProfileUsesSameSegments": "social-own-segments",
+        "SocialMembershipJourneyTests/testNoPendingBadgeAfterLastRequestHandled": "social-no-badge",
     },
 }
 RUN_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError)

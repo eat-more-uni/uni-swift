@@ -75,6 +75,8 @@ final class SocialMembershipFixture {
         }
     )
 
+    let relationshipFixture = SocialRelationshipFixture()
+
     let services = MainTabServices(
         nextImport: { nil }, savedRecipe: { nil }, clearSavedRecipe: {},
         removeImport: { _ in }, userID: { nil }, profilePhoto: { nil }
@@ -98,7 +100,10 @@ struct SocialMembershipFixtureRoot: View {
         MainTabView(store: fixture.store, services: fixture.services)
             .environment(\.eligibleSocialAccountID, membership.eligibleAccountID)
             .environment(\.socialMembership, membership)
-            .environment(\.socialMealLoader, { _ in [] })
+            .environment(\.socialMealLoader, fixture.relationshipFixture.mealLoader)
+            .environment(\.socialPhotoLoader) { _ in throw SocialRelationshipError.unavailable }
+            .environment(\.socialCookRecipesLoader, fixture.relationshipFixture.recipesLoader)
+            .environment(\.socialRelationshipServices, fixture.relationshipFixture.services)
             .task(id: account) { [account] in
                 membership.transition(to: account)
                 guard let account else { return }
