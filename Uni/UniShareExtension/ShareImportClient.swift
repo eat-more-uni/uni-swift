@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import UniformTypeIdentifiers
 
@@ -109,6 +110,22 @@ private struct SharedLinkRequest: Encodable {
     }
 }
 
+private struct SharedReelRequest: Encodable {
+    let sourceURL: String
+    let caption: String
+    let audioBase64: String?
+    let audioSeconds: Double?
+    let framesBase64: [String]
+
+    private enum CodingKeys: String, CodingKey {
+        case sourceURL = "source_url"
+        case caption
+        case audioBase64 = "audio_base64"
+        case audioSeconds = "audio_seconds"
+        case framesBase64 = "frames_base64"
+    }
+}
+
 enum ShareImportError: LocalizedError {
     case configuration
     case signInRequired
@@ -155,6 +172,14 @@ struct ShareImportClient {
         #endif
         let sharedText = text?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url {
+            if Self.isReelLink(url) {
+                do {
+                    return try await importReel(link: url)
+                } catch ShareImportError.signInRequired {
+                    throw ShareImportError.signInRequired
+                } catch {
+                }
+            }
             let request = try apiRequest(
                 path: "v1/import",
                 body: SharedLinkRequest(
@@ -169,6 +194,36 @@ struct ShareImportClient {
             throw ShareImportError.server("No recipe link or text was shared.")
         }
         return try await importSharedText(sharedText, url: nil, imageURL: imageURL)
+    }
+
+    static func isReelLink(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased(),
+              host == "instagram.com" || host.hasSuffix(".instagram.com") else { return false }
+        return url.pathComponents.contains("reel")
+    }
+
+    private func importReel(link: URL) async throws -> SharedRecipe {
+        let body = try await ReelFetcher().fetch(link: link) { result in
+            var audio: Data?
+            var seconds: Double?
+            var frames: [Data] = []
+            if let media = try? result.media.get() {
+                audio = try? Data(contentsOf: media.audioURL)
+                let duration = try? await AVURLAsset(url: media.audioURL).load(.duration)
+                seconds = duration.map(CMTimeGetSeconds)
+                frames = media.frameURLs.compactMap { try? Data(contentsOf: $0) }
+            }
+            return SharedReelRequest(
+                sourceURL: link.absoluteString,
+                caption: result.caption,
+                audioBase64: audio?.base64EncodedString(),
+                audioSeconds: seconds,
+                framesBase64: frames.map { $0.base64EncodedString() }
+            )
+        }
+        var request = try apiRequest(path: "v1/import/reel", body: body)
+        request.timeoutInterval = 120
+        return try await decodeRecipe(from: request)
     }
 
     private func importSharedText(_ text: String, url: URL?, imageURL: String?) async throws -> SharedRecipe {

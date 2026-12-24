@@ -2,7 +2,7 @@ import logging
 import os
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 from supabase import Client
 
@@ -11,6 +11,7 @@ from .extract import NoRecipeFound, extract_recipe
 from .fetch import FetchError, RateLimiter, fetch_html, fetch_image
 from .page_metadata import PageMetadata, enrich_recipe, extract_page_metadata, safe_image_url
 from .recipes import RecipeAPIError
+from .reel_import import MAX_BODY_BYTES, ReelImportError, ReelRequest, import_reel
 from .social_import import SocialImportError, import_post_caption, import_social_caption, social_platform
 from .social_post import CaptionImportError, CaptionSource, caption_source, import_pasted_caption
 from .web_text_import import MAX_PROMPT_CHARS, WebTextImportError, import_recipe_text, import_web_text
@@ -21,6 +22,7 @@ logger = logging.getLogger(__name__)
 Authenticated = Annotated[tuple[Client, str], Depends(current_user)]
 limiter = RateLimiter()
 image_limiter = RateLimiter()
+reel_limiter = RateLimiter(limit=4, window_seconds=600)
 LEGACY_SOCIAL_PLATFORMS = frozenset({"youtube"})
 
 
@@ -231,3 +233,38 @@ def import_text_recipe(request: TextImportRequest, authenticated: Authenticated)
     except WebTextImportError as error:
         logger.info("text_import error=%s", error.code)
         raise RecipeAPIError(error.code, error.message, error.status_code) from error
+
+
+@router.post("/import/reel")
+async def import_reel_media(request: Request, authenticated: Authenticated) -> dict[str, Any]:
+    _, user_id = authenticated
+    if not reel_limiter.allow(user_id):
+        raise RecipeAPIError("upstream_error", "reel import rate limit exceeded; try again later", 429)
+    declared = request.headers.get("content-length")
+    if declared is None or not declared.isdigit() or int(declared) > MAX_BODY_BYTES:
+        raise RecipeAPIError("too_large", "That reel's media is too large to import.", 413)
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > MAX_BODY_BYTES:
+            raise RecipeAPIError("too_large", "That reel's media is too large to import.", 413)
+    try:
+        payload = ReelRequest.model_validate_json(bytes(body))
+    except ValueError as error:
+        raise RecipeAPIError("invalid", "invalid request", 422) from error
+    try:
+        return import_reel(payload, _reel_model_client)
+    except ReelImportError as error:
+        logger.info("reel_import error=%s", error.code)
+        raise RecipeAPIError(error.code, error.message, error.status_code) from error
+
+
+def _reel_model_client() -> Any | None:
+    if not os.getenv("OPENAI_API_KEY"):
+        return None
+    try:
+        from openai import OpenAI
+
+        return OpenAI(timeout=60.0, max_retries=0)
+    except Exception:
+        return None
