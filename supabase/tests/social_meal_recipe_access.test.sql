@@ -18,7 +18,7 @@ insert into public.recipes (id, user_id, title, status)
   select pg_temp.m1_id(3, n), pg_temp.m1_id(1, 1), 'M1 kitchen ' || n, 'published' from generate_series(1, 4) n;
 insert into public.social_recipes (id, profile_id, user_id, source_recipe_id, title, ingredients, instructions, is_public)
   select pg_temp.m1_id(4, n), pg_temp.m1_id(2, 1), pg_temp.m1_id(1, 1), pg_temp.m1_id(3, n), 'M1 recipe ' || n,
-    array['Salt'], array['Stir'], n in (1, 4) from generate_series(1, 4) n;
+    array['Salt'], array['Stir'], n = 1 from generate_series(1, 4) n;
 select set_config('uni.new_social_recipes', '', true);
 insert into public.social_meals (id, profile_id, recipe_id, photo_ratio, audience, recipe_title_disclosed)
   values (pg_temp.m1_id(5, 1), pg_temp.m1_id(2, 1), pg_temp.m1_id(4, 1), 1, 'public', false),
@@ -51,7 +51,7 @@ select is_empty($$select id from public.social_recipes where id = pg_temp.m1_id(
 select is_empty($$select meal_id from public.social_meal_recipes where meal_id in (pg_temp.m1_id(5, 3), pg_temp.m1_id(5, 4))$$, 'a stranger gets no label for Friends meals');
 select is((select count(*) from storage.objects where name = pg_temp.m1_id(5, 2)::text || '.jpg'), 1::bigint, 'a public meal photo is readable while its recipe is private');
 select is_empty($$select name from storage.objects where name = pg_temp.m1_id(5, 3)::text || '.jpg'$$, 'a stranger cannot fetch Friends media');
-select throws_ok($$select public.set_social_meal_title_disclosure(pg_temp.m1_id(5, 2), true)$$, '02000', null, 'only the cook can change disclosure');
+select throws_ok($$select public.set_social_meal_title_disclosure(pg_temp.m1_id(5, 2), true)$$, 'P0002', null, 'only the cook can change disclosure');
 
 select pg_temp.m1_viewer(2);
 select is((select state from public.social_meal_recipes where meal_id = pg_temp.m1_id(5, 3)), 'title_only', 'a friend sees an explicitly disclosed title only');

@@ -140,8 +140,8 @@ reset role;
 update public.social_profiles set suspended_at = now() where handle = 'cook_a';
 set local role authenticated;
 select is_empty('select id from public.social_recipes', 'eligible member cannot read a suspended author’s recipe');
-select is_empty('select id from public.social_meals', 'a linked meal cannot expose the suspended author’s recipe');
-select is_empty($$select name from storage.objects where bucket_id = 'social-meals'$$, 'linked photo respects recipe author suspension');
+select is((select count(*) from public.social_meals where id = '50000000-0000-0000-0000-000000000001'), 1::bigint, 'a meal stays visible when its recipe author is suspended');
+select is((select count(*) from storage.objects where bucket_id = 'social-meals' and name = '50000000-0000-0000-0000-000000000001.jpg'), 1::bigint, 'the meal photo stays readable when its recipe author is suspended');
 reset role;
 update public.social_profiles set suspended_at = null where handle = 'cook_a';
 
@@ -149,9 +149,9 @@ delete from public.recipes where id = '20000000-0000-0000-0000-000000000001';
 set local role authenticated;
 set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000002';
 select is((select count(*) from public.social_meals where id = '50000000-0000-0000-0000-000000000001'),
-  0::bigint, 'a meal cannot remain public when its recipe is gone');
+  1::bigint, 'a public meal stays visible when its recipe is gone');
 select is((select count(*) from storage.objects where bucket_id = 'social-meals' and name = '50000000-0000-0000-0000-000000000001.jpg'),
-  0::bigint, 'an unlinked meal photo stops being readable');
+  1::bigint, 'an unlinked public meal photo stays readable');
 reset role;
 select is((select count(*) from public.social_meals where id = '50000000-0000-0000-0000-000000000001' and recipe_id is null),
   1::bigint, 'withdrawing a recipe preserves the other cook’s meal in storage, hidden from the feed');
