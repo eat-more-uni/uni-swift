@@ -54,6 +54,7 @@ JOURNEYS = {
         "SocialMembershipJourneyTests/testBlockedCookShowsNoActionsAndNoLists": "social-cook-blocked",
         "SocialMembershipJourneyTests/testOwnProfileUsesSameSegments": "social-own-segments",
         "SocialMembershipJourneyTests/testNoPendingBadgeAfterLastRequestHandled": "social-no-badge",
+        "SocialMembershipJourneyTests/testHiddenRecipeMealsShowLabelsWithoutLinks": "social-hidden-recipe",
     },
 }
 RUN_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError)

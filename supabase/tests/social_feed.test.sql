@@ -48,9 +48,9 @@ set local role authenticated;
 set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000002';
 set local storage.operation = 'storage.object.get_authenticated';
 select results_eq($$
-  select cook.display_name, recipe.title, meal.photo_path from public.social_meals meal
+  select cook.display_name, link.title, meal.photo_path from public.social_meals meal
   join public.social_profiles cook on cook.id = meal.profile_id
-  join public.social_recipes recipe on recipe.id = meal.recipe_id
+  join public.social_meal_recipes link on link.meal_id = meal.id and link.state = 'readable'
   where meal.id = '50000000-0000-0000-0000-000000000001'
 $$, $$values ('Cook B'::text, 'Public salad'::text, '50000000-0000-0000-0000-000000000001.jpg'::text)$$,
 'an eligible member can join the meal to its cook and shared recipe');
