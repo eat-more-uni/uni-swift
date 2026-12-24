@@ -110,6 +110,21 @@ final class SocialMembershipJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testTaggedImportShowsCreditAndOffersNoCopy() {
+        let app = launch("tagged-import")
+        tap(app.buttons["Feed"])
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Tagged import soup")).firstMatch)
+        XCTAssertTrue(app.staticTexts["From Example Kitchen"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["2 leeks"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["original-post"].exists)
+        XCTAssertTrue(app.buttons["import-it-yourself"].exists)
+        XCTAssertFalse(app.buttons["Save"].exists)
+        XCTAssertFalse(app.buttons["Make a copy"].exists)
+        XCTAssertFalse(app.buttons["Post a Meal"].exists)
+        attachScreenshot(app, name: "social-tagged-import")
+    }
+
+    @MainActor
     func testHandleCollisionReturnsToHandleThenSucceeds() {
         let app = launch("new")
         openJoin(app)

@@ -210,13 +210,14 @@ struct OwnSocialMealsView: View {
 
 struct SharedRecipeView: View {
     let summary: SharedRecipeSummary
+    @Environment(\.sharedRecipeServices) private var services
     @State private var composer: MealComposerPresentation?
 
     init(summary: SharedRecipeSummary) { self.summary = summary }
 
     var body: some View {
         UniScreen(summary.title, showsBack: true) {
-            SocialRemote(load: { try await SocialFeedClient.recipe(id: summary.id) }) { recipe in
+            SocialRemote(load: { try await services.recipe(summary.id) }) { recipe in
                 ScrollView {
                     VStack(alignment: .leading, spacing: UniSpace.s5) {
                         Text(recipe.title).uniText(UniFont.title2).accessibilityAddTraits(.isHeader)
@@ -225,9 +226,12 @@ struct SharedRecipeView: View {
                         } label: {
                             Text("By \(recipe.cook.displayName)").uniText(UniFont.body)
                         }
+                        credit(recipe)
                         SharedRecipeActions(recipe: recipe)
                             .id(recipe.id)
-                        MealPostingButton { composer = .init(id: $0) }
+                        if !recipe.isImported {
+                            MealPostingButton { composer = .init(id: $0) }
+                        }
                         lines("Ingredients", recipe.ingredients)
                         lines("Instructions", recipe.instructions)
                     }
@@ -239,6 +243,19 @@ struct SharedRecipeView: View {
                 }
             }
             .id(summary.id)
+        }
+    }
+
+    private func credit(_ recipe: SharedRecipe) -> some View {
+        VStack(alignment: .leading, spacing: UniSpace.s1) {
+            ForEach(recipe.creditLines, id: \.self) { line in
+                Text(line).uniText(UniFont.meta).foregroundStyle(UniColor.ink3)
+            }
+            if let link = recipe.originalLink {
+                Link("Original post", destination: link)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("original-post")
+            }
         }
     }
 
@@ -254,7 +271,9 @@ struct SharedRecipeView: View {
 
 private struct SharedRecipeActions: View {
     @Environment(RecipeStore.self) private var store
+    @Environment(\.sharedRecipeServices) private var services
     let recipe: SharedRecipe
+    @State private var importLink: String?
     @State private var isInvited = false
     @State private var saved: Bool?
     @State private var isSaving = false
@@ -264,7 +283,7 @@ private struct SharedRecipeActions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: UniSpace.s1) {
-            if let saved {
+            if let saved, !recipe.isImported {
                 Button(saved ? "Remove from Saved" : "Save", systemImage: saved ? "bookmark.fill" : "bookmark") {
                     guard !isSaving, !isChecking else { return }
                     isSaving = true
@@ -272,7 +291,7 @@ private struct SharedRecipeActions: View {
                         defer { isSaving = false }
                         message = nil
                         do {
-                            try await SocialFeedClient.setBookmark(recipe.id, saved: !saved)
+                            try await services.setBookmark(recipe.id, !saved)
                             self.saved = !saved
                         } catch {
                             message = "Couldn’t change Saved. Try again."
@@ -281,7 +300,13 @@ private struct SharedRecipeActions: View {
                 }
                 .disabled(isSaving || isChecking)
             }
-            if isInvited {
+            if let link = recipe.importItYourselfLink {
+                Button("Import it yourself", systemImage: "square.and.arrow.down") {
+                    importLink = link
+                }
+                .accessibilityIdentifier("import-it-yourself")
+            }
+            if isInvited, !recipe.isImported {
                 NavigationLink {
                     RecipeEditorView(store: store, draft: recipe.makeKitchenDraft())
                 } label: {
@@ -298,6 +323,9 @@ private struct SharedRecipeActions: View {
             }
         }
         .task(id: retry) { await loadBookmark() }
+        .fullScreenCover(isPresented: Binding(get: { importLink != nil }, set: { if !$0 { importLink = nil } })) {
+            RecipeImportView(store: store, initialURL: importLink, onClose: { importLink = nil }) { importLink = nil }
+        }
     }
 
     private func loadBookmark() async {
@@ -306,11 +334,11 @@ private struct SharedRecipeActions: View {
         defer { isChecking = false }
         message = nil
         do {
-            let profile = try await SocialFeedClient.ownProfile()
+            let profile = try await services.ownProfile()
             guard !Task.isCancelled else { return }
             isInvited = profile != nil
             guard isInvited else { saved = nil; return }
-            let current = try await SocialFeedClient.isBookmarked(recipe.id)
+            let current = try await services.isBookmarked(recipe.id)
             guard !Task.isCancelled else { return }
             saved = current
         } catch {

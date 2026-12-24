@@ -35,6 +35,24 @@ nonisolated struct SharedRecipe: Decodable, Identifiable, Sendable {
         case sourceURL = "source_url"
     }
 
+    var isImported: Bool {
+        origin == .imported || (origin == .copy && sourceURL != nil)
+    }
+
+    var importItYourselfLink: String? {
+        isImported ? originalLink?.absoluteString : nil
+    }
+
+    var originalLink: URL? {
+        guard let sourceURL, let url = URL(string: sourceURL),
+              ["http", "https"].contains(url.scheme?.lowercased()) else { return nil }
+        return url
+    }
+
+    var creditLines: [String] {
+        [adaptedFrom.map { "Adapted from \($0)" }, sourceName.map { "From \($0)" }].compactMap { $0 }
+    }
+
     /// Prefill a new Kitchen draft, not an update to this public recipe.
     func makeKitchenDraft() -> RecipeWrite {
         RecipeWrite(
