@@ -32,6 +32,21 @@ struct SocialFeedHarness {
         hidden.disclosedTitle = "Disclosed"
         expect(hidden.displayTitle == "Disclosed" && hidden.recipe == nil, "a disclosed title carries no recipe identity")
 
+        let labels = try JSONDecoder().decode([SocialMealRecipeLabel].self, from: Data("""
+        [{"meal_id": "50000000-0000-0000-0000-000000000001", "state": "readable", "recipe_id": "40000000-0000-0000-0000-000000000009", "title": "Open"},
+         {"meal_id": "50000000-0000-0000-0000-000000000002", "state": "title_only", "recipe_id": null, "title": "Titled"},
+         {"meal_id": "50000000-0000-0000-0000-000000000003", "state": "unavailable", "recipe_id": null, "title": null}]
+        """.utf8))
+        func bare(_ post: Int) throws -> SocialMeal {
+            let json = fixture.replacingOccurrences(of: "50000000-0000-0000-0000-000000000001", with: String(format: "50000000-0000-0000-0000-%012d", post))
+            return try JSONDecoder().decode(SocialMeal.self, from: Data(json.utf8))
+        }
+        let resolved = SocialMeal.resolve(try (1...4).map(bare), labels: labels)
+        expect(resolved[0].recipe?.title == "Open" && resolved[0].displayTitle == "Open", "a readable label links the recipe")
+        expect(resolved[1].recipe == nil && resolved[1].displayTitle == "Titled", "a title-only label carries no recipe")
+        expect(resolved[2].recipe == nil && resolved[2].displayTitle == "Recipe unavailable", "an unavailable label has no recipe or title")
+        expect(resolved[3].recipe == nil && resolved[3].displayTitle == "Recipe unavailable", "a meal with no label is unavailable")
+
         let early = try (1...8).map { try meal($0, for: $0) }
         let short = SocialFeedSection(meals: early)
         expect(short.recommendations.isEmpty && short.leadingMeals == early && short.remainingMeals.isEmpty,

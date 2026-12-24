@@ -47,39 +47,11 @@ enum SocialFeedClient {
             .limit(24)
             .execute().value
         guard !meals.isEmpty else { return [] }
-        let labels: [MealRecipeLabel] = try await supabase.from("social_meal_recipes")
+        let labels: [SocialMealRecipeLabel] = try await supabase.from("social_meal_recipes")
             .select("meal_id,state,recipe_id,title")
             .in("meal_id", values: meals.map(\.id.uuidString))
             .execute().value
-        let byMeal = Dictionary(labels.map { ($0.mealID, $0) }, uniquingKeysWith: { first, _ in first })
-        return meals.map { meal in
-            var resolved = meal
-            guard let label = byMeal[meal.id] else { return resolved }
-            switch label.state {
-            case "readable":
-                if let id = label.recipeID, let title = label.title {
-                    resolved.recipe = SharedRecipeSummary(id: id, title: title)
-                }
-            case "title_only":
-                resolved.disclosedTitle = label.title
-            default:
-                break
-            }
-            return resolved
-        }
-    }
-
-    private nonisolated struct MealRecipeLabel: Decodable, Sendable {
-        let mealID: UUID
-        let state: String
-        let recipeID: UUID?
-        let title: String?
-
-        private enum CodingKeys: String, CodingKey {
-            case state, title
-            case mealID = "meal_id"
-            case recipeID = "recipe_id"
-        }
+        return SocialMeal.resolve(meals, labels: labels)
     }
 
     static func recipe(id: UUID) async throws -> SharedRecipe {

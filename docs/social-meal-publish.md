@@ -20,4 +20,4 @@ Both the iOS and operations `UNI_SOCIAL_MEAL_PUBLISH` switches default to off. T
 
 ## Meal and recipe visibility
 
-A meal is authorized by its own audience, independent of its recipe. `public.social_meal_recipes` resolves the recipe per viewer as `readable` (ID and title), `title_only` (title only, for Friends, when the cook set `set_social_meal_title_disclosure`), or `unavailable` (no ID or title). Photo reads follow the meal row. `social_meals.published_with_recipe` is set by a trigger when the recipe row was created in the same transaction as the meal.
+A meal is authorized by its own audience, independent of its recipe. Clients cannot select `social_meals.recipe_id` (column-level grant); the view is the only path, and a title is disclosable only for the cook's own recipe. `public.social_meal_recipes` resolves the recipe per viewer as `readable` (ID and title), `title_only` (title only, for Friends, when the cook set `set_social_meal_title_disclosure`), or `unavailable` (no ID or title). Photo reads follow the meal row. `social_meals.published_with_recipe` is set by a trigger when the recipe row was created in the same transaction as the meal.

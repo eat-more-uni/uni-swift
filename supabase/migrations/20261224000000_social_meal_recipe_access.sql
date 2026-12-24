@@ -5,6 +5,10 @@ alter table public.social_meals
 alter policy social_meals_member_read on public.social_meals
   using (uni_social_private.can_read_social(profile_id, audience));
 
+revoke select on public.social_meals from authenticated;
+grant select (id, profile_id, caption, photo_path, photo_ratio, posted_at, audience, recipe_title_disclosed, published_with_recipe)
+  on public.social_meals to authenticated;
+
 create function uni_social_private.note_new_social_recipe()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -33,7 +37,9 @@ create function public.set_social_meal_title_disclosure(target_meal uuid, disclo
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   update public.social_meals set recipe_title_disclosed = coalesce(disclosed, false)
-    where id = target_meal and profile_id = uni_social_private.require_social_viewer();
+    where id = target_meal and profile_id = uni_social_private.require_social_viewer()
+      and (not coalesce(disclosed, false) or exists (
+        select 1 from public.social_recipes s where s.id = social_meals.recipe_id and s.profile_id = social_meals.profile_id));
   if not found then
     raise no_data_found using message = 'Meal not found';
   end if;
@@ -51,7 +57,7 @@ create view public.social_meal_recipes with (security_barrier = true) as
       (s.is_public and uni_social_private.can_read_social(s.profile_id, 'public'))
       or uni_social_private.tagged_import_readable(s.id)) as ok) readable
   cross join lateral (select s.id is not null and m.recipe_title_disclosed
-      and uni_social_private.can_read_social(m.profile_id, 'friends') as ok) titled
+      and s.profile_id = m.profile_id and uni_social_private.can_read_social(m.profile_id, 'friends') as ok) titled
   where uni_social_private.can_read_social(m.profile_id, m.audience);
 
 revoke all on public.social_meal_recipes from public, anon, authenticated, service_role;

@@ -36,9 +36,33 @@ select is((select published_with_recipe from public.social_meals where id = pg_t
 select is((select count(*) from public.social_meals where published_with_recipe), 1::bigint, 'only the simultaneous meal is marked');
 insert into storage.objects (bucket_id, name) values ('social-meals', pg_temp.m1_id(5, 5)::text || '.jpg');
 
+insert into uni_social_private.relationships (low_id, high_id, requester_id, request_id, accepted)
+  values (pg_temp.m1_id(2, 2), pg_temp.m1_id(2, 3), pg_temp.m1_id(2, 3), pg_temp.m1_id(9, 2), true);
+insert into public.social_meals (id, profile_id, recipe_id, photo_ratio, audience, recipe_title_disclosed)
+  values (pg_temp.m1_id(5, 6), pg_temp.m1_id(2, 2), pg_temp.m1_id(4, 4), 1, 'friends', true);
+insert into public.recipes (id, user_id, title, status, origin, source_url, credit_name, credit_url)
+  values (pg_temp.m1_id(3, 6), pg_temp.m1_id(1, 1), 'M1 kitchen 6', 'published', 'import',
+    'https://www.example.invalid/m1', 'Example', 'https://www.example.invalid/m1');
+insert into public.social_recipes (id, profile_id, user_id, source_recipe_id, title, ingredients, instructions, is_public)
+  values (pg_temp.m1_id(4, 6), pg_temp.m1_id(2, 1), pg_temp.m1_id(1, 1), pg_temp.m1_id(3, 6), 'M1 recipe 6', array['Salt'], array['Stir'], false);
+insert into public.social_meals (id, profile_id, recipe_id, photo_ratio, audience)
+  values (pg_temp.m1_id(5, 7), pg_temp.m1_id(2, 1), pg_temp.m1_id(4, 6), 1, 'friends'),
+    (pg_temp.m1_id(5, 8), pg_temp.m1_id(2, 1), pg_temp.m1_id(4, 6), 1, 'public');
+
 set local role authenticated;
 set local storage.operation = 'storage.object.get_authenticated';
 
+select pg_temp.m1_viewer(3);
+select throws_ok($$select recipe_id from public.social_meals$$, '42501', null, 'a stranger cannot read recipe IDs from the meal table');
+select throws_ok($$select recipe_id from public.social_meals where id = pg_temp.m1_id(5, 2)$$, '42501', null, 'a stranger cannot read a hidden recipe ID from its meal');
+select is((select state from public.social_meal_recipes where meal_id = pg_temp.m1_id(5, 8)), 'readable', 'a tagged imported recipe is readable on a public meal');
+select is((select recipe_id from public.social_meal_recipes where meal_id = pg_temp.m1_id(5, 8)), pg_temp.m1_id(4, 6), 'a tagged imported recipe exposes its ID');
+select is((select state from public.social_meal_recipes where meal_id = pg_temp.m1_id(5, 6)), 'unavailable', 'another author''s disclosed title stays hidden');
+select is((select title from public.social_meal_recipes where meal_id = pg_temp.m1_id(5, 6)), null::text, 'another author''s private title is not shown');
+select pg_temp.m1_viewer(2);
+select throws_ok($$select recipe_id from public.social_meals where id = pg_temp.m1_id(5, 3)$$, '42501', null, 'a friend cannot read a title-only recipe ID from its meal');
+select is((select state from public.social_meal_recipes where meal_id = pg_temp.m1_id(5, 7)), 'readable', 'a tagged imported recipe is readable on a Friends meal');
+select throws_ok($$select public.set_social_meal_title_disclosure(pg_temp.m1_id(5, 6), true)$$, 'P0002', null, 'a cook cannot disclose another author''s recipe title');
 select pg_temp.m1_viewer(3);
 select is((select count(*) from public.social_meals where id in (pg_temp.m1_id(5, 1), pg_temp.m1_id(5, 2))), 2::bigint, 'a stranger sees public meals even when a recipe is private');
 select is_empty($$select id from public.social_meals where id in (pg_temp.m1_id(5, 3), pg_temp.m1_id(5, 4))$$, 'a stranger cannot read Friends meals');

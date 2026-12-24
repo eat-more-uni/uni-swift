@@ -85,6 +85,40 @@ nonisolated struct SocialMeal: Decodable, Hashable, Identifiable, Sendable {
         case photoPath = "photo_path"
         case photoRatio = "photo_ratio"
     }
+
+    func resolved(with label: SocialMealRecipeLabel?) -> SocialMeal {
+        var meal = self
+        guard let label else { return meal }
+        switch label.state {
+        case "readable":
+            if let id = label.recipeID, let title = label.title {
+                meal.recipe = SharedRecipeSummary(id: id, title: title)
+            }
+        case "title_only":
+            meal.disclosedTitle = label.title
+        default:
+            break
+        }
+        return meal
+    }
+
+    static func resolve(_ meals: [SocialMeal], labels: [SocialMealRecipeLabel]) -> [SocialMeal] {
+        let byMeal = Dictionary(labels.map { ($0.mealID, $0) }, uniquingKeysWith: { first, _ in first })
+        return meals.map { $0.resolved(with: byMeal[$0.id]) }
+    }
+}
+
+nonisolated struct SocialMealRecipeLabel: Decodable, Sendable {
+    let mealID: UUID
+    let state: String
+    let recipeID: UUID?
+    let title: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case state, title
+        case mealID = "meal_id"
+        case recipeID = "recipe_id"
+    }
 }
 
 /// Chronological posts remain in order. The shelf gives a first look at recipes
