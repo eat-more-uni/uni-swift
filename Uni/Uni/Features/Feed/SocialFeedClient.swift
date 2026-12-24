@@ -5,6 +5,8 @@ import SwiftUI
 extension EnvironmentValues {
     @Entry var eligibleSocialAccountID: UUID? = nil
     @Entry var socialMealLoader: @MainActor (UUID?) async throws -> [SocialMeal] = { try await SocialFeedClient.meals(profileID: $0) }
+    @Entry var socialPhotoLoader: @MainActor (String) async throws -> Data = { try await SocialFeedClient.photo(path: $0) }
+    @Entry var socialCookRecipesLoader: (@MainActor (UUID) async throws -> [SharedRecipeSummary])? = nil
     @Entry var sharedRecipeServices = SharedRecipeServices.live
 }
 
@@ -13,14 +15,12 @@ struct SharedRecipeServices {
     var ownProfile: @MainActor () async throws -> SocialCook?
     var isBookmarked: @MainActor (UUID) async throws -> Bool
     var setBookmark: @MainActor (UUID, Bool) async throws -> Void
-    var photo: @MainActor (String) async throws -> Data
 
     static let live = SharedRecipeServices(
         recipe: { try await SocialFeedClient.recipe(id: $0) },
         ownProfile: { try await SocialFeedClient.ownProfile() },
         isBookmarked: { try await SocialFeedClient.isBookmarked($0) },
-        setBookmark: { try await SocialFeedClient.setBookmark($0, saved: $1) },
-        photo: { try await SocialFeedClient.photo(path: $0) }
+        setBookmark: { try await SocialFeedClient.setBookmark($0, saved: $1) }
     )
 }
 

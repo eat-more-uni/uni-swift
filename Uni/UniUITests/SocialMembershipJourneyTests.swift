@@ -222,5 +222,135 @@ final class SocialMembershipJourneyTests: XCTestCase {
         openKitchen(app)
         attachScreenshot(app, name: "social-invalid-session-kitchen")
     }
+
+    @MainActor
+    private func search(_ app: XCUIApplication, _ handle: String) {
+        let field = app.textFields["social-handle-field"]
+        tap(field)
+        field.typeText(handle + "\n")
+    }
+
+    @MainActor
+    func testFriendsSearchAcceptDeclineRemoveAndBadge() {
+        let app = launch("member")
+        openProfile(app)
+        tap(app.buttons["social-profile-entry"])
+        let badge = app.staticTexts["social-requests-badge"]
+        XCTAssertTrue(badge.waitForExistence(timeout: 10))
+        tap(app.buttons["social-friends-entry"])
+        XCTAssertTrue(app.staticTexts["Requests 2"].waitForExistence(timeout: 10))
+
+        search(app, "no_such_cook")
+        XCTAssertTrue(app.staticTexts["social-relationship-message"].waitForExistence(timeout: 10))
+
+        search(app, "crossed_cook")
+        let crossed = app.otherElements["social-peer-crossed_cook"]
+        XCTAssertTrue(crossed.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["social-accept"].firstMatch.exists)
+        XCTAssertFalse(crossed.staticTexts["social-friends-state"].exists)
+
+        tap(app.buttons["social-accept"].firstMatch)
+        XCTAssertTrue(app.staticTexts["Requests 1"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Friends 2"].waitForExistence(timeout: 10))
+
+        tap(app.buttons["social-decline"].firstMatch)
+        XCTAssertTrue(app.staticTexts["Requests 0"].waitForExistence(timeout: 10))
+
+        tap(app.buttons["social-remove"].firstMatch)
+        tap(app.buttons["Remove friend"])
+        XCTAssertTrue(app.staticTexts["Friends 1"].waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "social-friends-requests")
+    }
+
+    @MainActor
+    func testProfileSegmentsListFixtureRecipesAndRemoveFromMenu() {
+        let app = launch("member")
+        openProfile(app)
+        tap(app.buttons["social-profile-entry"])
+        tap(app.buttons["social-friends-entry"])
+        tap(app.buttons["Friend Cook"].firstMatch)
+        XCTAssertTrue(app.buttons["social-cook-menu"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["social-remove"].exists)
+        tap(app.buttons["social-cook-meals"])
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Fixture Tomato Pasta"))
+                .firstMatch.waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "social-cook-meals")
+        tap(app.buttons["Back"].firstMatch)
+        tap(app.buttons["Recipes"])
+        XCTAssertTrue(app.staticTexts["Recipes 1"].waitForExistence(timeout: 10), "Fixture recipes loader lists the published recipe")
+        XCTAssertTrue(app.buttons["Fixture Tomato Pasta"].exists)
+        attachScreenshot(app, name: "social-cook-recipes")
+        app.buttons["social-cook-menu"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tap(app.buttons["social-menu-remove"])
+        tap(app.buttons["Remove friend"])
+        XCTAssertTrue(app.buttons["social-add"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["social-cook-menu"].exists)
+    }
+
+    @MainActor
+    func testPrivateCookShowsNoRecipesAndNoFriendMenu() {
+        let app = launch("member")
+        openProfile(app)
+        tap(app.buttons["social-profile-entry"])
+        tap(app.buttons["social-friends-entry"])
+        search(app, "private_cook")
+        tap(app.buttons["Private Cook"].firstMatch)
+        XCTAssertFalse(app.buttons["social-cook-menu"].exists)
+        tap(app.buttons["Recipes"])
+        XCTAssertTrue(app.staticTexts["Recipes 0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["social-recipes-empty"].exists)
+        attachScreenshot(app, name: "social-cook-private-empty")
+    }
+
+    @MainActor
+    func testBlockedCookShowsNoActionsAndNoLists() {
+        let app = launch("member")
+        openProfile(app)
+        tap(app.buttons["social-profile-entry"])
+        tap(app.buttons["social-friends-entry"])
+        search(app, "blocked_cook")
+        let row = app.otherElements["social-peer-blocked_cook"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        for id in ["social-add", "social-accept", "social-decline", "social-cancel", "social-remove"] {
+            XCTAssertFalse(row.buttons[id].exists, id)
+        }
+        tap(app.buttons["Blocked Cook"].firstMatch)
+        XCTAssertTrue(app.staticTexts["social-cook-unavailable"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["social-add"].exists)
+        XCTAssertFalse(app.buttons["social-remove"].exists)
+        XCTAssertFalse(app.buttons["social-cook-menu"].exists)
+        XCTAssertFalse(app.buttons["Meals"].exists)
+        XCTAssertFalse(app.buttons["Recipes"].exists)
+        XCTAssertFalse(app.buttons["social-cook-meals"].exists)
+        XCTAssertFalse(app.staticTexts["social-recipes-count"].exists)
+        attachScreenshot(app, name: "social-cook-blocked")
+    }
+
+    @MainActor
+    func testOwnProfileUsesSameSegments() {
+        let app = launch("member")
+        openProfile(app)
+        tap(app.buttons["social-profile-entry"])
+        XCTAssertTrue(app.buttons["Recipes"].waitForExistence(timeout: 10))
+        tap(app.buttons["Recipes"])
+        XCTAssertTrue(app.staticTexts["Recipes 0"].waitForExistence(timeout: 10))
+        attachScreenshot(app, name: "social-own-segments")
+    }
+
+    @MainActor
+    func testNoPendingBadgeAfterLastRequestHandled() {
+        let app = launch("member")
+        openProfile(app)
+        tap(app.buttons["social-profile-entry"])
+        XCTAssertTrue(app.staticTexts["social-requests-badge"].waitForExistence(timeout: 10))
+        tap(app.buttons["social-friends-entry"])
+        tap(app.buttons["social-accept"].firstMatch)
+        tap(app.buttons["social-decline"].firstMatch)
+        XCTAssertTrue(app.staticTexts["Requests 0"].waitForExistence(timeout: 10))
+        tap(app.buttons["Back"])
+        XCTAssertFalse(app.staticTexts["social-requests-badge"].waitForExistence(timeout: 3))
+        attachScreenshot(app, name: "social-no-badge")
+    }
 }
 #endif

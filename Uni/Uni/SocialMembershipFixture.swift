@@ -75,6 +75,8 @@ final class SocialMembershipFixture {
         }
     )
 
+    let relationshipFixture = SocialRelationshipFixture()
+
     let services = MainTabServices(
         nextImport: { nil }, savedRecipe: { nil }, clearSavedRecipe: {},
         removeImport: { _ in }, userID: { nil }, profilePhoto: { nil }
@@ -87,12 +89,15 @@ final class SocialMembershipFixture {
     )
     private static let taggedRecipeID = UUID(uuidString: "00000000-0000-0000-0000-0000000000e1")!
 
-    var meals: [SocialMeal] {
-        guard scenario == .taggedImport else { return [] }
-        return [SocialMeal(
+    var mealLoader: @MainActor (UUID?) async throws -> [SocialMeal] {
+        scenario == .taggedImport ? { _ in Self.taggedMeals } : relationshipFixture.mealLoader
+    }
+
+    private static var taggedMeals: [SocialMeal] {
+        [SocialMeal(
             id: UUID(uuidString: "00000000-0000-0000-0000-0000000000f1")!, caption: nil,
-            photoPath: "fixture/tagged.jpg", photoRatio: 1, cook: Self.taggedCook,
-            recipe: SharedRecipeSummary(id: Self.taggedRecipeID, title: "Tagged import soup")
+            photoPath: "fixture/tagged.jpg", photoRatio: 1, cook: taggedCook,
+            recipe: SharedRecipeSummary(id: taggedRecipeID, title: "Tagged import soup")
         )]
     }
 
@@ -109,8 +114,7 @@ final class SocialMembershipFixture {
             },
             ownProfile: { Self.taggedCook },
             isBookmarked: { _ in false },
-            setBookmark: { _, _ in throw SocialMembershipError.unavailable },
-            photo: { _ in throw SocialMembershipError.unavailable }
+            setBookmark: { _, _ in throw SocialMembershipError.unavailable }
         )
     }
 }
@@ -130,8 +134,11 @@ struct SocialMembershipFixtureRoot: View {
         MainTabView(store: fixture.store, services: fixture.services)
             .environment(\.eligibleSocialAccountID, membership.eligibleAccountID)
             .environment(\.socialMembership, membership)
-            .environment(\.socialMealLoader, { [fixture] _ in fixture.meals })
+            .environment(\.socialMealLoader, fixture.mealLoader)
             .environment(\.sharedRecipeServices, fixture.recipeServices)
+            .environment(\.socialPhotoLoader) { _ in throw SocialRelationshipError.unavailable }
+            .environment(\.socialCookRecipesLoader, fixture.relationshipFixture.recipesLoader)
+            .environment(\.socialRelationshipServices, fixture.relationshipFixture.services)
             .task(id: account) { [account] in
                 membership.transition(to: account)
                 guard let account else { return }

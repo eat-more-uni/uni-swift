@@ -2,6 +2,12 @@ import SwiftUI
 
 struct OwnSocialProfileView: View {
     let membership: SocialMembership
+    @Environment(\.socialRelationshipServices) private var relationshipServices
+
+    private func loadAvatar(_ path: String) async throws -> Data {
+        guard let account = membership.eligibleAccountID else { throw SocialMembershipError.unavailable }
+        return try await membership.services.downloadAvatar(account, path)
+    }
 
     var body: some View {
         SocialAccessBoundary {
@@ -9,14 +15,12 @@ struct OwnSocialProfileView: View {
                 UniScreen("Cook profile", showsBack: true) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: UniSpace.s5) {
-                            SocialProfileHeader(profile: profile) { path in
-                                try await membership.services.downloadAvatar(account, path)
-                            }
-                            NavigationLink {
-                                SocialAccessBoundary { SocialMealFeedView(cook: profile.cook) }
-                            } label: {
-                                SocialProfileRow(title: "Meals", icon: "photo.on.rectangle")
-                            }
+                            SocialProfileHeader(
+                                name: profile.displayName, handle: profile.handle, avatarPath: profile.avatarPath,
+                                loadAvatar: loadAvatar
+                            )
+                            SocialProfileSegments(cook: profile.cook)
+                            SocialFriendsHost(account: account, services: relationshipServices, loadAvatar: loadAvatar)
                             NavigationLink {
                                 SocialAccessBoundary {
                                     SocialAudienceSettings(membership: membership, defaults: profile.defaults)
@@ -35,23 +39,73 @@ struct OwnSocialProfileView: View {
     }
 }
 
-struct SocialProfileHeader: View {
-    let profile: SocialMemberProfile
-    let loadAvatar: (String) async throws -> Data
+struct SocialRemoteAvatar: View {
+    let name: String
+    let path: String?
+    let load: (String) async throws -> Data
     @State private var image: UIImage?
 
     var body: some View {
+        SocialAvatar(name: name, image: image)
+            .task(id: path) {
+                image = nil
+                guard let path, let data = try? await load(path), !Task.isCancelled else { return }
+                image = UIImage(data: data)
+            }
+    }
+}
+
+struct SocialProfileHeader: View {
+    let name: String
+    let handle: String
+    let avatarPath: String?
+    let loadAvatar: (String) async throws -> Data
+
+    var body: some View {
         HStack(spacing: UniSpace.s4) {
-            SocialAvatar(name: profile.displayName, image: image)
+            SocialRemoteAvatar(name: name, path: avatarPath, load: loadAvatar)
             VStack(alignment: .leading, spacing: UniSpace.s1) {
-                Text(profile.displayName).uniText(UniFont.section).accessibilityAddTraits(.isHeader)
-                Text("@\(profile.handle)").uniText(UniFont.bodySmall)
+                Text(name).uniText(UniFont.section).accessibilityAddTraits(.isHeader)
+                Text("@\(handle)").uniText(UniFont.bodySmall)
             }
         }
-        .task(id: profile.avatarPath) {
-            image = nil
-            guard let path = profile.avatarPath, let data = try? await loadAvatar(path), !Task.isCancelled else { return }
-            image = UIImage(data: data)
+    }
+}
+
+nonisolated enum SocialProfileSegment: String, Hashable {
+    case meals = "Meals", recipes = "Recipes"
+
+    static func available(hasRecipes: Bool) -> [Self] {
+        hasRecipes ? [.meals, .recipes] : [.meals]
+    }
+}
+
+struct SocialProfileSegments: View {
+    let cook: SocialCook
+    @Environment(\.socialCookRecipesLoader) private var loadRecipes
+    @State private var segment = SocialProfileSegment.meals
+
+    var body: some View {
+        let options = SocialProfileSegment.available(hasRecipes: loadRecipes != nil)
+        VStack(alignment: .leading, spacing: UniSpace.s3) {
+            if options.count > 1 {
+                UniSegmentedPicker(options: options, selection: $segment, title: { $0.rawValue })
+                    .accessibilityIdentifier("social-cook-segments")
+            }
+            switch segment {
+            case .meals:
+                NavigationLink {
+                    SocialAccessBoundary { SocialMealFeedView(cook: cook) }
+                } label: {
+                    SocialProfileRow(title: "Meals", icon: "photo.on.rectangle")
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("social-cook-meals")
+            case .recipes:
+                if let loadRecipes {
+                    SocialCookRecipesList(cook: cook, load: loadRecipes)
+                }
+            }
         }
     }
 }
