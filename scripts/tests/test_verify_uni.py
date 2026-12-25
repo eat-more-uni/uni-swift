@@ -137,3 +137,17 @@ class JourneyTests(unittest.TestCase):
         command.assert_called_once_with("xcrun", "simctl", "shutdown", "test-device")
         self.assertEqual(result["status"], "blocked")
         self.assertIn("65", json.loads(Path(result["evidence"]).read_text())["error"])
+
+
+class MappedScreenshotTests(unittest.TestCase):
+    def test_every_mapped_screenshot_is_attached_by_a_ui_test(self):
+        sources = "".join(
+            path.read_text() for path in (verify_uni.ROOT / "Uni" / "UniUITests").rglob("*.swift")
+        )
+        missing = sorted(
+            name
+            for tests in verify_uni.JOURNEYS.values()
+            for name in tests.values()
+            if name and f'"{name}"' not in sources
+        )
+        self.assertEqual(missing, [])
