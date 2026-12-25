@@ -27,6 +27,7 @@ nonisolated struct ReelFetchLimits: Sendable {
     var maxFrames = 60
     var frameMaxDimension = 768.0
     var requestTimeout: TimeInterval = 30
+    var maxThumbnailBytes = 3_000_000
 
     func allowsPageHost(_ host: String) -> Bool {
         Self.host(host, matches: pageHostSuffixes)
@@ -57,6 +58,8 @@ nonisolated struct ReelFetchResult: Sendable {
     let caption: String
     let media: Result<ReelMedia, ReelFetchFailure>
     let stats: ReelFetchStats
+    var thumbnailURL: URL?
+    var thumbnail: Data?
 }
 
 nonisolated protocol ReelMediaExtracting: Sendable {

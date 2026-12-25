@@ -188,3 +188,50 @@ def test_route_rejects_oversized_body(monkeypatch) -> None:
 def test_route_rejects_malformed_body(monkeypatch) -> None:
     monkeypatch.setattr(imports, "reel_limiter", imports.RateLimiter())
     assert post(b"{").status_code == 422
+
+
+THUMBNAIL = "https://scontent.cdninstagram.com/v/t51/thumb.jpg"
+
+
+def test_reel_with_thumbnail_returns_image_url_from_media_path() -> None:
+    client = FakeClient(
+        caption_extraction=CaptionRecipeExtraction(
+            recipe_count="none", title=None, ingredients=[], instructions=[], notes=[]),
+        media_extraction=media_extraction(),
+    )
+
+    result = import_reel(request(caption="Yum #food", image_url=THUMBNAIL), lambda: client)
+
+    assert result["image_url"] == THUMBNAIL
+    assert "missing_image" not in result["warnings"]
+
+
+def test_caption_only_path_keeps_thumbnail() -> None:
+    client = FakeClient(caption_extraction=caption_extraction())
+
+    result = import_reel(request(caption=FULL_CAPTION, image_url=THUMBNAIL), lambda: client)
+
+    assert result["image_url"] == THUMBNAIL
+    assert "missing_image" not in result["warnings"]
+
+
+def test_reel_without_thumbnail_warns_missing_image() -> None:
+    client = FakeClient(
+        caption_extraction=CaptionRecipeExtraction(
+            recipe_count="none", title=None, ingredients=[], instructions=[], notes=[]),
+        media_extraction=media_extraction(),
+    )
+
+    result = import_reel(request(caption="Yum #food"), lambda: client)
+
+    assert "image_url" not in result
+    assert "missing_image" in result["warnings"]
+
+
+def test_unsafe_thumbnail_url_is_dropped() -> None:
+    client = FakeClient(caption_extraction=caption_extraction())
+
+    result = import_reel(request(caption=FULL_CAPTION, image_url="http://127.0.0.1/a.jpg"), lambda: client)
+
+    assert "image_url" not in result
+    assert "missing_image" in result["warnings"]

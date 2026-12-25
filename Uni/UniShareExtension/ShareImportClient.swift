@@ -21,6 +21,8 @@ struct SharedRecipe: Decodable {
     let imageURL: String?
     let notes: String?
     let warnings: [String]
+    var localThumbnail: Data? = nil
+    var localFrame: Data? = nil
 
     private enum CodingKeys: String, CodingKey {
         case sourceURL = "source_url"
@@ -116,8 +118,10 @@ private struct SharedReelRequest: Encodable {
     let audioBase64: String?
     let audioSeconds: Double?
     let framesBase64: [String]
+    let imageURL: String?
 
     private enum CodingKeys: String, CodingKey {
+        case imageURL = "image_url"
         case sourceURL = "source_url"
         case caption
         case audioBase64 = "audio_base64"
@@ -203,7 +207,10 @@ struct ShareImportClient {
     }
 
     private func importReel(link: URL) async throws -> SharedRecipe {
+        var thumbnail: Data?
+        var firstFrame: Data?
         let body = try await ReelFetcher().fetch(link: link) { result in
+            thumbnail = result.thumbnail
             var audio: Data?
             var seconds: Double?
             var frames: [Data] = []
@@ -213,17 +220,22 @@ struct ShareImportClient {
                 seconds = duration.map(CMTimeGetSeconds)
                 frames = media.frameURLs.compactMap { try? Data(contentsOf: $0) }
             }
+            firstFrame = frames.first
             return SharedReelRequest(
                 sourceURL: link.absoluteString,
                 caption: result.caption,
                 audioBase64: audio?.base64EncodedString(),
                 audioSeconds: seconds,
-                framesBase64: frames.map { $0.base64EncodedString() }
+                framesBase64: frames.map { $0.base64EncodedString() },
+                imageURL: result.thumbnailURL?.absoluteString
             )
         }
         var request = try apiRequest(path: "v1/import/reel", body: body)
         request.timeoutInterval = 120
-        return try await decodeRecipe(from: request)
+        var recipe = try await decodeRecipe(from: request)
+        recipe.localThumbnail = thumbnail
+        recipe.localFrame = firstFrame
+        return recipe
     }
 
     private func importSharedText(_ text: String, url: URL?, imageURL: String?) async throws -> SharedRecipe {
@@ -254,11 +266,29 @@ struct ShareImportClient {
         return folders.filter { $0.name.caseInsensitiveCompare("Draft") != .orderedSame }
     }
 
-    func cover(for recipe: SharedRecipe) async throws -> Data? {
+    func cover(for recipe: SharedRecipe) async -> ShareCoverOutcome {
         #if DEBUG
-        if recipe.warnings.contains("demo_import") { return nil }
+        if recipe.warnings.contains("demo_import") { return .notRequested }
         #endif
-        guard let url = recipe.imageURL else { return nil }
+        let prepare: (Data) throws -> Data = { data in
+            try CoverUpload.prepareImportedCover(
+                data: data,
+                contentTypes: [ShareCover.contentType(of: data)],
+                sourceURL: recipe.sourceURL
+            )
+        }
+        let remote: (() async throws -> Data?)? = recipe.imageURL.map { url in
+            { try await fetchRemoteCover(url: url, sourceURL: recipe.sourceURL) }
+        }
+        return await ShareCover.resolve(
+            thumbnail: recipe.localThumbnail,
+            frame: recipe.localFrame,
+            remote: remote,
+            prepare: prepare
+        )
+    }
+
+    private func fetchRemoteCover(url: String, sourceURL: String) async throws -> Data? {
         let request = try apiRequest(path: "v1/import/image", body: ["url": url])
         let (data, response) = try await sendWithResponse(request)
         let mime = response.value(forHTTPHeaderField: "Content-Type")?
@@ -266,11 +296,7 @@ struct ShareImportClient {
         guard let type = UTType(mimeType: mime) else {
             throw ShareImportError.server("The cover image could not be read.")
         }
-        return try CoverUpload.prepareImportedCover(
-            data: data,
-            contentTypes: [type],
-            sourceURL: recipe.sourceURL
-        )
+        return try CoverUpload.prepareImportedCover(data: data, contentTypes: [type], sourceURL: sourceURL)
     }
 
     func createFolder(named rawName: String) async throws -> SharedFolder {
@@ -300,12 +326,13 @@ struct ShareImportClient {
     func save(
         _ recipe: SharedRecipe,
         folderID: UUID?,
-        cover: Data?
+        cover: Data?,
+        coverWarning: String? = nil
     ) async throws -> SharedSaveResult {
         let body = RecipeBody(recipe: recipe, status: recipe.savesAsDraft ? "draft" : "published")
         let request = try apiRequest(path: "v1/recipes", body: body)
         let saved = try JSONDecoder().decode(SavedRecipe.self, from: await send(request))
-        var warnings: [String] = []
+        var warnings: [String] = coverWarning.map { [$0] } ?? []
 
         if let folderID {
             do { try await assign(folderID: folderID, to: saved) }
