@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the fast suite (`Uni Tests`: every unit test and fixture UI journey) on
-# an iOS simulator, the same scheme and plan Xcode Cloud runs on each PR.
+# an iOS simulator, the same scheme and plan the uni-tests check runs on each PR.
 # Needs no backend or credentials. Leaves the result bundle and its
 # screenshots in $UNI_VERIFY_OUTPUT (default: .build/verify-ios).
 #
@@ -8,8 +8,7 @@
 #   scripts/verify-ios -only-testing:UniUITests/PRImportJourneyTests
 #
 # Set UNI_SIMULATOR_ID to choose a simulator; otherwise the first available
-# iPhone is used. The active Xcode must match .xcode-version, as in Xcode
-# Cloud; UNI_ALLOW_XCODE_MISMATCH=1 runs anyway, but the result then isn't
+# iPhone is used. The active Xcode must match .xcode-version, as in CI; UNI_ALLOW_XCODE_MISMATCH=1 runs anyway, but the result then isn't
 # evidence for a PR.
 set -eu
 
