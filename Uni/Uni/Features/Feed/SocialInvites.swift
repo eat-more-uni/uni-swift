@@ -189,7 +189,6 @@ struct SocialInviteAcceptView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(UniSpace.s4)
         .task { if acceptance.phase == .loading { await acceptance.load() } }
-        .presentationDetents([.medium])
     }
 }
 
@@ -272,10 +271,13 @@ struct SocialInvitePresenter: ViewModifier {
             .onChange(of: Request(account: account, eligibleAccount: eligibleAccount, pending: invites.pendingURL), initial: true) {
                 presentation.sync(account: account, eligibleAccount: eligibleAccount, services: services)
             }
-            .sheet(item: Binding(
-                get: { presentation.acceptance },
-                set: { if $0 == nil { presentation.finish() } }
-            )) { acceptance in
+            .uniPanel(
+                item: Binding(
+                    get: { presentation.acceptance },
+                    set: { if $0 == nil { presentation.finish() } }
+                ),
+                title: { _ in nil }
+            ) { acceptance, _ in
                 SocialInviteAcceptView(acceptance: acceptance) { presentation.finish() }
             }
     }
