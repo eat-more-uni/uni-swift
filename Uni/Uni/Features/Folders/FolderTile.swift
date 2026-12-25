@@ -79,6 +79,7 @@ enum FolderTileShape: Hashable {
 struct FolderTile: View {
     let folder: Folder
     let recipes: [Recipe]
+    var count: Int? = nil
     var shape: FolderTileShape = .portrait
     /// Makes the cover the source of a zoom into this folder.
     var zoomNamespace: Namespace.ID? = nil
@@ -137,7 +138,7 @@ struct FolderTile: View {
     }
 
     private var memberCount: Int {
-        FolderPreview.memberCount(of: folder, in: recipes)
+        count ?? FolderPreview.memberCount(of: folder, in: recipes)
     }
 
     private var memberSummary: String {

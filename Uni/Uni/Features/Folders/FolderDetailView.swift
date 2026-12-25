@@ -13,11 +13,12 @@ struct FolderDetailView: View {
     @FocusState private var isNameFocused: Bool
     @State private var isWorking = false
     @State private var errorMessage: String?
+    @State private var slot = UUID()
     let store: RecipeStore
     let folder: Folder
 
     var body: some View {
-        UniScreen(empty: members.isEmpty ? emptyState : nil) {
+        UniScreen(empty: store.kitchenState(in: slot)?.isSettledEmpty == true ? emptyState : nil) {
             header
         } content: {
             ScrollView {
@@ -39,10 +40,19 @@ struct FolderDetailView: View {
                     }
                 }
                 .padding(.top, UniSpace.s4)
+                KitchenPageFooter(
+                    state: store.kitchenState(in: slot),
+                    loadMore: { store.loadMoreKitchenRecipes(in: slot) },
+                    retry: { store.retryKitchenQuery(in: slot) }
+                )
             }
-            .refreshable { await store.load() }
+            .refreshable {
+                await store.load()
+                await store.refreshKitchenQuery(in: slot)?.value
+            }
             .dockScrollTracking()
         }
+        .task { store.startKitchenQuery(KitchenQuery(folderID: folder.id), in: slot) }
         .overlay {
             if isWorking {
                 ProgressView()
@@ -59,8 +69,7 @@ struct FolderDetailView: View {
         .uniPanel(item: $filing, title: { $0.title(count: selection.selected.count) }) { filing, dismiss in
             FolderPicker(
                 destinations: destinations,
-                recipes: store.recipes,
-                coverRefreshID: store.coverRefreshID(for:)
+                store: store
             ) { destination in
                 dismiss()
                 Task { await file(into: destination, by: filing) }
@@ -91,6 +100,7 @@ struct FolderDetailView: View {
         }
         .selectionDock(isActive: selection.isActive, actions: dockActions)
         .onDisappear {
+            store.endKitchenQuery(in: slot)
             selection.exit()
         }
     }
@@ -164,11 +174,11 @@ struct FolderDetailView: View {
     }
 
     private var members: [Recipe] {
-        FolderPreview.members(of: currentFolder, in: store.recipes)
+        store.kitchenRecipes(in: slot)
     }
 
     private var selectedRecipes: [Recipe] {
-        members.filter { selection.selected.contains($0.id) }
+        selection.selected.compactMap { store.loadedRecipe(id: $0) }
     }
 
     private var destinations: [Folder] {
@@ -176,7 +186,9 @@ struct FolderDetailView: View {
     }
 
     private var memberSummary: String {
-        members.isEmpty ? "Empty" : members.count == 1 ? "1 recipe" : "\(members.count) recipes"
+        let count = store.kitchenState(in: slot)?.summary?.folders.first { $0.id == folder.id }?.recipeCount
+            ?? members.count
+        return count == 0 ? "Empty" : count == 1 ? "1 recipe" : "\(count) recipes"
     }
 
     private var emptyState: UniEmptyState {
@@ -327,8 +339,7 @@ private struct FolderFloatingOptionsLabel: View {
 /// The folders that selected recipes can be filed into.
 private struct FolderPicker: View {
     let destinations: [Folder]
-    let recipes: [Recipe]
-    let coverRefreshID: (UUID) -> UUID
+    let store: RecipeStore
     let onPick: (Folder) -> Void
 
     var body: some View {
@@ -337,12 +348,7 @@ private struct FolderPicker: View {
                 UniTileButton {
                     onPick(destination)
                 } label: {
-                    FolderTile(
-                        folder: destination,
-                        recipes: recipes,
-                        shape: .landscape,
-                        coverRefreshID: coverRefreshID
-                    ) { _ in }
+                    ScopedFolderTile(store: store, folder: destination)
                 }
             }
         }

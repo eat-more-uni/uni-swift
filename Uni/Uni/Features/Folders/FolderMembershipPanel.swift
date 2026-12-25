@@ -35,13 +35,11 @@ struct FolderMembershipPanel: View {
                     UniTileButton {
                         Task { await toggle(folder) }
                     } label: {
-                        FolderTile(
+                        ScopedFolderTile(
+                            store: store,
                             folder: folder,
-                            recipes: store.recipes,
-                            shape: .landscape,
-                            isSelected: folderIDs.contains(folder.id),
-                            coverRefreshID: store.coverRefreshID(for:)
-                        ) { _ in }
+                            isSelected: folderIDs.contains(folder.id)
+                        )
                     }
                     .disabled(pending.contains(folder.id))
                     .accessibilityIdentifier("folder-membership-\(folder.name)")
