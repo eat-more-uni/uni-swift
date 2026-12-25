@@ -5,7 +5,7 @@ suites run on each PR.
 
 | Suite | What runs | Data | Where | When |
 |---|---|---|---|---|
-| **Uni Tests** (fast) | Every Swift unit test and every UI journey | Fixtures and stubs; no network, no database, no credentials | Xcode Cloud | Each PR update |
+| **Uni Tests** (fast) | Every Swift unit test and every UI journey | Fixtures and stubs; no network, no database, no credentials | GitHub Actions on the owner's Mac (self-hosted runner `uni`) | Each PR update |
 | **Checks** | Backend pytest, Xcode Cloud script tests, share-extension JS tests | Fakes (`operations/tests/fake_supabase.py`) and saved pages | GitHub Actions (Linux) | Each PR update and push to `main` |
 | **Integration** | SQL tests (RLS, constraints) against a database rebuilt from `supabase/migrations` | Local Supabase (`supabase start`) | GitHub Actions (Linux, Docker) | Each PR update and push to `main` |
 
@@ -71,7 +71,7 @@ Run the same commands in a worktree at `origin/main` for Before.
 ## Run locally
 
 ```sh
-scripts/verify-ios                     # the fast suite, as Xcode Cloud runs it
+scripts/verify-ios                     # the fast suite, as the `uni-tests` check runs it
 scripts/verify-ios -only-testing:UniUITests/PRImportJourneyTests
 python3 -m unittest discover -s Uni/ci_scripts/tests
 (cd operations && python3 -m pytest -q)
@@ -81,7 +81,7 @@ node --test tests/*.test.js
 `scripts/verify-ios` picks an available iPhone simulator (or
 `UNI_SIMULATOR_ID`) and leaves the result bundle and screenshots in
 `.build/verify-ios`. It refuses to run unless the active Xcode matches
-`.xcode-version`, so a local pass means what a Cloud pass means.
+`.xcode-version`, so a local pass means what a CI pass means.
 `UNI_ALLOW_XCODE_MISMATCH=1` runs it anyway, but that result isn't PR evidence.
 
 For targeted UI evidence, see the [Uni verification skill](../.agents/skills/verify-uni/SKILL.md).
@@ -179,7 +179,19 @@ Supabase GitHub integration, so a migration is live as soon as its PR merges.
 - Keep changes additive. Old app builds stay installed, so remove an old column
   or function only in a later PR, after no shipped build uses it.
 
+## Uni Tests runner
+
+The **Uni Tests** workflow runs `scripts/verify-ios` on a self-hosted GitHub
+Actions runner labelled `uni` on the owner's Mac. The Mac must be awake, with the
+Xcode in `.xcode-version` selected. While it is offline the job stays queued, and
+GitHub fails it after 24 hours. Run the runner under a separate macOS user,
+because it executes code from PR branches. Screenshots are attached to the run as
+the `uni-tests-attachments` artifact for 3 days.
+
 ## Xcode Cloud
+
+Xcode Cloud only builds TestFlight. The notes below about its test actions apply
+if a Cloud test workflow is turned on again.
 
 The PR workflow runs the `Uni Tests` scheme's Test action with no custom
 environment variables. [Apple runs Test][actions] as `build-for-testing`

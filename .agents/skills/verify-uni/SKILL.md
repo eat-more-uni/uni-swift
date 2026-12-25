@@ -5,7 +5,7 @@ description: Use when verifying Uni iOS changes. Run mapped journeys.
 
 # Verify Uni
 
-Use the exact-head Xcode Cloud `Uni Tests` check as the default automated evidence. It runs the unit and fixture XCUITest suites without automatic retries and does not require the Mac to be online. Use this skill for targeted troubleshooting, checks missing from CI, or matching screenshots for UI changes. A green CI result does not replace independent review or prove behavior the suite does not cover.
+Use the exact-head `uni-tests` check as the default automated evidence. It runs the unit and fixture XCUITest suites without automatic retries on the owner's Mac runner. Use this skill for targeted troubleshooting, checks missing from CI, or matching screenshots for UI changes. A green CI result does not replace independent review or prove behavior the suite does not cover.
 
 Use the repository's CLI on a Mac with the Xcode version pinned in `.xcode-version`, Python 3.9 or later, and an available iPhone simulator. Use a clean checkout at the exact commit under review, without service environment variables, `Uni/Secrets.xcconfig`, or `Uni/Local.xcconfig`. If your worktree hook links service configuration, use a separate fresh clone. Pick a dedicated simulator from `xcrun simctl list devices available`; do not drive a device someone else is using. If the Mac is unavailable, report the local journey as blocked rather than substituting a build or inferring a pass from CI.
 
@@ -19,7 +19,7 @@ Set `UNI_SIMULATOR_ID` to the chosen simulator UUID first. `doctor` reports Xcod
 
 ## Drive
 
-Pick the affected user path from the [feature map](features/README.md). `python3 scripts/verify_uni.py list` shows the selectable journeys and expected attachments without requiring a simulator. Run `python3 scripts/verify_uni.py run <journey>` with the simulator set above; use `run all` to collect all mapped fixture journeys in one invocation. `all` means the CLI map, not every product path. Use the coverage gaps in the map to pick separate checks. Do not bypass the UI with state setters or production data. Keep the full fast suite in Xcode Cloud and use `scripts/integration` separately when the change needs real local database evidence.
+Pick the affected user path from the [feature map](features/README.md). `python3 scripts/verify_uni.py list` shows the selectable journeys and expected attachments without requiring a simulator. Run `python3 scripts/verify_uni.py run <journey>` with the simulator set above; use `run all` to collect all mapped fixture journeys in one invocation. `all` means the CLI map, not every product path. Use the coverage gaps in the map to pick separate checks. Do not bypass the UI with state setters or production data. Keep the full fast suite in the `uni-tests` check and use `scripts/integration` separately when the change needs real local database evidence.
 
 ## Evidence and cleanup
 

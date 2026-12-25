@@ -1,0 +1,38 @@
+name: Uni Tests
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uni-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  uni-tests:
+    runs-on: [self-hosted, macOS, uni]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide whether these changes need this check
+        id: scope
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/check_rules.py uni-tests --base "origin/$BASE_REF"
+      - name: Run the fast suite
+        if: steps.scope.outputs.run == 'true'
+        env:
+          UNI_VERIFY_OUTPUT: ${{ runner.temp }}/uni-tests
+        run: caffeinate -dims scripts/verify-ios
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.scope.outputs.run == 'true'
+        with:
+          name: uni-tests-attachments
+          path: ${{ runner.temp }}/uni-tests/attachments
+          if-no-files-found: ignore
+          retention-days: 3

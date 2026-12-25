@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import check_rules
 
 RULES = check_rules.load_rules(check_rules.RULES_PATH.read_text())
-ALL = {"Uni | Uni Tests", "checks", "integration"}
+ALL = {"uni-tests", "checks", "integration"}
 
 
 def required(*paths):
@@ -22,12 +22,12 @@ class RequiredChecksTests(unittest.TestCase):
         self.assertEqual(required("docs/testing.md", "README.md", ".agents/skills/verify-uni/SKILL.md"), set())
 
     def test_swift_changes_need_only_the_app_suite(self):
-        self.assertEqual(required("Uni/Uni/RecipeStore.swift", "Uni/UniTests/KitchenQueryTests.swift"), {"Uni | Uni Tests"})
+        self.assertEqual(required("Uni/Uni/RecipeStore.swift", "Uni/UniTests/KitchenQueryTests.swift"), {"uni-tests"})
 
     def test_files_read_by_the_checks_tests_need_checks_too(self):
         for path in ("Uni/UniShareExtension/RecipePage.js", "Uni/Uni.xcodeproj/project.pbxproj",
                      "Uni/Uni Tests.xctestplan", "Uni/UniUITests/CookTests.swift", ".xcode-version"):
-            self.assertEqual(required(path), {"Uni | Uni Tests", "checks"}, path)
+            self.assertEqual(required(path), {"uni-tests", "checks"}, path)
 
     def test_migrations_need_checks_and_integration(self):
         self.assertEqual(required("supabase/migrations/20261222000000_x.sql"), {"checks", "integration"})
@@ -39,7 +39,7 @@ class RequiredChecksTests(unittest.TestCase):
         self.assertEqual(required("supabase/tests/x.test.sql"), {"integration"})
 
     def test_ci_scripts_need_cloud_and_checks(self):
-        self.assertEqual(required("Uni/ci_scripts/ci_pre_xcodebuild.sh"), {"Uni | Uni Tests", "checks"})
+        self.assertEqual(required("Uni/ci_scripts/ci_pre_xcodebuild.sh"), {"uni-tests", "checks"})
 
     def test_unknown_files_need_every_check(self):
         self.assertEqual(required("docs/a.md", "Gemfile"), ALL)
