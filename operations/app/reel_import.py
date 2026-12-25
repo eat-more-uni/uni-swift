@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from .creator_link import follow_creator_link, needs_recipe
 from .import_ai import ImportAIError, MediaParts, OpenAIImportGateway
 from .ingredient_parser import parse_ingredient
 from .social_import import MAX_CAPTION_CHARS, SocialImportError, _extract_caption
@@ -23,6 +24,7 @@ JPEG_SIGNATURE = b"\xff\xd8\xff"
 TRANSCRIPTION_MODEL = "gpt-transcribe"
 DEFAULT_EXTRACTION_MODEL = "gpt-6-luna"
 MAX_TRANSCRIPT_CHARS = 12_000
+LINK_FOLLOW_CODES = frozenset({"media_required", "no_recipe_found", "extraction_failed"})
 REEL_INSTRUCTIONS = (
     "Extract one food recipe from the caption, the spoken transcript and the video frames. "
     "Use only what is written on screen, shown or said; never add ingredients, quantities or steps. "
@@ -187,28 +189,55 @@ def import_reel(
     if client is None:
         raise ReelImportError("screening_unavailable", "Recipe safety check is unavailable. Try again later.", 503)
 
+    caption_recipe: dict[str, Any] | None = None
     try:
         if request.caption.strip():
             try:
-                recipe = _extract_caption(source.url, request.caption, source.name, None, client)
-                if recipe.get("ingredients") and recipe.get("instructions"):
+                caption_recipe = _extract_caption(source.url, request.caption, source.name, None, client)
+                if not needs_recipe(caption_recipe):
                     logger.info("reel_import result=caption_only")
-                    return recipe
+                    return caption_recipe
             except SocialImportError as error:
                 if error.code in {"unsafe_source", "screening_unavailable", "quota_exhausted", "multiple_recipes"}:
                     raise
-        if audio is None or not frames:
-            raise ReelImportError("media_required", "Uni needs the reel's audio and frames to import it.")
-        transcript = transcribe(client, audio)
-        text_parts, visual_parts = _parts(request.caption, transcript, frames)
-        _, outcome = OpenAIImportGateway(client).extract_media_recipe(
-            text_parts, visual_parts, REEL_INSTRUCTIONS,
-            model or os.environ.get("REEL_EXTRACTION_MODEL", DEFAULT_EXTRACTION_MODEL), ReelRecipeExtraction,
-        )
     except SocialImportError as error:
         raise ReelImportError(error.code, error.message, error.status_code) from error
+
+    recovered: dict[str, Any] | None = None
+    failure: ReelImportError | None = None
+    try:
+        recovered = _media_recipe(request, source, client, model, audio, frames)
+    except ReelImportError as error:
+        if error.code not in LINK_FOLLOW_CODES:
+            raise
+        failure = error
     except ImportAIError as error:
         raise ReelImportError(error.code, error.message, error.status_code) from error
+    candidate = recovered or caption_recipe
+    if needs_recipe(candidate):
+        followed = follow_creator_link(request.caption, candidate, source.url, source.name, client)
+        if followed is not None:
+            logger.info("reel_import result=creator_link")
+            return followed
+    if recovered is None and failure is not None:
+        if caption_recipe is not None:
+            return caption_recipe
+        raise failure
+    return recovered if recovered is not None else caption_recipe
+
+
+def _media_recipe(
+    request: ReelRequest, source: CaptionSource, client: Any, model: str | None,
+    audio: bytes | None, frames: list[bytes],
+) -> dict[str, Any]:
+    if audio is None or not frames:
+        raise ReelImportError("media_required", "Uni needs the reel's audio and frames to import it.")
+    transcript = transcribe(client, audio)
+    text_parts, visual_parts = _parts(request.caption, transcript, frames)
+    _, outcome = OpenAIImportGateway(client).extract_media_recipe(
+        text_parts, visual_parts, REEL_INSTRUCTIONS,
+        model or os.environ.get("REEL_EXTRACTION_MODEL", DEFAULT_EXTRACTION_MODEL), ReelRecipeExtraction,
+    )
     response = outcome.response
     extraction = getattr(response, "output_parsed", None)
     if getattr(response, "status", None) != "completed" or not isinstance(extraction, ReelRecipeExtraction):

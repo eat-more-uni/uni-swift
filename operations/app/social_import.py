@@ -11,6 +11,7 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
+from .creator_link import follow_creator_link
 from .ingredient_parser import parse_ingredient
 from .import_ai import ImportAIError, OpenAIImportGateway
 from .social_post import CaptionImportError, CaptionSource, caption_platform, caption_source
@@ -164,7 +165,17 @@ def import_post_caption(source: CaptionSource, make_client: Callable[[], Any | N
     client = make_client()
     if client is None:
         raise SocialImportError("screening_unavailable", "Recipe safety check is unavailable. Try again later.", 503)
-    recipe = _extract_caption(source.url, caption, source.name, None, client)
+    try:
+        recipe = _extract_caption(source.url, caption, source.name, None, client)
+    except SocialImportError as error:
+        if error.code != "no_recipe_found":
+            raise
+        followed = follow_creator_link(caption, None, source.url, source.name, client)
+        if followed is None:
+            raise
+        followed.setdefault("warnings", [])
+        return followed
+    recipe = follow_creator_link(caption, recipe, source.url, source.name, client) or recipe
     recipe.setdefault("ingredients", [])
     recipe.setdefault("instructions", [])
     return recipe
