@@ -201,9 +201,7 @@ struct ShareImportClient {
     }
 
     static func isReelLink(_ url: URL) -> Bool {
-        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased(),
-              host == "instagram.com" || host.hasSuffix(".instagram.com") else { return false }
-        return url.pathComponents.contains("reel")
+        ReelLocalCover.isReelLink(url)
     }
 
     private func importReel(link: URL) async throws -> SharedRecipe {

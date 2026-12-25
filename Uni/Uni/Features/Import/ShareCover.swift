@@ -50,3 +50,27 @@ final class ShareCoverLoader {
         return await task.value
     }
 }
+
+nonisolated struct ReelLocalCover: Sendable, Equatable {
+    var thumbnail: Data?
+    var frame: Data?
+
+    static let none = ReelLocalCover()
+
+    static func isReelLink(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased(),
+              host == "instagram.com" || host.hasSuffix(".instagram.com") else { return false }
+        return url.pathComponents.contains("reel")
+    }
+
+    static func fetch(link: URL) async -> ReelLocalCover {
+        let fetched = try? await ReelFetcher().fetch(link: link) { result -> ReelLocalCover in
+            var frame: Data?
+            if let media = try? result.media.get(), let first = media.frameURLs.first {
+                frame = try? Data(contentsOf: first)
+            }
+            return ReelLocalCover(thumbnail: result.thumbnail, frame: frame)
+        }
+        return fetched ?? .none
+    }
+}

@@ -148,7 +148,11 @@ final class RecipeImportViewModel {
 
     private var activeRequestID: UUID?
 
-    func start(using store: RecipeStore, readPhoto: (@MainActor () async throws -> String)? = nil) async {
+    func start(
+        using store: RecipeStore,
+        readPhoto: (@MainActor () async throws -> String)? = nil,
+        reelCover: @escaping @Sendable (URL) async -> ReelLocalCover = { await ReelLocalCover.fetch(link: $0) }
+    ) async {
         let requestURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
         let requestText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let usesText = importingText
@@ -216,6 +220,26 @@ final class RecipeImportViewModel {
                 } catch {
                     preparedCoverWarning = "Cover image"
                 }
+            }
+            guard activeRequestID == requestID, !Task.isCancelled else { return }
+            if preparedCover == nil, !usesText, readPhoto == nil,
+               let link = URL(string: requestURL), ReelLocalCover.isReelLink(link) {
+                let local = await reelCover(link)
+                guard activeRequestID == requestID, !Task.isCancelled else { return }
+                let outcome = await ShareCover.resolve(
+                    thumbnail: local.thumbnail,
+                    frame: local.frame,
+                    remote: nil,
+                    prepare: { data in
+                        try CoverUpload.prepareImportedCover(
+                            data: data,
+                            contentTypes: [ShareCover.contentType(of: data)],
+                            sourceURL: imported.sourceURL
+                        )
+                    }
+                )
+                preparedCover = outcome.data
+                preparedCoverWarning = outcome.data == nil ? "Cover image" : nil
             }
             guard activeRequestID == requestID, !Task.isCancelled else { return }
             // Superseded cover requests cannot overwrite the next import.

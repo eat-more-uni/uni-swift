@@ -838,6 +838,40 @@ struct RecipeStoreTests {
         #expect(!ImportFailure(code: "no_recipe_found", message: "missing").isRetryable)
     }
 
+    @Test func reel_import_without_server_cover_warns_when_no_local_cover() async {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ImportAndSaveURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://www.instagram.com/reel/abc123/"
+        await importer.start(using: store, reelCover: { _ in .none })
+
+        #expect(importer.result != nil)
+        #expect(importer.coverData == nil)
+        #expect(importer.coverWarning == "Cover image")
+    }
+
+    @Test func reel_import_asks_for_local_cover_only_for_reel_links() async {
+        let store = RecipeStore(
+            apiClient: apiClient(protocolClass: ImportAndSaveURLProtocol.self)
+        )
+        let importer = RecipeImportViewModel()
+        importer.url = "https://example.com/toast"
+        await importer.start(using: store, reelCover: { _ in
+            Issue.record("Non-reel links must not fetch a reel cover")
+            return .none
+        })
+
+        #expect(importer.coverWarning == nil)
+    }
+
+    @Test func recognizes_instagram_reel_links() throws {
+        #expect(ReelLocalCover.isReelLink(try #require(URL(string: "https://www.instagram.com/reel/abc/"))))
+        #expect(!ReelLocalCover.isReelLink(try #require(URL(string: "http://www.instagram.com/reel/abc/"))))
+        #expect(!ReelLocalCover.isReelLink(try #require(URL(string: "https://example.com/reel/abc/"))))
+        #expect(!ReelLocalCover.isReelLink(try #require(URL(string: "https://www.instagram.com/p/abc/"))))
+    }
+
     @Test func imported_editor_save_posts_draft() async throws {
         ImportAndSaveURLProtocol.recipeRequestBody = nil
         let store = RecipeStore(
