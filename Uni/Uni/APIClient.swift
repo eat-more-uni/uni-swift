@@ -263,8 +263,6 @@ nonisolated struct ImportFailure: Error, Equatable {
         "multiple_recipes",
         "post_unavailable",
         "social_unavailable",
-        "social_caption_required",
-        "social_caption_format",
         "unsupported_social_link",
         "web_unavailable",
         "unsafe_source",
@@ -277,6 +275,10 @@ nonisolated struct ImportFailure: Error, Equatable {
 
     let code: String
     let message: String
+
+    var pointsToTextImport: Bool {
+        ["site_blocked", "no_recipe_found", "social_unavailable", "post_unavailable"].contains(code)
+    }
 
     var isRetryable: Bool {
         ["fetch_failed", "timeout", "upstream_error", "screening_unavailable"].contains(code)
