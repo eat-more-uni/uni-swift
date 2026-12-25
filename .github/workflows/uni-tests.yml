@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   uni-tests:
-    runs-on: [self-hosted, macOS, uni]
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -24,11 +24,14 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: python3 scripts/check_rules.py uni-tests --base "origin/$BASE_REF"
+      - name: Select the pinned Xcode
+        if: steps.scope.outputs.run == 'true'
+        run: sudo xcode-select -s "/Applications/Xcode_$(tr -d '[:space:]' < .xcode-version).app"
       - name: Run the fast suite
         if: steps.scope.outputs.run == 'true'
         env:
           UNI_VERIFY_OUTPUT: ${{ runner.temp }}/uni-tests
-        run: caffeinate -dims scripts/verify-ios
+        run: scripts/verify-ios
       - uses: actions/upload-artifact@v4
         if: always() && steps.scope.outputs.run == 'true'
         with:

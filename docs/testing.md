@@ -5,7 +5,7 @@ suites run on each PR.
 
 | Suite | What runs | Data | Where | When |
 |---|---|---|---|---|
-| **Uni Tests** (fast) | Every Swift unit test and every UI journey | Fixtures and stubs; no network, no database, no credentials | GitHub Actions on the owner's Mac (self-hosted runner `uni`) | Each PR update |
+| **Uni Tests** (fast) | Every Swift unit test and every UI journey | Fixtures and stubs; no network, no database, no credentials | GitHub Actions (macOS) | Each PR update |
 | **Checks** | Backend pytest, Xcode Cloud script tests, share-extension JS tests | Fakes (`operations/tests/fake_supabase.py`) and saved pages | GitHub Actions (Linux) | Each PR update and push to `main` |
 | **Integration** | SQL tests (RLS, constraints) against a database rebuilt from `supabase/migrations` | Local Supabase (`supabase start`) | GitHub Actions (Linux, Docker) | Each PR update and push to `main` |
 
@@ -181,12 +181,11 @@ Supabase GitHub integration, so a migration is live as soon as its PR merges.
 
 ## Uni Tests runner
 
-The **Uni Tests** workflow runs `scripts/verify-ios` on a self-hosted GitHub
-Actions runner labelled `uni` on the owner's Mac. The Mac must be awake, with the
-Xcode in `.xcode-version` selected. While it is offline the job stays queued, and
-GitHub fails it after 24 hours. Run the runner under a separate macOS user,
-because it executes code from PR branches. Screenshots are attached to the run as
-the `uni-tests-attachments` artifact for 3 days.
+The **Uni Tests** workflow runs `scripts/verify-ios` on a GitHub-hosted
+`macos-26` runner with the Xcode in `.xcode-version`. Standard runners are free
+while the repository is public. If it becomes private again, move the job to a
+self-hosted Mac first, or it draws on paid minutes. Screenshots are attached to
+the run as the `uni-tests-attachments` artifact for 3 days.
 
 ## Xcode Cloud
 
