@@ -41,6 +41,7 @@ JOURNEYS = {
     },
     "social-membership": {
         "SocialMembershipJourneyTests/testNewCookSkipsPhotoJoinsAndStartsPublic": "social-first-enrollment-defaults",
+        "SocialMembershipJourneyTests/testTaggedImportShowsCreditAndOffersNoCopy": "social-tagged-import",
         "SocialMembershipJourneyTests/testHandleCollisionReturnsToHandleThenSucceeds": "social-collision-recovered",
         "SocialMembershipJourneyTests/testFailedSaveKeepsDraftAndRecovers": "social-save-recovered-kitchen",
         "SocialMembershipJourneyTests/testDecliningRulesJoinsNothingAndResumesTheDraftOnce": "social-declined-kitchen",
@@ -56,6 +57,7 @@ JOURNEYS = {
         "SocialMembershipJourneyTests/testBlockedCookShowsNoActionsAndNoLists": "social-cook-blocked",
         "SocialMembershipJourneyTests/testOwnProfileUsesSameSegments": "social-own-segments",
         "SocialMembershipJourneyTests/testNoPendingBadgeAfterLastRequestHandled": "social-no-badge",
+        "SocialMembershipJourneyTests/testHiddenRecipeMealsShowLabelsWithoutLinks": "social-hidden-recipe",
     },
 }
 RUN_ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError)

@@ -5,7 +5,7 @@ This is the browse, bookmark, and copy checklist. The [meal photo publisher](soc
 ## Before installing a test build
 
 - Use a staging Supabase project with the migration and synthetic, explicitly public recipes, cooks and meal photos. Include two eligible accounts and one account that has not enrolled. For a full shelf, seed eight newest meals plus older meals from six distinct recipes not shown in those first eight.
-- `UNI_SOCIAL_FEED` defaults to `NO`. A staging archive built with `UNI_SOCIAL_FEED = YES` reveals Feed, Profile → Meals, and Kitchen → Folders → Saved. The client flag is **not** a backend access control. After the migration, only eligible members can read social records, whatever the app flag says; rollout starts `disabled`, so nobody is eligible until the allowlist is set.
+- `UNI_SOCIAL_FEED` defaults to `NO`. A staging archive built with `UNI_SOCIAL_FEED = YES` reveals Feed, Profile → Meals, and Kitchen → Folders → Saved. The client flag is **not** a backend access control. After the migration, only eligible members can read social records, whatever the app flag says; the rollout migrates to `open` (rules version 1), so every signed-in, non-anonymous account can enroll and then becomes eligible. To close it, set `uni_social_private.rollout` to `disabled` (see [Social access](social-access.md#rollout-default-and-rollback)).
 - Record the TestFlight build number and commit here or on the companion test card once a build is available. No build has been issued for this draft.
 
 ## Check on a phone
