@@ -1,12 +1,11 @@
-checks = ["Uni | Uni Tests", "checks", "integration"]
+checks = ["uni-tests", "checks", "integration"]
 check_rules = ".github/check-rules.json"
 block_label = "needs-human-review"
 verify = "python3 scripts/verify_uni.py"
 verify_skill = ".agents/skills/verify-uni"
 notes = """
-Uni notes: this server cannot build Swift, so Xcode Cloud checks the pushed commit. Run the host tests that apply (docs/testing.md). \
-For a failed Xcode Cloud check, read its issues with \
-`python3 -I /opt/data/profiles/code-bot-daedalus/bin/asc.py /v1/ciBuildActions/<action id from the check URL>/issues?limit=50`."""
+Uni notes: this server cannot build Swift, so the uni-tests workflow on a GitHub macOS runner checks the pushed commit. Run the host tests that apply (docs/testing.md). \
+For a failed uni-tests check, read its log with `gh run view --job <job id from the check URL> --log-failed`."""
 
 [deploy]
 check = "Supabase Preview"

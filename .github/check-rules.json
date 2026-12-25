@@ -6,8 +6,10 @@
     ".gitignore"
   ],
   "checks": {
-    "Uni | Uni Tests": [
+    "uni-tests": [
       "Uni/**",
+      "scripts/verify-ios",
+      ".github/workflows/uni-tests.yml",
       ".xcode-version"
     ],
     "checks": [

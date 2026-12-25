@@ -11,6 +11,12 @@
 - The current publish/preview RPC signatures are unchanged. Both recheck the actor in the database even when called by the service. Only eligible linked recipes can be used for a new publication. The Operations service checks access before using its secret key. An in-flight upload can leave a staged photo if access closes before publication; it has no readable meal row.
 - iOS checks the decision on foreground and every 30 seconds while active, when the existing build gate permits it. Account transitions, leaving the active scene, and a denied or failed check remove the prior social view state. Kitchen access does not depend on this decision. P1 owns the onboarding screen; Z1 owns retiring the build gates.
 
+## Rollout default and rollback
+
+- Migration `20261225000000_open_social_rollout.sql` sets `uni_social_private.rollout` to `open` with `rules_version = 1`. A fresh or migrated database therefore returns `needs_enrollment` to every signed-in, non-anonymous account, and enrollment makes it eligible. The app flag `UNI_SOCIAL_FEED` only hides the UI; it does not control this.
+- To roll back, run `update uni_social_private.rollout set mode = 'disabled' where singleton;` (or `allowlist` with allowlisted user IDs). Access stops on the next request and Kitchen is unaffected. Existing profiles and enrollments are kept.
+- Before rollout, confirm no signed URLs are outstanding and the report, block and account-deletion work is in place.
+
 ## Try it locally
 
 Use only a dedicated local Supabase project and a dedicated simulator and build directory. If another project uses the repository defaults, assign a distinct `project_id` and unused local ports in your disposable worktree before running either script. Do not use a hosted project or a shared database.
