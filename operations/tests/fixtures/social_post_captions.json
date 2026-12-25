@@ -29,7 +29,7 @@
         {"text": "miso", "quantity": "1", "unit": "tsp"}
       ],
       "instructions": ["Warm the rice.", "Stir in the miso."],
-      "warnings": ["missing_image", "missing_yield", "caption_text_omitted"]
+      "warnings": ["missing_image", "missing_yield"]
     }
   }
 ]

@@ -87,60 +87,31 @@ def test_share_link_imports_the_fetched_caption(fixture, monkeypatch, caplog):
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
-def test_direct_url_and_pasted_caption_fallback(fixture, caplog, monkeypatch):
+def test_disabled_fetching_points_to_import_text_and_never_parses_locally(fixture, monkeypatch):
     monkeypatch.delenv("SOCIAL_EGRESS_VERIFIED")
-    url, caption = fixture["url"], fixture["caption"]
-    link = post("import", {"url": url, "shared_text": caption})
-    assert link.status_code == 422
-    assert link.json()["code"] == "social_caption_required"
-    assert "Paste the written recipe" in link.json()["message"]
-
-    result = post("import/text", {"source_url": url, "text": caption, "image_url": "https://example.com/cover.jpg"})
-    assert result.status_code == 200
-    assert result.json() == fixture["recipe"]
-    assert fixture["recipe"]["title"] not in caplog.text
-    assert "synthetic" not in caplog.text
+    result = post("import", {"url": fixture["url"], "shared_text": fixture["caption"]})
+    assert (result.status_code, result.json()["code"]) == (422, "social_unavailable")
+    assert "Import text" in result.json()["message"]
+    assert not hasattr(imports, "import_pasted_caption")
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
-@pytest.mark.parametrize(("text", "present", "warning"), [
-    ("Ingredients:\n• Salt to taste", "ingredients", "missing_instructions"),
-    ("Instructions:\n1. Season to taste.", "instructions", "missing_ingredients"),
-])
-def test_partial_captions_never_fill_missing_fields(fixture, text, present, warning):
-    result = post("import/text", {"source_url": fixture["url"], "text": text})
-    assert result.status_code == 200
-    assert result.json()[present]
-    assert warning in result.json()["warnings"]
-    assert "missing_title" in result.json()["warnings"]
-    assert "title" not in result.json()
-    assert warning.removeprefix("missing_") not in result.json()
+def test_pasted_social_text_is_screened_before_extraction(fixture, monkeypatch):
+    events = []
 
+    def screen(**kwargs):
+        events.append("decision")
+        raise RuntimeError("screening unavailable")
 
-@pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
-def test_detached_unmarked_recipe_text_is_omitted_with_warning(fixture):
-    text = "Toast\nIngredients:\nBread\n#breakfast\nButter\nSteps:\nToast the bread.\n\nSpread the butter."
-    result = post("import/text", {"source_url": fixture["url"], "text": text})
-    assert result.status_code == 200
-    recipe = result.json()
-    assert recipe["ingredients"] == [{"text": "Bread"}]
-    assert recipe["instructions"] == ["Toast the bread."]
-    assert "caption_text_omitted" in recipe["warnings"]
-
-
-@pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
-@pytest.mark.parametrize(("text", "code", "status"), [
-    ("  \n", "no_recipe_found", 422),
-    ("Full recipe in the video! #dinner", "no_recipe_found", 422),
-    ("Ingredients:\n#food\nMethod:\n", "no_recipe_found", 422),
-    ("Ingredients:\nSalt\nDirections:\nMix.\n\nIngredients:\nPepper", "social_caption_format", 422),
-    ("a" * 8_001, "too_large", 413),
-])
-def test_missing_or_unsupported_content_does_not_make_a_draft(fixture, text, code, status):
-    result = post("import/text", {"source_url": fixture["url"], "text": text})
-    assert result.status_code == status
-    assert result.json()["code"] == code
-    assert "ingredients" not in result.json()
+    client, responses = client_for(social_import.CaptionRecipeExtraction(
+        recipe_count="one", title="Toast", ingredients=["2 cups flour"], instructions=["Bake."],
+    ))
+    client.decisions.create = screen
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: client))
+    result = post("import/text", {"source_url": fixture["url"], "text": fixture["caption"]})
+    assert (result.status_code, result.json()["code"]) == (503, "screening_unavailable")
+    assert events == ["decision"]
+    assert responses.calls == []
 
 
 @pytest.mark.parametrize("url", [
@@ -155,13 +126,9 @@ def test_missing_or_unsupported_content_does_not_make_a_draft(fixture, text, cod
     "http://www.tiktok.com/@uni_fixture/video/9000000000000000001",
 ])
 def test_unsupported_links_never_reach_the_website_importer(url):
-    for path, body in (
-        ("import", {"url": url}),
-        ("import/text", {"source_url": url, "text": FIXTURES[0]["caption"]}),
-    ):
-        result = post(path, body)
-        assert result.status_code == 422
-        assert result.json()["code"] == "unsupported_social_link"
+    result = post("import", {"url": url})
+    assert result.status_code == 422
+    assert result.json()["code"] == "unsupported_social_link"
 
 
 @pytest.mark.parametrize("target", [entry["url"].split("#")[0] for entry in FIXTURES])
@@ -230,7 +197,7 @@ def test_social_share_does_not_follow_other_hosts(target):
 
 
 @pytest.mark.parametrize("metadata", [{}, {"description": "Recipe in the video", "source_url": FIXTURES[0]["recipe"]["source_url"]}, None])
-def test_missing_caption_or_unavailable_post_falls_back(monkeypatch, metadata):
+def test_missing_caption_or_unavailable_post_points_to_import_text(monkeypatch, metadata):
     monkeypatch.delenv("OPENAI_API_KEY")
 
     def acquire(_url):
@@ -243,11 +210,11 @@ def test_missing_caption_or_unavailable_post_falls_back(monkeypatch, metadata):
     result = post("import", {"url": url})
     if metadata and metadata.get("description"):
         assert (result.status_code, result.json()["code"]) == (503, "screening_unavailable")
+    elif metadata is None:
+        assert (result.status_code, result.json()["code"]) == (422, "post_unavailable")
     else:
-        assert (result.status_code, result.json()["code"]) == (422, "social_caption_required")
-    pasted = post("import/text", {"source_url": url, "text": FIXTURES[0]["caption"]})
-    assert pasted.status_code == 200
-    assert pasted.json()["source_url"] == url
+        assert (result.status_code, result.json()["code"]) == (422, "no_recipe_found")
+        assert "Import text" in result.json()["message"]
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
@@ -368,12 +335,6 @@ def test_share_worker_resolves_under_socket_guard_and_returns_source_url(monkeyp
     assert connected == [("93.184.216.34", 443)]
 
 
-def test_caption_import_is_authenticated():
-    app.dependency_overrides.pop(current_user)
-    result = post("import/text", {"source_url": FIXTURES[0]["url"], "text": FIXTURES[0]["caption"]})
-    assert result.status_code == 401
-
-
 def test_other_direct_post_shapes_and_exact_hostname():
     instagram = caption_source("https://www.instagram.com/p/UniFixture_01/")
     tiktok = caption_source("https://www.tiktok.com/@uni_fixture/photo/9000000000000000002")
@@ -385,7 +346,7 @@ def test_other_direct_post_shapes_and_exact_hostname():
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
 @pytest.mark.parametrize(("egress", "caption", "logged"), [
     (None, "unused", "error=fetch_disabled"),
-    ("1", "", "error=no_recipe_found detail=No usable recipe caption was found."),
+    ("1", "", "error=no_recipe_found detail=No recipe was found in this post. Use Import text to paste the recipe."),
 ])
 def test_failed_caption_import_logs_the_reason_without_the_link(fixture, egress, caption, logged, monkeypatch, caplog):
     if egress is None:
