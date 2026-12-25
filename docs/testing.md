@@ -182,7 +182,7 @@ Supabase GitHub integration, so a migration is live as soon as its PR merges.
 ## Uni Tests runner
 
 The **Uni Tests** workflow runs `scripts/verify-ios` on a GitHub-hosted
-`macos-26-intel` runner with the Xcode in `.xcode-version`. Standard runners are free
+`macos-26` runner with the Xcode in `.xcode-version`. Standard runners are free
 while the repository is public. If it becomes private again, move the job to a
 self-hosted Mac first, or it draws on paid minutes. Screenshots are attached to
 the run as the `uni-tests-attachments` artifact for 3 days.
