@@ -109,7 +109,7 @@ def acquire_metadata(url: str) -> dict[str, Any]:
             logger.info("social_import stage=metadata duration_ms=%d", (time.monotonic() - started) * 1000)
         if completed.returncode != 0:
             raise SocialImportError(
-                "post_unavailable", "We couldn't access this public post. Try a different post or create manually."
+                "post_unavailable", "We couldn't access this public post. Try again, or use Import text to paste the recipe."
             )
         if output.tell() > MAX_METADATA_BYTES:
             raise SocialImportError("too_large", "That post's metadata is too large.", 413)
@@ -151,7 +151,9 @@ def import_post_caption(source: CaptionSource, make_client: Callable[[], Any | N
     metadata = acquire_metadata(source.url)
     caption = metadata.get("description")
     if not isinstance(caption, str) or not caption.strip() or len(caption) > MAX_CAPTION_CHARS:
-        raise CaptionImportError("no_recipe_found", "No usable recipe caption was found.")
+        raise CaptionImportError(
+            "no_recipe_found", "No recipe was found in this post. Use Import text to paste the recipe."
+        )
     if source.is_share_link:
         resolved_url = metadata.get("source_url")
         resolved = caption_source(resolved_url) if isinstance(resolved_url, str) else None
@@ -190,7 +192,7 @@ def import_social_caption(url: str, openai_client: Any) -> dict[str, Any]:
     metadata = acquire_metadata(acquisition_url)
     caption = metadata.get("description")
     if not isinstance(caption, str) or not caption.strip():
-        raise SocialImportError("no_recipe_found", "No usable recipe caption was found. Create it manually.")
+        raise SocialImportError("no_recipe_found", "No usable recipe caption was found. Use Import text to paste the recipe.")
     if len(caption) > MAX_CAPTION_CHARS:
         raise SocialImportError("too_large", "That caption is too long to import.", 413)
 
@@ -219,11 +221,11 @@ def _extract_caption(
     response = outcome.response
     extraction = getattr(response, "output_parsed", None)
     if getattr(response, "status", None) != "completed" or extraction is None:
-        raise SocialImportError("extraction_failed", "We couldn't read that caption. Create it manually.")
+        raise SocialImportError("extraction_failed", "We couldn't read that caption. Use Import text to paste the recipe.")
     if extraction.recipe_count == "multiple":
-        raise SocialImportError("multiple_recipes", "This post has several recipes. Create one manually.")
+        raise SocialImportError("multiple_recipes", "This post has several recipes. Use Import text to paste one of them.")
     if extraction.recipe_count == "none":
-        raise SocialImportError("no_recipe_found", "No recipe was found in the caption. Create it manually.")
+        raise SocialImportError("no_recipe_found", "No recipe was found in the caption. Use Import text to paste the recipe.")
 
     ingredients = verified_snippets(extraction.ingredients, caption)
     instructions = verified_snippets(extraction.instructions, caption)
@@ -231,7 +233,7 @@ def _extract_caption(
     title = title_snippets[0] if title_snippets else None
     notes = verified_snippets(extraction.notes, caption)
     if not ingredients and not instructions:
-        raise SocialImportError("no_recipe_found", "No recipe was found in the caption. Create it manually.")
+        raise SocialImportError("no_recipe_found", "No recipe was found in the caption. Use Import text to paste the recipe.")
 
     result: dict[str, Any] = {"source_url": url}
     warnings: list[str] = []

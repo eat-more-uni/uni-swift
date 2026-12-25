@@ -254,32 +254,23 @@ struct ImportModelHarness {
         for fixture in fixtures {
             let model = RecipeImportViewModel()
             let store = RecipeStore()
-            let needsCaption = RecipeError.importFailed(ImportFailure(code: "social_caption_required", message: "Paste the caption"))
-            store.extract = { throw needsCaption }
+            let noRecipe = RecipeError.importFailed(ImportFailure(code: "no_recipe_found", message: "Use Import text"))
+            store.extract = { throw noRecipe }
             model.url = " \(fixture.url) "
             model.text = "Unrelated text"
             await model.start(using: store)
-            check(model.isSocialCaption && model.importingText && model.text.isEmpty && model.failure == nil
-                    && model.result == nil && !model.isImporting && store.texts.isEmpty,
-                  "\(fixture.platform) link requests caption without a draft")
-            check(model.socialPostLink?.query == nil && model.socialPostLink?.fragment == nil
-                    && model.socialPostLink?.host() != nil,
-                  "\(fixture.platform) source can be opened without tracking parameters")
-            model.text = fixture.caption
-            store.extract = {
-                throw RecipeError.importFailed(ImportFailure(code: "no_recipe_found", message: "Cannot read caption"))
-            }
-            await model.start(using: store)
-            check(model.result == nil && model.failure?.code == "no_recipe_found",
-                  "\(fixture.platform) empty result never offers a fabricated draft")
+            check(model.failure?.code == "no_recipe_found" && !model.importingText && model.result == nil
+                    && !model.isImporting && store.texts.isEmpty,
+                  "\(fixture.platform) link with no recipe fails without a caption form or draft")
             model.switchToText()
-            check(model.text == fixture.caption && model.isSocialCaption && model.failure == nil,
-                  "\(fixture.platform) edit retains caption and source for retry")
+            check(model.importingText && model.failure == nil && model.url.contains(fixture.url),
+                  "\(fixture.platform) failure can move to standalone text import")
+            model.text = fixture.caption
             store.extract = { fixture.recipe }
             await model.start(using: store)
             let draft = model.result?.draft
             check(store.texts.last?.text == fixture.caption && store.texts.last?.source == fixture.url,
-                  "\(fixture.platform) caption uses existing text request with source link")
+                  "\(fixture.platform) pasted text uses the existing text request")
             check(draft?.status == .draft && draft?.title == fixture.recipe.title
                     && draft?.sourceURL == fixture.recipe.sourceURL && draft?.sourceName == fixture.recipe.sourceName
                     && draft?.ingredients.map(\.text) == fixture.recipe.ingredients.map(\.text)
@@ -287,37 +278,32 @@ struct ImportModelHarness {
                     && draft?.instructions.map(\.text) == fixture.recipe.instructions
                     && model.coverData == nil && !model.isImporting,
                   "\(fixture.platform) model maps the exact recipe into the existing unsaved draft")
-            let omissionNotice = "Some caption lines (compare with the original)"
-            check(model.result?.warningMessages.contains(omissionNotice) == (fixture.platform == "Instagram"),
-                  "\(fixture.platform) import summary flags only ambiguous caption text")
             model.reset()
-            check(!model.isSocialCaption && model.socialPostLink == nil && model.url.isEmpty && model.result == nil,
-                  "\(fixture.platform) start over clears caption and attribution")
+            check(model.url.isEmpty && model.text.isEmpty && model.result == nil && model.failure == nil,
+                  "\(fixture.platform) start over clears the import")
 
             let gate = Gate()
-            store.extract = { await gate.wait(); throw needsCaption }
+            store.extract = { await gate.wait(); throw noRecipe }
             model.url = fixture.url
             let cancelled = Task { await model.start(using: store) }
             await gate.waitUntilEntered()
             model.cancel()
             gate.release()
             await cancelled.value
-            check(!model.isSocialCaption && model.failure == nil && model.result == nil,
-                  "\(fixture.platform) cancellation ignores late caption request")
+            check(model.failure == nil && model.result == nil,
+                  "\(fixture.platform) cancellation ignores a late failure")
 
             let resetGate = Gate()
-            store.extract = { throw needsCaption }
-            await model.start(using: store)
-            model.text = fixture.caption
+            model.url = fixture.url
             store.extract = { await resetGate.wait(); return fixture.recipe }
             let resetRequest = Task { await model.start(using: store) }
             await resetGate.waitUntilEntered()
             model.reset()
             resetGate.release()
             await resetRequest.value
-            check(!model.isSocialCaption && !model.isImporting && model.result == nil
+            check(!model.isImporting && model.result == nil
                     && model.failure == nil && model.url.isEmpty && model.text.isEmpty,
-                  "\(fixture.platform) reset cannot be overwritten by a late caption result")
+                  "\(fixture.platform) reset cannot be overwritten by a late result")
         }
         print("RESULT: \(failures) failed assertions")
         if failures != 0 { exit(1) }
