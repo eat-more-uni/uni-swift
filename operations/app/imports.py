@@ -13,7 +13,7 @@ from .page_metadata import PageMetadata, enrich_recipe, extract_page_metadata, s
 from .recipes import RecipeAPIError
 from .reel_import import MAX_BODY_BYTES, ReelImportError, ReelRequest, import_reel
 from .social_import import SocialImportError, import_post_caption, import_social_caption, social_platform
-from .social_post import CaptionImportError, CaptionSource, caption_source, import_pasted_caption
+from .social_post import CaptionImportError, CaptionSource, caption_source
 from .web_text_import import MAX_PROMPT_CHARS, WebTextImportError, import_recipe_text, import_web_text
 
 
@@ -111,20 +111,18 @@ def import_recipe(
     html: Annotated[str | FetchError | CaptionSource | None, Depends(imported_html)],
 ) -> dict[str, Any]:
     if isinstance(html, CaptionSource):
-        if os.getenv("SOCIAL_EGRESS_VERIFIED") == "1":
-            try:
-                return import_post_caption(html, _caption_model_client)
-            except (CaptionImportError, SocialImportError) as error:
-                logger.warning("social_import stage=caption error=%s detail=%s", error.code, error.message)
-                if error.code in {"unsafe_source", "screening_unavailable", "quota_exhausted", "multiple_recipes"}:
-                    raise RecipeAPIError(error.code, error.message, error.status_code) from error
-        else:
+        if os.getenv("SOCIAL_EGRESS_VERIFIED") != "1":
             logger.warning("social_import stage=caption error=fetch_disabled detail=SOCIAL_EGRESS_VERIFIED is not 1")
-        raise RecipeAPIError(
-            "social_caption_required",
-            "Uni couldn’t import a recipe from this post’s caption. Paste the written recipe in Uni instead.",
-            422,
-        )
+            raise RecipeAPIError(
+                "social_unavailable",
+                "Import from this social site is not available yet. Use Import text to paste the recipe.",
+                422,
+            )
+        try:
+            return import_post_caption(html, _caption_model_client)
+        except (CaptionImportError, SocialImportError) as error:
+            logger.warning("social_import stage=caption error=%s detail=%s", error.code, error.message)
+            raise RecipeAPIError(error.code, error.message, getattr(error, "status_code", 422)) from error
     platform = social_platform(request.url)
     if platform:
         if os.getenv("SOCIAL_EGRESS_VERIFIED") != "1" or platform not in LEGACY_SOCIAL_PLATFORMS:
@@ -210,12 +208,6 @@ def import_text_recipe(request: TextImportRequest, authenticated: Authenticated)
         raise RecipeAPIError("too_large", "Recipe text is too long. Select a shorter excerpt.", 413)
     if request.source_url and (len(request.source_url) > 2048 or not request.source_url.startswith(("https://", "http://"))):
         raise RecipeAPIError("invalid_url", "Enter a valid source URL.", 422)
-    if request.source_url and (source := _caption_source(request.source_url)):
-        # Only the explicitly supplied text participates; ignore cover hints.
-        try:
-            return import_pasted_caption(request.text, source)
-        except CaptionImportError as error:
-            raise RecipeAPIError(error.code, error.message, 422) from error
     if os.getenv("IMPORT_DEBUG_LOG_TEXT") == "1":
         logger.warning("text_import source_url_present=%s shared_text=%r", bool(request.source_url), request.text)
     client = None
