@@ -11,8 +11,12 @@ declare
   result jsonb;
 begin
   if page_size is null or page_size not between 1 and 50
-      or feed_mode is null or feed_mode not in ('feed', 'meals', 'recipes') then
+      or feed_mode is null or feed_mode not in ('feed', 'meals', 'recipes', 'shelf') then
     raise invalid_parameter_value using message = 'Invalid feed page';
+  end if;
+
+  if after_cursor = 'null'::jsonb then
+    after_cursor := null;
   end if;
 
   if after_cursor is null then
@@ -27,8 +31,8 @@ begin
     exception when others then
       raise invalid_parameter_value using message = 'Invalid feed cursor';
     end;
-    if boundary is null or cursor_tier not in (0, 1) or cursor_time is null
-        or cursor_kind not in ('meal', 'recipe') or cursor_id is null then
+    if boundary is null or cursor_tier is null or cursor_tier not in (0, 1) or cursor_time is null
+        or cursor_kind is null or cursor_kind not in ('meal', 'recipe') or cursor_id is null then
       raise invalid_parameter_value using message = 'Invalid feed cursor';
     end if;
   end if;
@@ -40,7 +44,7 @@ begin
         'recipe', jsonb_build_object('state', v.state, 'id', v.recipe_id, 'title', v.title)) as detail
     from public.social_meals m
     join public.social_meal_recipes v on v.meal_id = m.id
-    where feed_mode <> 'recipes' and m.posted_at <= boundary
+    where feed_mode not in ('recipes', 'shelf') and m.posted_at <= boundary
       and (author_id is null or m.profile_id = author_id)
       and exists (select 1 from public.social_recipes r where r.id = m.recipe_id)
     union all
@@ -63,11 +67,12 @@ begin
   ), page as (
     select t.*, row_number() over (order by t.tier, t.event_at desc, t.kind, t.id desc) as ordinal
     from tiered t
-    where after_cursor is null
-      or t.tier > cursor_tier
-      or (t.tier = cursor_tier and (t.event_at < cursor_time
-        or (t.event_at = cursor_time and (t.kind > cursor_kind
-          or (t.kind = cursor_kind and t.id < cursor_id)))))
+    where (feed_mode <> 'shelf' or t.tier = 1)
+      and (after_cursor is null
+        or t.tier > cursor_tier
+        or (t.tier = cursor_tier and (t.event_at < cursor_time
+          or (t.event_at = cursor_time and (t.kind > cursor_kind
+            or (t.kind = cursor_kind and t.id < cursor_id))))))
     order by t.tier, t.event_at desc, t.kind, t.id desc
     limit page_size + 1
   )

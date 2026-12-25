@@ -58,6 +58,8 @@ select pg_temp.g1_viewer(2);
 select throws_ok($$select public.social_feed_page(0)$$, '22023', null, 'a page needs a positive size');
 select throws_ok($$select public.social_feed_page(51)$$, '22023', null, 'a page has a size cap');
 select throws_ok($$select public.social_feed_page(5, '{"tier":9}'::jsonb)$$, '22023', null, 'a malformed cursor is rejected');
+select throws_ok(format($f$select public.social_feed_page(5, '{"as_of":"2026-01-01T00:00:00Z","t":"2026-01-01T00:00:00Z","id":"%s"}'::jsonb)$f$, pg_temp.g1_id(5, 1)), '22023', null, 'a cursor without tier and kind is rejected');
+select throws_ok($$select public.social_feed_page(5, null, null, 'bogus')$$, '22023', null, 'an unknown feed mode is rejected');
 
 create temp table g1_pages (n integer primary key, page jsonb);
 grant all on g1_pages to authenticated;
@@ -74,6 +76,7 @@ select is((select page->'next_cursor' from g1_pages where n = 4), 'null'::jsonb,
 select is(pg_temp.g1_keys(public.social_feed_page(50)),
   'meal:03:friends,meal:01:friends,recipe:02:friends,recipe:06:public,meal:05:public,recipe:04:public,recipe:05:public',
   'one page holds the same items in the same order, once each');
+select is(pg_temp.g1_keys(public.social_feed_page(50, 'null'::jsonb)), pg_temp.g1_keys(public.social_feed_page(50)), 'a JSON null cursor reads the first page');
 select is((select count(*) from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(4, 1)::text), 0::bigint, 'the paired recipe is never a standalone card');
 select is((select count(*) from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' in (pg_temp.g1_id(5, 6)::text, pg_temp.g1_id(5, 7)::text, pg_temp.g1_id(4, 7)::text)), 0::bigint, 'a friends-only meal of a non-friend and a blocked cook are hidden');
 select is((select i->'recipe'->>'state' from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(5, 3)::text), 'readable', 'the meal card carries its recipe link state');
@@ -100,6 +103,39 @@ select pg_temp.g1_viewer(2);
 select is((select count(*) from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(5, 5)::text), 0::bigint, 'narrowing an audience removes the meal from a nonfriend feed');
 select is((select count(*) from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(5, 9)::text), 1::bigint, 'another public meal using the same recipe is listed');
 select is((select count(*) from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(4, 5)::text), 1::bigint, 'a standalone public recipe stays visible while any meal uses it');
+
+reset role;
+select set_config('uni.new_social_recipes', '', true);
+select pg_temp.g1_shared_recipe(11, 3, 15);
+select pg_temp.g1_meal(13, 3, 11, 15, 'public');
+select set_config('uni.new_social_recipes', '', true);
+select pg_temp.g1_shared_recipe(8, 3, 3);
+select pg_temp.g1_shared_recipe(9, 1, 2);
+select pg_temp.g1_shared_recipe(10, 1, 1);
+update public.social_recipes set is_public = false where id in (pg_temp.g1_id(4, 8), pg_temp.g1_id(4, 9), pg_temp.g1_id(4, 10));
+select pg_temp.g1_meal(10, 3, 8, 4, 'public');
+select pg_temp.g1_meal(11, 1, 9, 5, 'friends');
+select pg_temp.g1_meal(12, 1, 10, 7, 'friends');
+update public.social_meals set recipe_title_disclosed = true where id = pg_temp.g1_id(5, 11);
+set local role authenticated;
+select pg_temp.g1_viewer(2);
+
+select is((select i->'recipe'->>'state' from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(5, 10)::text), 'unavailable', 'a private recipe on a public meal is unavailable on the feed card');
+select is((select i->'recipe'->>'id' from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(5, 10)::text), null::text, 'an unavailable feed card leaks no recipe id');
+select is((select i->'recipe'->>'title' from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(5, 10)::text), null::text, 'an unavailable feed card leaks no recipe title');
+select is((select i->'recipe'->>'state' from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(5, 11)::text), 'title_only', 'a disclosed private title is title-only on the feed card');
+select is((select i->'recipe'->>'title' from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(5, 11)::text), 'G1 recipe 9', 'the disclosed title is shown on the feed card');
+select is((select i->'recipe'->>'id' from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(5, 11)::text), null::text, 'a title-only feed card leaks no recipe id');
+select is((select i->'recipe'->>'state' from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(5, 12)::text), 'unavailable', 'an undisclosed private recipe is unavailable to a friend on the feed card');
+select is((select i->'recipe'->>'title' from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' = pg_temp.g1_id(5, 12)::text), null::text, 'an undisclosed title stays hidden on the feed card');
+select is((select count(*) from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'id' in (pg_temp.g1_id(4, 8)::text, pg_temp.g1_id(4, 9)::text, pg_temp.g1_id(4, 10)::text)), 0::bigint, 'private recipes are never standalone cards');
+
+select is(pg_temp.g1_keys(public.social_feed_page(50, null, null, 'shelf')), 'recipe:06:public,recipe:04:public,recipe:05:public', 'the shelf holds only public nonfriend recipes that are not paired with a meal');
+select is((select count(*) from jsonb_array_elements(public.social_feed_page(50, null, null, 'shelf')->'items') i where i->>'id' = pg_temp.g1_id(4, 11)::text), 0::bigint, 'the shelf excludes a paired recipe');
+select is((select count(*) from jsonb_array_elements(public.social_feed_page(50, null, null, 'shelf')->'items') i where i->>'kind' = 'meal' or i->>'tier' = 'friends'), 0::bigint, 'the shelf has no meals and no friend posts');
+insert into g1_pages select 5, public.social_feed_page(2, null, null, 'shelf');
+select is(pg_temp.g1_keys((select page from g1_pages where n = 5)), 'recipe:06:public,recipe:04:public', 'the shelf pages from its first request');
+select is(pg_temp.g1_keys(public.social_feed_page(2, (select page->'next_cursor' from g1_pages where n = 5), null, 'shelf')), 'recipe:05:public', 'the shelf continues with its cursor');
 
 select pg_temp.g1_viewer(5);
 select is((select count(*) from jsonb_array_elements(public.social_feed_page(50)->'items') i where i->>'tier' = 'friends'), 0::bigint, 'a viewer with no friends sees only the public tier');
