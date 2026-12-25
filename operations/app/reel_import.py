@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from .creator_link import caption_links, follow_creator_link, needs_recipe
 from .import_ai import ImportAIError, MediaParts, OpenAIImportGateway
 from .ingredient_parser import parse_ingredient
+from .page_metadata import safe_image_url
 from .social_import import MAX_CAPTION_CHARS, SocialImportError, _extract_caption
 from .social_post import CaptionImportError, CaptionSource, caption_source
 
@@ -40,6 +41,7 @@ class ReelRequest(BaseModel):
     audio_base64: str | None = None
     audio_seconds: float | None = None
     frames_base64: list[str] = Field(default_factory=list, max_length=MAX_FRAMES)
+    image_url: str | None = Field(default=None, max_length=2048)
 
 
 class ReelIngredient(BaseModel):
@@ -137,7 +139,7 @@ def _parts(caption: str, transcript: str, frames: list[bytes]) -> tuple[MediaPar
     return text, visual
 
 
-def _result(extraction: ReelRecipeExtraction, source: CaptionSource) -> dict[str, Any]:
+def _result(extraction: ReelRecipeExtraction, source: CaptionSource, image_url: str | None) -> dict[str, Any]:
     ingredients: list[dict[str, Any]] = []
     for component in extraction.components:
         for item in component.ingredients:
@@ -154,7 +156,11 @@ def _result(extraction: ReelRecipeExtraction, source: CaptionSource) -> dict[str
     if not ingredients and not steps:
         raise ReelImportError("no_recipe_found", "No recipe was found in this reel.")
     result: dict[str, Any] = {"source_url": source.url, "source_name": source.name}
-    warnings = ["missing_image"]
+    warnings: list[str] = []
+    if image_url:
+        result["image_url"] = image_url
+    else:
+        warnings.append("missing_image")
     title = (extraction.title or "").strip()
     if title:
         result["title"] = title[:200]
@@ -184,6 +190,7 @@ def import_reel(
         raise ReelImportError("reel_media_disabled", "Reel media import is turned off.", 503)
     source = reel_source(request.source_url)
     frames = _frames(request)
+    image_url = safe_image_url(request.image_url, source.url)
     audio = _audio(request)
     client = make_client()
     if client is None:
@@ -193,7 +200,7 @@ def import_reel(
     try:
         if request.caption.strip():
             try:
-                caption_recipe = _extract_caption(source.url, request.caption, source.name, None, client)
+                caption_recipe = _extract_caption(source.url, request.caption, source.name, image_url, client)
                 if not needs_recipe(caption_recipe):
                     logger.info("reel_import result=caption_only")
                     return caption_recipe
@@ -206,7 +213,7 @@ def import_reel(
     recovered: dict[str, Any] | None = None
     failure: ReelImportError | None = None
     try:
-        recovered = _media_recipe(request, source, client, model, audio, frames)
+        recovered = _media_recipe(request, source, client, model, audio, frames, image_url)
     except ReelImportError as error:
         if error.code not in LINK_FOLLOW_CODES:
             raise
@@ -231,7 +238,7 @@ def import_reel(
 
 def _media_recipe(
     request: ReelRequest, source: CaptionSource, client: Any, model: str | None,
-    audio: bytes | None, frames: list[bytes],
+    audio: bytes | None, frames: list[bytes], image_url: str | None,
 ) -> dict[str, Any]:
     if audio is None or not frames:
         raise ReelImportError("media_required", "Uni needs the reel's audio and frames to import it.")
@@ -250,4 +257,4 @@ def _media_recipe(
     if extraction.recipe_count == "none":
         raise ReelImportError("no_recipe_found", "No recipe was found in this reel.")
     logger.info("reel_import result=media frames=%d", len(frames))
-    return _result(extraction, source)
+    return _result(extraction, source, image_url)

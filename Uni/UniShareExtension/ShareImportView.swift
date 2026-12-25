@@ -13,6 +13,7 @@ struct ShareImportView: View {
 
     @State private var recipe: SharedRecipe?
     @State private var cover: Data?
+    @State private var coverLoader = ShareCoverLoader()
     @State private var folders: [SharedFolder] = []
     @State private var selectedFolderID: UUID?
     @State private var saved: SharedSaveResult?
@@ -502,10 +503,9 @@ struct ShareImportView: View {
                 try? await Task.sleep(for: .milliseconds(900))
             }
             recipe = imported
-            async let availableFolders = try? client.folders()
-            async let preparedCover = try? client.cover(for: imported)
-            folders = await availableFolders ?? []
-            cover = await preparedCover
+            coverLoader.start { await client.cover(for: imported) }
+            folders = (try? await client.folders()) ?? []
+            cover = await coverLoader.outcome().data
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -517,10 +517,12 @@ struct ShareImportView: View {
         errorMessage = nil
         defer { isSaving = false }
         do {
+            let coverOutcome = await coverLoader.outcome()
             let result = try await client.save(
                 recipe,
                 folderID: selectedFolderID,
-                cover: cover
+                cover: coverOutcome.data,
+                coverWarning: coverOutcome.warning
             )
             withAnimation(reduceMotion ? nil : UniMotion.pop) {
                 saved = result

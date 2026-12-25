@@ -66,6 +66,19 @@ nonisolated struct ReelFetcher: Sendable {
         let page = ReelPage(html: String(decoding: pageBytes.data, as: UTF8.self))
         guard let caption = page.caption else { throw ReelFetchFailure.noCaption }
 
+        var thumbnail: Data?
+        if let thumbnailURL = page.thumbnailURL {
+            thumbnail = try? await download(
+                from: thumbnailURL,
+                to: nil,
+                maxBytes: limits.maxThumbnailBytes,
+                allowsHost: limits.allowsMediaHost,
+                tooLarge: .pageTooLarge,
+                unavailable: { .pageUnavailable(status: $0) }
+            ).data
+            try Task.checkCancellation()
+        }
+
         let media: Result<ReelMedia, ReelFetchFailure>
         do {
             guard let videoURL = page.videoURL else { throw ReelFetchFailure.noVideo }
@@ -93,7 +106,10 @@ nonisolated struct ReelFetcher: Sendable {
 
         let elapsed = started.duration(to: .now)
         stats.seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-        return ReelFetchResult(caption: caption, media: media, stats: stats)
+        return ReelFetchResult(
+            caption: caption, media: media, stats: stats,
+            thumbnailURL: page.thumbnailURL, thumbnail: thumbnail
+        )
     }
 
     private func validate(link: URL) throws {
