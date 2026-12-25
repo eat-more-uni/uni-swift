@@ -173,7 +173,6 @@ def import_post_caption(source: CaptionSource, make_client: Callable[[], Any | N
         followed = follow_creator_link(caption, None, source.url, source.name, client)
         if followed is None:
             raise
-        followed.setdefault("warnings", [])
         return followed
     recipe = follow_creator_link(caption, recipe, source.url, source.name, client) or recipe
     recipe.setdefault("ingredients", [])

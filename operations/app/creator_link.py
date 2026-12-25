@@ -7,7 +7,7 @@ from urllib.parse import unquote, urlsplit
 from .extract import NoRecipeFound, extract_recipe
 from .fetch import FetchError, fetch_html
 from .page_metadata import enrich_recipe, extract_page_metadata
-from .social_post import CaptionImportError, caption_platform
+from .social_post import caption_platform
 from .web_text_import import WebTextImportError, import_web_text
 
 logger = logging.getLogger(__name__)
@@ -111,7 +111,7 @@ def follow_creator_link(
         try:
             html = fetch(link)
             page = _page_recipe(html, link, client)
-        except (FetchError, WebTextImportError, CaptionImportError) as error:
+        except (FetchError, WebTextImportError) as error:
             logger.warning("creator_link result=skipped error=%s", getattr(error, "code", type(error).__name__))
             continue
         if not (page.get("ingredients") and page.get("instructions") and page.get("title")):

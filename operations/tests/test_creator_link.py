@@ -207,3 +207,37 @@ def test_reel_route_fetch_failure_keeps_the_original_error(monkeypatch) -> None:
     with pytest.raises(ReelImportError) as error:
         import_reel(request(caption=THIN_CAPTION, audio_base64=None, audio_seconds=None, frames_base64=[]), lambda: client)
     assert error.value.code == "media_required"
+
+
+def test_reel_route_follows_the_link_when_screening_finds_no_recipe(monkeypatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(creator_link, "fetch_html", fetcher(page(), calls))
+    client = FakeClient(caption_extraction=type(caption_extraction())(**EMPTY_EXTRACTION), media_extraction=media_extraction(), route="none")
+    result = import_reel(request(caption=THIN_CAPTION), lambda: client)
+    assert calls == [LINK]
+    assert result["title"] == "Creamy Toast"
+
+
+def partial_caption_extraction():
+    return type(caption_extraction())(
+        recipe_count="one", title="Toast", ingredients=["2 cups flour"], instructions=[], notes=[],
+    )
+
+
+def test_reel_route_partial_caption_without_link_keeps_the_media_error(monkeypatch) -> None:
+    monkeypatch.setattr(creator_link, "fetch_html", lambda _url: pytest.fail("fetched"))
+    client = FakeClient(caption_extraction=partial_caption_extraction())
+    with pytest.raises(ReelImportError) as error:
+        import_reel(request(caption="Toast\n2 cups flour", audio_base64=None, audio_seconds=None, frames_base64=[]), lambda: client)
+    assert error.value.code == "media_required"
+
+
+def test_reel_route_partial_caption_is_kept_when_the_link_fails(monkeypatch) -> None:
+    def failing(_url: str) -> str:
+        raise FetchFailed
+
+    monkeypatch.setattr(creator_link, "fetch_html", failing)
+    client = FakeClient(caption_extraction=partial_caption_extraction())
+    caption = f"Toast\n2 cups flour\nFull recipe: {LINK}"
+    result = import_reel(request(caption=caption, audio_base64=None, audio_seconds=None, frames_base64=[]), lambda: client)
+    assert result["title"] == "Toast"

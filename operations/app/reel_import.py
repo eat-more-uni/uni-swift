@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from .creator_link import follow_creator_link, needs_recipe
+from .creator_link import caption_links, follow_creator_link, needs_recipe
 from .import_ai import ImportAIError, MediaParts, OpenAIImportGateway
 from .ingredient_parser import parse_ingredient
 from .social_import import MAX_CAPTION_CHARS, SocialImportError, _extract_caption
@@ -212,7 +212,10 @@ def import_reel(
             raise
         failure = error
     except ImportAIError as error:
-        raise ReelImportError(error.code, error.message, error.status_code) from error
+        converted = ReelImportError(error.code, error.message, error.status_code)
+        if error.code not in LINK_FOLLOW_CODES:
+            raise converted from error
+        failure = converted
     candidate = recovered or caption_recipe
     if needs_recipe(candidate):
         followed = follow_creator_link(request.caption, candidate, source.url, source.name, client)
@@ -220,7 +223,7 @@ def import_reel(
             logger.info("reel_import result=creator_link")
             return followed
     if recovered is None and failure is not None:
-        if caption_recipe is not None:
+        if caption_recipe is not None and caption_links(request.caption):
             return caption_recipe
         raise failure
     return recovered if recovered is not None else caption_recipe
