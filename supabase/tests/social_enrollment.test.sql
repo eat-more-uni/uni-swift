@@ -26,9 +26,12 @@ select is_empty($$select name from storage.objects where bucket_id in ('social-m
   'anon cannot fetch social photos');
 reset role;
 
+select results_eq('select mode, rules_version from uni_social_private.rollout', $$values ('open'::text, 1)$$, 'migrations open the rollout');
+update uni_social_private.rollout set mode = 'disabled';
+
 set local role authenticated;
 set local request.jwt.claim.sub = 'a1000000-0000-0000-0000-000000000001';
-select is(public.social_access()->>'status', 'disabled', 'fresh migration starts dark');
+select is(public.social_access()->>'status', 'disabled', 'switching off blocks access');
 select throws_ok($$select public.enroll_social_member('s1_first', 'First', 1)$$, '42501', null, 'off blocks enrollment');
 select results_eq('select title from public.recipes', $$values ('Existing Kitchen'::text)$$, 'off leaves private Kitchen');
 reset role;
