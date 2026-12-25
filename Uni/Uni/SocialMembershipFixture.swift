@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 final class SocialMembershipFixture {
     enum Scenario: String {
-        case new, returning, member, expiringMember = "expiring-member"
+        case new, returning, member, expiringMember = "expiring-member", taggedImport = "tagged-import", hiddenRecipe = "hidden-recipe"
     }
 
     static let current: SocialMembershipFixture? = {
@@ -13,7 +13,7 @@ final class SocialMembershipFixture {
         guard let flag = arguments.firstIndex(of: "--social-fixture") else { return nil }
         guard arguments.indices.contains(flag + 1),
               let scenario = Scenario(rawValue: arguments[flag + 1])
-        else { fatalError("Expected --social-fixture new|returning|member|expiring-member") }
+        else { fatalError("Expected --social-fixture new|returning|member|expiring-member|tagged-import|hidden-recipe") }
         return SocialMembershipFixture(scenario: scenario)
     }()
 
@@ -28,7 +28,7 @@ final class SocialMembershipFixture {
 
     private init(scenario: Scenario) {
         self.scenario = scenario
-        if scenario == .member || scenario == .expiringMember {
+        if scenario == .member || scenario == .expiringMember || scenario == .taggedImport || scenario == .hiddenRecipe {
             profile = Self.profile(handle: "member_cook", name: "Member Cook", defaults: .firstEnrollment)
         }
     }
@@ -75,12 +75,69 @@ final class SocialMembershipFixture {
         }
     )
 
+    let relationshipFixture = SocialRelationshipFixture()
+
     let services = MainTabServices(
         nextImport: { nil }, savedRecipe: { nil }, clearSavedRecipe: {},
         removeImport: { _ in }, userID: { nil }, profilePhoto: { nil }
     )
 
     private(set) lazy var store = PRImportFixture.seededStore()
+
+    private static let taggedCook = SocialCook(
+        id: UUID(uuidString: "00000000-0000-0000-0000-0000000000c1")!, handle: "soup_cook", displayName: "Soup Cook"
+    )
+    private static let taggedRecipeID = UUID(uuidString: "00000000-0000-0000-0000-0000000000e1")!
+
+    var mealLoader: @MainActor (UUID?) async throws -> [SocialMeal] {
+        switch scenario {
+        case .taggedImport: return { _ in Self.taggedMeals }
+        case .hiddenRecipe: return { _ in Self.hiddenMeals }
+        default: return relationshipFixture.mealLoader
+        }
+    }
+
+    private static var hiddenMeals: [SocialMeal] {
+        let cook = "\"cook\": {\"id\": \"\(taggedCook.id.uuidString)\", \"handle\": \"soup_cook\", \"display_name\": \"Soup Cook\"}"
+        let json = """
+        [{"id": "00000000-0000-0000-0000-0000000000f2", "caption": null, "photo_path": "fixture/unavailable.jpg", "photo_ratio": 1, \(cook)},
+         {"id": "00000000-0000-0000-0000-0000000000f3", "caption": null, "photo_path": "fixture/title-only.jpg", "photo_ratio": 1, \(cook)}]
+        """
+        let labels = """
+        [{"meal_id": "00000000-0000-0000-0000-0000000000f2", "state": "unavailable", "recipe_id": null, "title": null},
+         {"meal_id": "00000000-0000-0000-0000-0000000000f3", "state": "title_only", "recipe_id": null, "title": "Disclosed stew"}]
+        """
+        let decoder = JSONDecoder()
+        guard let meals = try? decoder.decode([SocialMeal].self, from: Data(json.utf8)),
+              let decodedLabels = try? decoder.decode([SocialMealRecipeLabel].self, from: Data(labels.utf8))
+        else { return [] }
+        return SocialMeal.resolve(meals, labels: decodedLabels)
+    }
+
+    private static var taggedMeals: [SocialMeal] {
+        [SocialMeal(
+            id: UUID(uuidString: "00000000-0000-0000-0000-0000000000f1")!, caption: nil,
+            photoPath: "fixture/tagged.jpg", photoRatio: 1, cook: taggedCook,
+            recipe: SharedRecipeSummary(id: taggedRecipeID, title: "Tagged import soup")
+        )]
+    }
+
+    var recipeServices: SharedRecipeServices {
+        SharedRecipeServices(
+            recipe: { id in
+                let json = """
+                {"id": "\(id.uuidString)", "title": "Tagged import soup", "ingredients": ["2 leeks"],
+                 "instructions": ["Simmer the leeks."], "origin": "import", "source_name": "Example Kitchen",
+                 "source_url": "https://www.example.invalid/soup",
+                 "cook": {"id": "\(Self.taggedCook.id.uuidString)", "handle": "soup_cook", "display_name": "Soup Cook"}}
+                """
+                return try JSONDecoder().decode(SharedRecipe.self, from: Data(json.utf8))
+            },
+            ownProfile: { Self.taggedCook },
+            isBookmarked: { _ in false },
+            setBookmark: { _, _ in throw SocialMembershipError.unavailable }
+        )
+    }
 }
 
 struct SocialMembershipFixtureRoot: View {
@@ -98,7 +155,11 @@ struct SocialMembershipFixtureRoot: View {
         MainTabView(store: fixture.store, services: fixture.services)
             .environment(\.eligibleSocialAccountID, membership.eligibleAccountID)
             .environment(\.socialMembership, membership)
-            .environment(\.socialMealLoader, { _ in [] })
+            .environment(\.socialMealLoader, fixture.mealLoader)
+            .environment(\.sharedRecipeServices, fixture.recipeServices)
+            .environment(\.socialPhotoLoader) { _ in throw SocialRelationshipError.unavailable }
+            .environment(\.socialCookRecipesLoader, fixture.relationshipFixture.recipesLoader)
+            .environment(\.socialRelationshipServices, fixture.relationshipFixture.services)
             .task(id: account) { [account] in
                 membership.transition(to: account)
                 guard let account else { return }

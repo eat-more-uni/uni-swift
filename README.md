@@ -113,7 +113,7 @@ turns into a checkmark, and Uni sends a local notification. Tap it to open
 the saved recipe. Notification permission is required; otherwise, open Uni
 yourself and the saved recipe opens there. If the session has expired, the
 extension queues the link and asks you to open Uni.
-It accepts links, not image or video files.
+It accepts links, not image or video files. For Instagram reels, the extension sends the caption, audio and frames fetched on the phone to the backend; see [docs/reel-media-import.md](docs/reel-media-import.md).
 
 The Debug Share Extension uses a labeled demo recipe by default, so its preview
 does not call the backend or OpenAI. Set `SHARE_IMPORT_DEMO = NO` in

@@ -5,6 +5,23 @@ import SwiftUI
 extension EnvironmentValues {
     @Entry var eligibleSocialAccountID: UUID? = nil
     @Entry var socialMealLoader: @MainActor (UUID?) async throws -> [SocialMeal] = { try await SocialFeedClient.meals(profileID: $0) }
+    @Entry var socialPhotoLoader: @MainActor (String) async throws -> Data = { try await SocialFeedClient.photo(path: $0) }
+    @Entry var socialCookRecipesLoader: (@MainActor (UUID) async throws -> [SharedRecipeSummary])? = nil
+    @Entry var sharedRecipeServices = SharedRecipeServices.live
+}
+
+struct SharedRecipeServices {
+    var recipe: @MainActor (UUID) async throws -> SharedRecipe
+    var ownProfile: @MainActor () async throws -> SocialCook?
+    var isBookmarked: @MainActor (UUID) async throws -> Bool
+    var setBookmark: @MainActor (UUID, Bool) async throws -> Void
+
+    static let live = SharedRecipeServices(
+        recipe: { try await SocialFeedClient.recipe(id: $0) },
+        ownProfile: { try await SocialFeedClient.ownProfile() },
+        isBookmarked: { try await SocialFeedClient.isBookmarked($0) },
+        setBookmark: { try await SocialFeedClient.setBookmark($0, saved: $1) }
+    )
 }
 
 /// Reads the social publication, never a private RecipeStore row. Direct
@@ -12,7 +29,7 @@ extension EnvironmentValues {
 enum SocialFeedClient {
     private static let cookColumns = "id,handle,display_name"
     private static let mealColumns = "id,caption,photo_path,photo_ratio,"
-        + "cook:social_profiles(\(cookColumns)),recipe:social_recipes!inner(id,title)"
+        + "cook:social_profiles(\(cookColumns))"
 
     static func isEligible(account: UUID) async throws -> Bool {
         guard try await supabase.auth.session.user.id == account else { return false }
@@ -24,11 +41,17 @@ enum SocialFeedClient {
     static func meals(profileID: UUID? = nil) async throws -> [SocialMeal] {
         let query = supabase.from("social_meals").select(mealColumns)
         let scoped = profileID.map { query.eq("profile_id", value: $0.uuidString) } ?? query
-        return try await scoped
+        let meals: [SocialMeal] = try await scoped
             .order("posted_at", ascending: false)
             .order("id", ascending: false)
             .limit(24)
             .execute().value
+        guard !meals.isEmpty else { return [] }
+        let labels: [SocialMealRecipeLabel] = try await supabase.from("social_meal_recipes")
+            .select("meal_id,state,recipe_id,title")
+            .in("meal_id", values: meals.map(\.id.uuidString))
+            .execute().value
+        return SocialMeal.resolve(meals, labels: labels)
     }
 
     static func recipe(id: UUID) async throws -> SharedRecipe {

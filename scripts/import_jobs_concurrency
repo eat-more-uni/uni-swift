@@ -1,0 +1,48 @@
+#!/bin/sh
+set -eu
+
+db_url=$1
+case "$db_url" in
+    postgresql://*@127.0.0.1:*|postgresql://*@localhost:*) ;;
+    *) echo "Refusing to run: database is not local." >&2; exit 1 ;;
+esac
+
+user_id=1a0c0000-0000-0000-0000-000000000001
+other_id=1a0c0000-0000-0000-0000-000000000002
+workers=12
+work=$(mktemp -d)
+cleanup() {
+    psql "$db_url" -qAt -c "delete from auth.users where id in ('$user_id', '$other_id')" >/dev/null
+    rm -rf "$work"
+}
+trap cleanup EXIT
+
+psql "$db_url" -v ON_ERROR_STOP=1 -qAt -c "
+insert into auth.users (id, email) values
+  ('$user_id', 'ij-concurrent-1@example.invalid'),
+  ('$other_id', 'ij-concurrent-2@example.invalid')"
+
+submit() {
+    psql "$db_url" -v ON_ERROR_STOP=1 -qAt -c "
+set role authenticated;
+select set_config('request.jwt.claim.sub', '$1', false);
+select public.import_job_submit('$2', 'share')->>'id'" | tail -n 1
+}
+
+i=0
+while [ "$i" -lt "$workers" ]; do
+    submit "$user_id" same-key > "$work/same.$i" &
+    submit "$other_id" same-key > "$work/other.$i" &
+    i=$((i + 1))
+done
+wait
+
+same_ids=$(cat "$work"/same.* | sort -u)
+other_ids=$(cat "$work"/other.* | sort -u)
+[ "$(printf '%s\n' "$same_ids" | wc -l)" -eq 1 ] || { echo "Concurrent submissions returned several jobs for one key" >&2; exit 1; }
+[ "$(printf '%s\n' "$other_ids" | wc -l)" -eq 1 ] || { echo "Concurrent submissions returned several jobs for the second account" >&2; exit 1; }
+[ -n "$same_ids" ] && [ "$same_ids" != "$other_ids" ] || { echo "Accounts must not share an idempotency key" >&2; exit 1; }
+
+rows=$(psql "$db_url" -qAt -c "select count(*) from uni_import_private.import_jobs where user_id in ('$user_id','$other_id')")
+[ "$rows" -eq 2 ] || { echo "Expected two job rows, found $rows" >&2; exit 1; }
+echo "Concurrent import submissions created one job per account."
