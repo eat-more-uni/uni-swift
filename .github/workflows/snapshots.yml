@@ -1,0 +1,57 @@
+name: Snapshots
+
+on:
+  pull_request:
+    paths:
+      - "Uni/Uni/**"
+      - "Uni/UniTests/ScreenSnapshotTests.swift"
+      - "Uni/UniTests/__Snapshots__/**"
+      - "Uni/Uni.xcodeproj/**"
+      - ".xcode-version"
+      - "scripts/verify-ios"
+      - "scripts/verify-snapshots"
+      - ".github/workflows/snapshots.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snapshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshots:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      UNI_VERIFY_OUTPUT: ${{ github.workspace }}/.build/snapshots
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select the pinned Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_$(tr -d '[:space:]' < .xcode-version).app"
+      - name: Compare with the committed references
+        id: compare
+        run: scripts/verify-snapshots
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.compare.outcome == 'failure'
+        with:
+          name: snapshot-differences
+          path: .build/snapshots/attachments
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Record candidates and compare them three times
+        if: failure() && steps.compare.outcome == 'failure'
+        run: |
+          scripts/verify-snapshots --record
+          scripts/verify-snapshots
+          scripts/verify-snapshots
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.compare.outcome == 'failure'
+        with:
+          name: snapshot-candidates
+          path: Uni/UniTests/__Snapshots__
+          if-no-files-found: warn
+          retention-days: 7

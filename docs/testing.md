@@ -43,6 +43,14 @@ Most tests don't. Use the cheapest layer that can fail for the bug:
   journey. PRs that change UI can use those images as evidence (below).
 - A PR that changes a screen no journey reaches adds a journey for it.
 
+### Snapshot trial
+
+The `Snapshots` workflow compares a few screens with the reference images in
+`Uni/UniTests/__Snapshots__` on GitHub's Mac. It is not a required check. When a
+screen differs, the run fails and uploads `snapshot-differences` and
+`snapshot-candidates`. If the change is intended, look at each candidate, then
+commit it over the old reference. No local Mac is needed.
+
 ## What a PR brings
 
 **Before and after.** A PR that changes anything a person sees shows it: a
