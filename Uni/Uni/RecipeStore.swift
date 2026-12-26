@@ -49,6 +49,7 @@ final class RecipeStore {
     private let sleep: (Duration) async throws -> Void
     private let ensuresPermanentFolders: Bool
     private let writeFolderMembership: ((UUID, UUID, Bool) async throws -> Void)?
+    private let folderService: FolderService
     private var offlineCache: OfflineRecipeCache?
     private var detailPrefetch: Task<Void, Never>?
     private var coverPrefetch: Task<Void, Never>?
@@ -66,6 +67,7 @@ final class RecipeStore {
         sleep = { try await Task.sleep(for: $0) }
         ensuresPermanentFolders = true
         writeFolderMembership = nil
+        folderService = .live
     }
 
     init(
@@ -79,7 +81,8 @@ final class RecipeStore {
         kitchenAccountID: @escaping () -> UUID? = { nil },
         fetchKitchenPage: @escaping (UUID, KitchenRequest) async throws -> KitchenPage = RecipeStore.fetchKitchenPage,
         fetchKitchenSummary: @escaping (UUID, KitchenRequest) async throws -> KitchenSummary = RecipeStore.fetchKitchenSummary,
-        writeFolderMembership: ((UUID, UUID, Bool) async throws -> Void)? = nil
+        writeFolderMembership: ((UUID, UUID, Bool) async throws -> Void)? = nil,
+        folderService: FolderService = .live
     ) {
         self.apiClient = apiClient
         self.folders = folders
@@ -92,6 +95,7 @@ final class RecipeStore {
         self.importURL = importURL
         ensuresPermanentFolders = false
         self.writeFolderMembership = writeFolderMembership
+        self.folderService = folderService
         setLibraryRecipes(recipes)
     }
 
@@ -684,13 +688,7 @@ final class RecipeStore {
             throw FolderError.permanentFolder
         }
         do {
-            let folder: Folder = try await supabase
-                .from("folders")
-                .insert(FolderWrite(userID: try userID(), name: name.trimmed))
-                .select()
-                .single()
-                .execute()
-                .value
+            let folder = try await folderService.create(name.trimmed)
             folders.append(folder)
             sortFolders()
             persistLibrary()
@@ -709,14 +707,7 @@ final class RecipeStore {
             throw FolderError.permanentFolder
         }
         do {
-            let renamed: Folder = try await supabase
-                .from("folders")
-                .update(FolderRename(name: name.trimmed))
-                .eq("id", value: folder.id.uuidString)
-                .select()
-                .single()
-                .execute()
-                .value
+            let renamed = try await folderService.rename(folder.id, name.trimmed)
             folders.removeAll { $0.id == folder.id }
             folders.append(renamed)
             sortFolders()
@@ -729,11 +720,7 @@ final class RecipeStore {
     func deleteFolder(_ folder: Folder) async throws {
         guard !folder.isPermanent else { throw FolderError.permanentFolder }
         do {
-            try await supabase
-                .from("folders")
-                .delete()
-                .eq("id", value: folder.id.uuidString)
-                .execute()
+            try await folderService.delete(folder.id)
             folders.removeAll { $0.id == folder.id }
             for id in recipesByID.keys {
                 recipesByID[id]?.summary.folderIDs.removeAll { $0 == folder.id }
@@ -835,13 +822,7 @@ final class RecipeStore {
         }
 
         for kind in missing {
-            let folder: Folder = try await supabase
-                .from("folders")
-                .insert(FolderWrite(userID: try userID(), name: kind.name))
-                .select()
-                .single()
-                .execute()
-                .value
+            let folder = try await folderService.create(kind.name)
             folders.append(folder)
         }
         sortFolders()
@@ -874,6 +855,42 @@ final class RecipeStore {
     private func userID() async throws -> UUID {
         try await supabase.auth.session.user.id
     }
+}
+
+struct FolderService {
+    let create: (String) async throws -> Folder
+    let rename: (UUID, String) async throws -> Folder
+    let delete: (UUID) async throws -> Void
+
+    static let live = FolderService(
+        create: { name in
+            let userID = try await supabase.auth.session.user.id
+            return try await supabase
+                .from("folders")
+                .insert(FolderWrite(userID: userID, name: name))
+                .select()
+                .single()
+                .execute()
+                .value
+        },
+        rename: { id, name in
+            try await supabase
+                .from("folders")
+                .update(FolderRename(name: name))
+                .eq("id", value: id.uuidString)
+                .select()
+                .single()
+                .execute()
+                .value
+        },
+        delete: { id in
+            try await supabase
+                .from("folders")
+                .delete()
+                .eq("id", value: id.uuidString)
+                .execute()
+        }
+    )
 }
 
 /// The membership changes that move or copy recipes between folders.
