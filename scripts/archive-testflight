@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+build_number=${1:?usage: scripts/archive-testflight BUILD_NUMBER ARCHIVE_PATH}
+archive=${2:?usage: scripts/archive-testflight BUILD_NUMBER ARCHIVE_PATH}
+root=$(git rev-parse --show-toplevel)
+app="$archive/Products/Applications/Uni.app"
+extension="$app/PlugIns/UniShareExtension.appex"
+
+CI_XCODEBUILD_ACTION=archive "$root/Uni/ci_scripts/ci_pre_xcodebuild.sh"
+trap 'rm -f "$root/Uni/Secrets.xcconfig"' EXIT
+
+xcodebuild archive \
+    -project "$root/Uni/Uni.xcodeproj" \
+    -scheme "Uni TestFlight" \
+    -destination "generic/platform=iOS" \
+    -archivePath "$archive" \
+    -disableAutomaticPackageResolution \
+    CODE_SIGNING_ALLOWED=NO \
+    CURRENT_PROJECT_VERSION="$build_number"
+
+find "$app" -depth \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign - {} \;
+codesign --force --sign - --entitlements "$root/Uni/UniShareExtension/UniShareExtension.entitlements" "$extension"
+codesign --force --sign - --entitlements "$root/Uni/Uni/Uni.entitlements" "$app"
+codesign --verify --deep --strict "$app"
+
+for bundle in "$app" "$extension"; do
+    actual=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$bundle/Info.plist")
+    [ "$actual" = "$build_number" ] || { echo "$bundle has build number $actual" >&2; exit 1; }
+    codesign -d --entitlements - --xml "$bundle" 2>/dev/null | grep -q group.com.eatmoreuni.uni ||
+        { echo "$bundle lost its app group" >&2; exit 1; }
+done
+echo "Archived build $build_number"
