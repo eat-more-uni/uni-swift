@@ -1,0 +1,21 @@
+{
+  "always": [
+    "LibraryJourneyTests/testReadRecipeFromIngredientSearch",
+    "LibraryJourneyTests/testSaveReopenAndPublishEditedDraft",
+    "PRImportJourneyTests/testSuccessOpensExactlyOneEditableUnpublishedDraft",
+    "SocialMembershipJourneyTests/testNewCookSkipsPhotoJoinsAndStartsPublic"
+  ],
+  "run_all_when_changed": [
+    "Uni/UniUITests/**",
+    "Uni/Uni/*Fixture*.swift",
+    "Uni/Uni/UniApp.swift",
+    "Uni/Uni/MainTabView.swift",
+    "Uni/Uni.xcodeproj/**",
+    "Uni/*.xctestplan",
+    ".xcode-version",
+    "scripts/verify-ios",
+    "scripts/select_journeys.py",
+    ".github/pr-journeys.json",
+    ".github/workflows/uni-tests.yml"
+  ]
+}

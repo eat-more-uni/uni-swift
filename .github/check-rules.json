@@ -9,6 +9,9 @@
     "uni-tests": [
       "Uni/**",
       "scripts/verify-ios",
+      "scripts/select_journeys.py",
+      "scripts/check_rules.py",
+      ".github/pr-journeys.json",
       ".github/workflows/uni-tests.yml",
       ".xcode-version"
     ],
@@ -24,6 +27,8 @@
       ".xcode-version",
       "supabase/migrations/**",
       ".github/workflows/checks.yml",
+      ".github/workflows/nightly-journeys.yml",
+      ".github/pr-journeys.json",
       ".github/check-rules.json"
     ],
     "integration": [

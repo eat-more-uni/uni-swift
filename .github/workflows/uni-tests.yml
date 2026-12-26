@@ -27,11 +27,15 @@ jobs:
       - name: Select the pinned Xcode
         if: steps.scope.outputs.run == 'true'
         run: sudo xcode-select -s "/Applications/Xcode_$(tr -d '[:space:]' < .xcode-version).app"
-      - name: Run the fast suite
+      - name: Run unit tests and the journeys this PR needs
         if: steps.scope.outputs.run == 'true'
         env:
+          BASE_REF: ${{ github.base_ref }}
           UNI_VERIFY_OUTPUT: ${{ runner.temp }}/uni-tests
-        run: scripts/verify-ios
+        run: |
+          selection=$(python3 scripts/select_journeys.py --base "origin/$BASE_REF")
+          echo "Selected: ${selection:-the whole suite}"
+          scripts/verify-ios $selection
       - uses: actions/upload-artifact@v4
         if: always() && steps.scope.outputs.run == 'true'
         with:
