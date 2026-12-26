@@ -1,11 +1,12 @@
 # Testing and verification
 
 Every PR is verified without a person installing the build. Three automatic
-suites run on each PR.
+suites run on each PR, and one runs daily on `main`.
 
 | Suite | What runs | Data | Where | When |
 |---|---|---|---|---|
-| **Uni Tests** (fast) | Every Swift unit test and every UI journey | Fixtures and stubs; no network, no database, no credentials | GitHub Actions (macOS) | Each PR update |
+| **Uni Tests** (fast) | Every Swift unit test and a short list of UI journeys; every journey when the PR changes journeys, fixtures or the project | Fixtures and stubs; no network, no database, no credentials | GitHub Actions (macOS) | Each PR update |
+| **Nightly journeys** | Every Swift unit test and every UI journey | As above | GitHub Actions (macOS) | Daily on `main`, or by hand |
 | **Checks** | Backend pytest, Xcode Cloud script tests, share-extension JS tests | Fakes (`operations/tests/fake_supabase.py`) and saved pages | GitHub Actions (Linux) | Each PR update and push to `main` |
 | **Integration** | SQL tests (RLS, constraints) against a database rebuilt from `supabase/migrations` | Local Supabase (`supabase start`) | GitHub Actions (Linux, Docker) | Each PR update and push to `main` |
 
@@ -43,6 +44,15 @@ Most tests don't. Use the cheapest layer that can fail for the bug:
   journey. PRs that change UI can use those images as evidence (below).
 - A PR that changes a screen no journey reaches adds a journey for it.
 
+### Which journeys run when
+
+`.github/pr-journeys.json` lists the journeys every app PR runs and the paths
+that make a PR run all of them. The rest run once a day on `main`, so a break
+they catch can already be merged. A failed nightly run opens or comments on the
+issue "Nightly journeys failed on main" and keeps its result bundle for 7 days;
+fix it before merging more app changes in that area. Start one by hand with
+`gh workflow run nightly-journeys.yml`.
+
 ## What a PR brings
 
 **Before and after.** A PR that changes anything a person sees shows it: a
@@ -71,7 +81,7 @@ Run the same commands in a worktree at `origin/main` for Before.
 ## Run locally
 
 ```sh
-scripts/verify-ios                     # the fast suite, as the `uni-tests` check runs it
+scripts/verify-ios                     # every unit test and journey, as the nightly run does
 scripts/verify-ios -only-testing:UniUITests/PRImportJourneyTests
 python3 -m unittest discover -s Uni/ci_scripts/tests
 (cd operations && python3 -m pytest -q)

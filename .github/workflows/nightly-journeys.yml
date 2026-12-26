@@ -1,0 +1,58 @@
+name: Nightly journeys
+
+on:
+  schedule:
+    - cron: "7 16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: nightly-journeys
+
+jobs:
+  nightly-journeys:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      UNI_VERIFY_OUTPUT: ${{ github.workspace }}/.build/nightly
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select the pinned Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_$(tr -d '[:space:]' < .xcode-version).app"
+      - name: Run every unit test and journey
+        run: scripts/verify-ios
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-attachments
+          path: .build/nightly/attachments
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: nightly-result-bundle
+          path: .build/nightly/Uni Tests.xcresult
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Report the failure on one open issue
+        if: failure() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Nightly journeys failed on main
+        run: |
+          body="Failed at $GITHUB_SHA. Result bundle and screenshots: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          issue=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi
