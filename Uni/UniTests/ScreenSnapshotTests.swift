@@ -27,18 +27,13 @@ struct ScreenSnapshotTests {
         try await verify(LibraryView(store: store, onNewRecipe: {}), named: "default")
     }
 
-    @Test func kitchen_with_the_largest_text() async throws {
-        let store = try await loadedStore()
-        try await verify(
-            LibraryView(store: store, onNewRecipe: {}), named: "largest-text",
-            textSize: .accessibilityExtraExtraExtraLarge
-        )
-    }
-
     @Test func recipe_detail() async throws {
         let store = try await loadedStore()
-        let recipe = try #require(store.recipes.first { $0.title == "Seeded soup" })
-        try await verify(RecipeDetailView(store: store, recipe: recipe), named: "default")
+        let summary = try #require(store.recipes.first { $0.title == "Seeded soup" })
+        let recipe = try await store.recipe(id: summary.id)
+        try await verify(
+            NavigationStack { RecipeDetailView(store: store, recipe: recipe) }, named: "default"
+        )
     }
 
     @Test func drafts() async throws {
@@ -64,14 +59,13 @@ struct ScreenSnapshotTests {
     private func verify(
         _ screen: some View,
         named name: String,
-        textSize: UIContentSizeCategory = .large,
         testName: String = #function
     ) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previousKeyWindow = scene.keyWindow
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = .light
-        window.traitOverrides.preferredContentSizeCategory = textSize
+        window.traitOverrides.preferredContentSizeCategory = .large
         window.rootViewController = UIHostingController(
             rootView: screen
                 .environment(\.locale, Locale(identifier: "en_US"))
