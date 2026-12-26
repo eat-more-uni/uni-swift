@@ -31,6 +31,7 @@
 		095F34DF30562DB000360A11 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 095F34DE30562DB000360A11 /* GoogleSignIn */; };
 		09E69A2330552E2F00BE6700 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 09E69A2430552E2F00BE6700 /* Supabase */; };
 		0A7E1C0130A1000000000001 /* RiveRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 0A7E1C0230A1000000000001 /* RiveRuntime */; };
+		0A7E1C0430A1000000000001 /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 0A7E1C0530A1000000000001 /* SnapshotTesting */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -153,6 +154,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0A7E1C0430A1000000000001 /* SnapshotTesting in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -300,6 +302,7 @@
 			);
 			name = UniTests;
 			packageProductDependencies = (
+				0A7E1C0530A1000000000001 /* SnapshotTesting */,
 			);
 			productName = UniTests;
 			productReference = 09E69A0530552DF200BE6700 /* UniTests.xctest */;
@@ -367,6 +370,7 @@
 				09E69A2230552E2F00BE6700 /* XCRemoteSwiftPackageReference "supabase-swift" */,
 				095F34DC30562D9A00360A11 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
 				0A7E1C0330A1000000000001 /* XCRemoteSwiftPackageReference "rive-ios" */,
+				0A7E1C0630A1000000000001 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 09E699F930552DEF00BE6700 /* Products */;
@@ -1034,6 +1038,14 @@
 				minimumVersion = 6.28.0;
 			};
 		};
+		0A7E1C0630A1000000000001 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/pointfreeco/swift-snapshot-testing";
+			requirement = {
+				kind = exactVersion;
+				version = 1.19.7;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1051,6 +1063,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 0A7E1C0330A1000000000001 /* XCRemoteSwiftPackageReference "rive-ios" */;
 			productName = RiveRuntime;
+		};
+		0A7E1C0530A1000000000001 /* SnapshotTesting */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 0A7E1C0630A1000000000001 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
+			productName = SnapshotTesting;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

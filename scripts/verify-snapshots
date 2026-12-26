@@ -1,0 +1,37 @@
+#!/bin/sh
+# Compares a few screens with the reference images in
+# Uni/UniTests/__Snapshots__, on the one simulator they were recorded on.
+#
+#   scripts/verify-snapshots            # compare
+#   scripts/verify-snapshots --record   # replace the references, then compare
+#
+# Look at every changed reference image before committing it.
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+device="iPhone 17 Pro"
+runtime="com.apple.CoreSimulator.SimRuntime.iOS-26-5"
+
+record=0
+if [ "${1:-}" = --record ]; then
+    record=1
+    shift
+fi
+
+simulator=$(xcrun simctl list devices available -j | /usr/bin/python3 -c '
+import json, sys
+name, runtime = sys.argv[1:]
+found = json.load(sys.stdin)["devices"].get(runtime, [])
+print(next((d["udid"] for d in found if d["name"] == name), ""))
+' "$device" "$runtime")
+[ -n "$simulator" ] || { echo "Snapshots need the $device simulator on $runtime" >&2; exit 1; }
+
+export UNI_SIMULATOR_ID="$simulator"
+export UNI_VERIFY_OUTPUT="${UNI_VERIFY_OUTPUT:-$root/.build/verify-snapshots}"
+export TEST_RUNNER_UNI_SNAPSHOTS=1
+
+if [ "$record" = 1 ]; then
+    TEST_RUNNER_UNI_RECORD_SNAPSHOTS=1 "$root/scripts/verify-ios" \
+        -only-testing:UniTests/ScreenSnapshotTests "$@" || echo "Recorded; comparing now."
+fi
+exec "$root/scripts/verify-ios" -only-testing:UniTests/ScreenSnapshotTests "$@"
