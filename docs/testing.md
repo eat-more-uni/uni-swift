@@ -187,6 +187,15 @@ while the repository is public. If it becomes private again, move the job to a
 self-hosted Mac first, or it draws on paid minutes. Screenshots are attached to
 the run as the `uni-tests-attachments` artifact for 3 days.
 
+## TestFlight from GitHub
+
+A stopgap for when Xcode Cloud is out of hours. Start the `TestFlight` workflow
+on `main` from the Actions tab, then approve it: the `testflight` environment
+holds the credentials, accepts only `main` and waits for Anlon. Builds are
+numbered `243.<run>.<attempt>`. The archive step never sees the App Store
+Connect key. The key needs the Admin role so Xcode can sign in the cloud; revoke
+it when Xcode Cloud takes over again.
+
 ## Xcode Cloud
 
 Xcode Cloud only builds TestFlight. The notes below about its test actions apply

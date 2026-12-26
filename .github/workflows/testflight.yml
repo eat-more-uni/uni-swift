@@ -1,0 +1,58 @@
+name: TestFlight
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/testflight.yml"
+      - "scripts/archive-testflight"
+      - "scripts/upload-testflight"
+      - "Uni/ci_scripts/ci_pre_xcodebuild.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-${{ github.ref }}
+
+jobs:
+  archive-check:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select the pinned Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_$(tr -d '[:space:]' < .xcode-version).app"
+      - name: Archive with placeholder settings
+        env:
+          SUPABASE_URL: https://example.invalid
+          SUPABASE_PUBLISHABLE_KEY: placeholder
+          API_BASE_URL: https://example.invalid
+        run: scripts/archive-testflight 243.0.1 "$RUNNER_TEMP/Uni.xcarchive"
+
+  upload:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: testflight
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select the pinned Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_$(tr -d '[:space:]' < .xcode-version).app"
+      - name: Archive
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+        run: scripts/archive-testflight "243.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/Uni.xcarchive"
+      - name: Sign and upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: scripts/upload-testflight "$RUNNER_TEMP/Uni.xcarchive"
