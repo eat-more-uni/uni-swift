@@ -134,6 +134,37 @@ create policy moderation_meal_photo_read on storage.objects as restrictive for s
 create policy moderation_avatar_read on storage.objects as restrictive for select to authenticated
   using (bucket_id <> 'social-avatars' or not uni_social_private.avatar_denied(name));
 
+create or replace function uni_social_private.can_read_social_as(viewer uuid, author uuid, audience text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select case
+    when audience is null or audience not in ('public', 'friends', 'private') then false
+    when not uni_social_private.eligible_profile(viewer) or not uni_social_private.eligible_profile(author) then false
+    when viewer = author then true
+    when uni_social_private.subject_denied('profile', author) then false
+    when audience = 'private' then false
+    else coalesce((select not (r.low_blocks or r.high_blocks) and (audience = 'public' or r.accepted)
+      from uni_social_private.relationships r
+      where r.low_id = least(viewer, author) and r.high_id = greatest(viewer, author)), audience = 'public')
+  end;
+$$;
+
+create or replace function public.saved_social_recipes()
+returns table (bookmark_id uuid, saved_at timestamptz, recipe_id uuid, title text)
+language sql stable security definer set search_path = '' as $$
+  select saved.bookmark_id, saved.saved_at, saved.recipe_id, saved.title from (
+    select b.bookmark_id, b.saved_at, r.id as recipe_id, r.title
+    from public.social_bookmarks b
+    left join public.social_recipes r on r.id = b.recipe_id and r.is_public
+      and not uni_social_private.subject_denied('recipe', r.id)
+      and uni_social_private.can_read_social(r.profile_id, 'public')
+    where b.user_id = (select auth.uid())
+    union all
+    select d.bookmark_id, d.saved_at, null, null
+    from uni_social_private.deleted_recipe_bookmarks d where d.user_id = (select auth.uid())
+  ) saved where (select uni_social_private.viewer_is_eligible())
+  order by saved.saved_at desc, saved.bookmark_id desc;
+$$;
+
 create or replace view public.social_meal_recipes with (security_barrier = true) as
   select m.id as meal_id, m.published_with_recipe,
     case when readable.ok then 'readable' when titled.ok then 'title_only' else 'unavailable' end as state,

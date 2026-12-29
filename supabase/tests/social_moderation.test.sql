@@ -160,5 +160,21 @@ select lives_ok($$select public.set_social_suspension(pg_temp.t1_id(2, 5), false
 select pg_temp.t1_viewer(2);
 select is((select count(*) from public.social_meals where id = pg_temp.t1_id(5, 7)), 1::bigint, 'lifting a suspension restores reads');
 
+reset role;
+select uni_social_private.hold_if_filtered('profile', pg_temp.t1_id(2, 3), 'zzfiltered cook');
+select uni_social_private.hold_if_filtered('recipe', pg_temp.t1_id(4, 6), 'zzfiltered recipe');
+insert into public.social_bookmarks (user_id, recipe_id) values (pg_temp.t1_id(1, 2), pg_temp.t1_id(4, 6));
+set local role authenticated;
+set local storage.operation = 'storage.object.get_authenticated';
+
+select pg_temp.t1_viewer(2);
+select is_empty($$select id from public.social_profiles where id = pg_temp.t1_id(2, 3)$$, 'a held profile is not readable by a stranger');
+select is(public.lookup_social_handle('t1_cook_3'), null::jsonb, 'a held profile cannot be found by handle');
+select is_empty($$select 1 from jsonb_array_elements(public.list_social_connections('friends') -> 'items') item where item ->> 'id' = pg_temp.t1_id(2, 3)::text$$, 'a held profile is not listed as a connection');
+select is_empty($$select recipe_id from public.saved_social_recipes() where title = 'T1 recipe 6'$$, 'a held recipe title is not listed as saved');
+select is_empty($$select id from public.social_recipes where id = pg_temp.t1_id(4, 6)$$, 'a held recipe is not readable by a stranger');
+select pg_temp.t1_viewer(3);
+select is(public.lookup_social_handle('t1_cook_3') ->> 'id', pg_temp.t1_id(2, 3)::text, 'a held cook can still find themselves');
+
 select * from finish();
 rollback;
