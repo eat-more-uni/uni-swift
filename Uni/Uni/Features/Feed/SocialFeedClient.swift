@@ -117,8 +117,6 @@ nonisolated struct SocialAccessDecision: Decodable, Sendable {
     var grantsAccess: Bool { status == "eligible" }
 }
 
-/// Off in all builds unless explicitly enabled for a database that has the
-/// migration and appropriate test data. Separate from the old prototype flag.
 enum SocialFeedAvailability {
     static var isEnabled: Bool {
         Bundle.main.object(forInfoDictionaryKey: "UNI_SOCIAL_FEED") as? String == "YES"
