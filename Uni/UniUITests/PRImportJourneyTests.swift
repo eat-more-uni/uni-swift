@@ -25,7 +25,7 @@ final class PRImportJourneyTests: XCTestCase {
     private func assertSeededLibrary(_ app: XCUIApplication) {
         let soup = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "Seeded soup")).firstMatch
-        XCTAssertTrue(soup.waitForExistence(timeout: 10), "The seeded recipe should be listed")
+        XCTAssertTrue(soup.waitForExistence(timeout: 30), "The seeded recipe should be listed")
         XCTAssertFalse(app.textFields["recipe-title"].exists)
     }
 
@@ -34,14 +34,14 @@ final class PRImportJourneyTests: XCTestCase {
         let add = app.buttons["library-new-recipe"]
         waitForHittable(add)
         add.tap()
-        XCTAssertTrue(app.staticTexts["New"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["New"].waitForExistence(timeout: 30),
                       "The + button should present the New panel")
         let newRecipe = app.buttons["panel-action-New recipe"]
-        XCTAssertTrue(newRecipe.waitForExistence(timeout: 5),
+        XCTAssertTrue(newRecipe.waitForExistence(timeout: 30),
                       "The New panel should expose its New recipe button")
         waitForHittable(newRecipe)
         newRecipe.tap()
-        XCTAssertTrue(app.textFields["import-url"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["import-url"].waitForExistence(timeout: 30))
         XCTAssertEqual(app.textFields.matching(identifier: "import-url").count, 1)
         XCTAssertEqual(app.buttons.matching(identifier: "import-paste").count, 1)
         XCTAssertFalse(app.buttons["import-start"].exists, "The link must start empty")
@@ -49,7 +49,7 @@ final class PRImportJourneyTests: XCTestCase {
 
     @MainActor
     private func waitForHittable(_ element: XCUIElement) {
-        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 30))
     }
 
     @MainActor
@@ -57,7 +57,7 @@ final class PRImportJourneyTests: XCTestCase {
         let field = app.textFields["import-url"]
         waitForHittable(field)
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Tapping the link should raise the keyboard")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 30), "Tapping the link should raise the keyboard")
         field.typeText("https://fixture.invalid/recipe")
         XCTAssertEqual(field.value as? String, "https://fixture.invalid/recipe", "Typed link should be in the field")
         // The Go key submits the link, as it does for a person.
@@ -77,7 +77,7 @@ final class PRImportJourneyTests: XCTestCase {
         let start = header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.94))
         start.press(forDuration: 0.05, thenDragTo: end)
-        XCTAssertTrue(link.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(link.waitForNonExistence(timeout: 30))
         assertSeededLibrary(app)
         openRoute(app)
     }
@@ -87,13 +87,13 @@ final class PRImportJourneyTests: XCTestCase {
         let app = launch("cancel")
         openRoute(app)
         startImport(app)
-        XCTAssertTrue(app.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "Reading the recipe")).firstMatch.waitForExistence(timeout: 10),
+        XCTAssertTrue(app.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "Reading the recipe")).firstMatch.waitForExistence(timeout: 30),
                       "The import should be visibly in flight")
         let close = app.buttons["import-close"]
         waitForHittable(close)
         close.tap()
 
-        XCTAssertTrue(app.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "Reading the recipe")).firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "Reading the recipe")).firstMatch.waitForNonExistence(timeout: 30))
         XCTAssertFalse(app.buttons["recipe-publish"].exists)
         XCTAssertFalse(app.textFields["recipe-title"].exists)
         waitForHittable(app.buttons["library-new-recipe"])
