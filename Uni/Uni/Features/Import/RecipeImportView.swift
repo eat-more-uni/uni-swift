@@ -222,7 +222,7 @@ final class RecipeImportViewModel {
                 }
             }
             guard activeRequestID == requestID, !Task.isCancelled else { return }
-            if preparedCover == nil, !usesText, readPhoto == nil,
+            if preparedCover == nil, !usesText || isSocialCaption, readPhoto == nil,
                let link = URL(string: requestURL), ReelLocalCover.isReelLink(link) {
                 let local = await reelCover(link)
                 guard activeRequestID == requestID, !Task.isCancelled else { return }
