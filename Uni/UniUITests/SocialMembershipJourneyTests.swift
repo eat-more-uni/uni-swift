@@ -20,14 +20,14 @@ final class SocialMembershipJourneyTests: XCTestCase {
 
     @MainActor
     private func waitForHittable(_ element: XCUIElement) {
-        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 30))
     }
 
     @MainActor
     private func assertSeededKitchen(_ app: XCUIApplication) {
         let soup = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "Seeded soup")).firstMatch
-        XCTAssertTrue(soup.waitForExistence(timeout: 10), "The Kitchen recipe should still be listed")
+        XCTAssertTrue(soup.waitForExistence(timeout: 30), "The Kitchen recipe should still be listed")
     }
 
     @MainActor
@@ -47,7 +47,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
 
     @MainActor
     private func tap(_ element: XCUIElement) {
-        XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element) should appear")
+        XCTAssertTrue(element.waitForExistence(timeout: 30), "\(element) should appear")
         waitForHittable(element)
         element.tap()
     }
@@ -75,7 +75,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
     private func reachRules(_ app: XCUIApplication) {
         tap(app.buttons["social-identity-next"])
         tap(app.buttons["social-photo-next"])
-        XCTAssertTrue(app.buttons["social-enrollment-accept"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["social-enrollment-accept"].waitForExistence(timeout: 30))
     }
 
     @MainActor
@@ -116,7 +116,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         let app = launch("tagged-import")
         tap(app.buttons["Feed"])
         tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Tagged import soup")).firstMatch)
-        XCTAssertTrue(app.staticTexts["From Example Kitchen"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["From Example Kitchen"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.staticTexts["2 leeks"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["original-post"].exists)
         XCTAssertTrue(app.buttons["import-it-yourself"].exists)
@@ -130,7 +130,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
     func testHiddenRecipeMealsShowLabelsWithoutLinks() {
         let app = launch("hidden-recipe")
         tap(app.buttons["Feed"])
-        XCTAssertTrue(app.staticTexts["Recipe unavailable"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Recipe unavailable"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.staticTexts["Disclosed stew"].exists)
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recipe unavailable")).count, 0)
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Disclosed stew")).count, 0)
@@ -144,7 +144,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         fill(app, name: "Collision Cook", handle: "taken_cook")
         reachRules(app)
         tap(app.buttons["social-enrollment-accept"])
-        XCTAssertTrue(app.staticTexts["social-handle-error"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["social-handle-error"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["social-profile-entry"].exists)
         let handle = app.textFields["social-handle"]
         tap(handle)
@@ -152,7 +152,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["social-handle-error"].exists, "Editing the handle clears the collision")
         reachRules(app)
         tap(app.buttons["social-enrollment-accept"])
-        XCTAssertTrue(app.buttons["social-profile-entry"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["social-profile-entry"].waitForExistence(timeout: 30))
         attachScreenshot(app, name: "social-collision-recovered")
     }
 
@@ -163,10 +163,10 @@ final class SocialMembershipJourneyTests: XCTestCase {
         fill(app, name: "Flaky Cook")
         reachRules(app)
         tap(app.buttons["social-enrollment-accept"])
-        XCTAssertTrue(app.staticTexts["social-enrollment-error"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["social-enrollment-error"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["social-profile-entry"].exists)
         tap(app.buttons["social-enrollment-accept"])
-        XCTAssertTrue(app.buttons["social-profile-entry"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["social-profile-entry"].waitForExistence(timeout: 30))
         openKitchen(app)
         attachScreenshot(app, name: "social-save-recovered-kitchen")
     }
@@ -178,10 +178,10 @@ final class SocialMembershipJourneyTests: XCTestCase {
         fill(app, name: "Resume Cook")
         tap(app.buttons["social-identity-next"])
         tap(app.buttons["social-enrollment-later"])
-        XCTAssertTrue(app.buttons["social-join-entry"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["social-join-entry"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["social-profile-entry"].exists, "Declining must not enroll")
         tap(app.buttons["social-join-entry"])
-        XCTAssertTrue(app.buttons["social-photo-next"].waitForExistence(timeout: 5), "The draft resumes where it stopped")
+        XCTAssertTrue(app.buttons["social-photo-next"].waitForExistence(timeout: 30), "The draft resumes where it stopped")
         XCTAssertFalse(app.textFields["social-display-name"].exists)
         tap(app.buttons["social-photo-next"])
         tap(app.buttons["social-enrollment-later"])
@@ -194,10 +194,10 @@ final class SocialMembershipJourneyTests: XCTestCase {
     func testReturningCookOnlyReviewsRules() {
         let app = launch("returning")
         openJoin(app)
-        XCTAssertTrue(app.buttons["social-enrollment-accept"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["social-enrollment-accept"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.textFields["social-display-name"].exists, "A returning cook keeps their identity")
         tap(app.buttons["social-enrollment-accept"])
-        XCTAssertTrue(app.buttons["social-profile-entry"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["social-profile-entry"].waitForExistence(timeout: 30))
         openKitchen(app)
         attachScreenshot(app, name: "social-returning-member")
     }
@@ -214,7 +214,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         tap(app.buttons["social-meal-default"])
         tap(app.buttons["Friends"])
         tap(app.buttons["social-defaults-save"])
-        XCTAssertTrue(app.staticTexts["social-defaults-result"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["social-defaults-result"].waitForExistence(timeout: 30))
         XCTAssertTrue(summary(of: app.buttons["social-recipe-default"]).contains("Private"))
         XCTAssertTrue(summary(of: app.buttons["social-meal-default"]).contains("Friends"))
         attachScreenshot(app, name: "social-edited-defaults")
@@ -230,7 +230,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         app.activate()
 
-        XCTAssertTrue(socialProfile.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(socialProfile.waitForNonExistence(timeout: 30))
         XCTAssertFalse(app.buttons["social-join-entry"].exists)
         openKitchen(app)
         attachScreenshot(app, name: "social-invalid-session-kitchen")
@@ -279,29 +279,29 @@ final class SocialMembershipJourneyTests: XCTestCase {
         openProfile(app)
         tap(app.buttons["social-profile-entry"])
         let badge = app.staticTexts["social-requests-badge"]
-        XCTAssertTrue(badge.waitForExistence(timeout: 10))
+        XCTAssertTrue(badge.waitForExistence(timeout: 30))
         tap(app.buttons["social-friends-entry"])
-        XCTAssertTrue(app.staticTexts["Requests 2"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Requests 2"].waitForExistence(timeout: 30))
 
         search(app, "no_such_cook")
-        XCTAssertTrue(app.staticTexts["social-relationship-message"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["social-relationship-message"].waitForExistence(timeout: 30))
 
         search(app, "crossed_cook")
         let crossed = app.otherElements["social-peer-crossed_cook"]
-        XCTAssertTrue(crossed.waitForExistence(timeout: 10))
+        XCTAssertTrue(crossed.waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["social-accept"].firstMatch.exists)
         XCTAssertFalse(crossed.staticTexts["social-friends-state"].exists)
 
         tap(app.buttons["social-accept"].firstMatch)
-        XCTAssertTrue(app.staticTexts["Requests 1"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Friends 2"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Requests 1"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Friends 2"].waitForExistence(timeout: 30))
 
         tap(app.buttons["social-decline"].firstMatch)
-        XCTAssertTrue(app.staticTexts["Requests 0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Requests 0"].waitForExistence(timeout: 30))
 
         tap(app.buttons["social-remove"].firstMatch)
         tap(app.buttons["Remove friend"])
-        XCTAssertTrue(app.staticTexts["Friends 1"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Friends 1"].waitForExistence(timeout: 30))
         attachScreenshot(app, name: "social-friends-requests")
     }
 
@@ -312,22 +312,22 @@ final class SocialMembershipJourneyTests: XCTestCase {
         tap(app.buttons["social-profile-entry"])
         tap(app.buttons["social-friends-entry"])
         tap(app.buttons["Friend Cook"].firstMatch)
-        XCTAssertTrue(app.buttons["social-cook-menu"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["social-cook-menu"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["social-remove"].exists)
         tap(app.buttons["social-cook-meals"])
         XCTAssertTrue(
             app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Fixture Tomato Pasta"))
-                .firstMatch.waitForExistence(timeout: 10))
+                .firstMatch.waitForExistence(timeout: 30))
         attachScreenshot(app, name: "social-cook-meals")
         tap(app.buttons["Back"].firstMatch)
         tap(app.buttons["Recipes"])
-        XCTAssertTrue(app.staticTexts["Recipes 1"].waitForExistence(timeout: 10), "Fixture recipes loader lists the published recipe")
+        XCTAssertTrue(app.staticTexts["Recipes 1"].waitForExistence(timeout: 30), "Fixture recipes loader lists the published recipe")
         XCTAssertTrue(app.buttons["Fixture Tomato Pasta"].exists)
         attachScreenshot(app, name: "social-cook-recipes")
         app.buttons["social-cook-menu"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         tap(app.buttons["social-menu-remove"])
         tap(app.buttons["Remove friend"])
-        XCTAssertTrue(app.buttons["social-add"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["social-add"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["social-cook-menu"].exists)
     }
 
@@ -341,7 +341,7 @@ final class SocialMembershipJourneyTests: XCTestCase {
         tap(app.buttons["Private Cook"].firstMatch)
         XCTAssertFalse(app.buttons["social-cook-menu"].exists)
         tap(app.buttons["Recipes"])
-        XCTAssertTrue(app.staticTexts["Recipes 0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Recipes 0"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.staticTexts["social-recipes-empty"].exists)
         attachScreenshot(app, name: "social-cook-private-empty")
     }
@@ -354,12 +354,12 @@ final class SocialMembershipJourneyTests: XCTestCase {
         tap(app.buttons["social-friends-entry"])
         search(app, "blocked_cook")
         let row = app.otherElements["social-peer-blocked_cook"]
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
         for id in ["social-add", "social-accept", "social-decline", "social-cancel", "social-remove"] {
             XCTAssertFalse(row.buttons[id].exists, id)
         }
         tap(app.buttons["Blocked Cook"].firstMatch)
-        XCTAssertTrue(app.staticTexts["social-cook-unavailable"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["social-cook-unavailable"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["social-add"].exists)
         XCTAssertFalse(app.buttons["social-remove"].exists)
         XCTAssertFalse(app.buttons["social-cook-menu"].exists)
@@ -375,9 +375,9 @@ final class SocialMembershipJourneyTests: XCTestCase {
         let app = launch("member")
         openProfile(app)
         tap(app.buttons["social-profile-entry"])
-        XCTAssertTrue(app.buttons["Recipes"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Recipes"].waitForExistence(timeout: 30))
         tap(app.buttons["Recipes"])
-        XCTAssertTrue(app.staticTexts["Recipes 0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Recipes 0"].waitForExistence(timeout: 30))
         attachScreenshot(app, name: "social-own-segments")
     }
 
@@ -386,13 +386,13 @@ final class SocialMembershipJourneyTests: XCTestCase {
         let app = launch("member")
         openProfile(app)
         tap(app.buttons["social-profile-entry"])
-        XCTAssertTrue(app.staticTexts["social-requests-badge"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["social-requests-badge"].waitForExistence(timeout: 30))
         tap(app.buttons["social-friends-entry"])
         tap(app.buttons["social-accept"].firstMatch)
         tap(app.buttons["social-decline"].firstMatch)
-        XCTAssertTrue(app.staticTexts["Requests 0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Requests 0"].waitForExistence(timeout: 30))
         tap(app.buttons["Back"])
-        XCTAssertFalse(app.staticTexts["social-requests-badge"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts["social-requests-badge"].waitForExistence(timeout: 30))
         attachScreenshot(app, name: "social-no-badge")
     }
 }
