@@ -838,6 +838,15 @@ struct RecipeStoreTests {
         #expect(!ImportFailure(code: "no_recipe_found", message: "missing").isRetryable)
     }
 
+    @Test func points_to_text_import_only_for_unrecoverable_import_failures() {
+        for code in ["site_blocked", "no_recipe_found", "social_unavailable", "post_unavailable"] {
+            #expect(ImportFailure(code: code, message: "failed").pointsToTextImport)
+        }
+        for code in ["fetch_failed", "timeout", "upstream_error", "screening_unavailable", "invalid_url"] {
+            #expect(!ImportFailure(code: code, message: "failed").pointsToTextImport)
+        }
+    }
+
     @Test func imported_editor_save_posts_draft() async throws {
         ImportAndSaveURLProtocol.recipeRequestBody = nil
         let store = RecipeStore(
