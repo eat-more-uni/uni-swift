@@ -111,15 +111,12 @@ def import_recipe(
     html: Annotated[str | FetchError | CaptionSource | None, Depends(imported_html)],
 ) -> dict[str, Any]:
     if isinstance(html, CaptionSource):
-        if os.getenv("SOCIAL_EGRESS_VERIFIED") == "1":
-            try:
-                return import_post_caption(html, _caption_model_client)
-            except (CaptionImportError, SocialImportError) as error:
-                logger.warning("social_import stage=caption error=%s detail=%s", error.code, error.message)
-                if error.code in {"unsafe_source", "screening_unavailable", "quota_exhausted", "multiple_recipes"}:
-                    raise RecipeAPIError(error.code, error.message, error.status_code) from error
-        else:
-            logger.warning("social_import stage=caption error=fetch_disabled detail=SOCIAL_EGRESS_VERIFIED is not 1")
+        try:
+            return import_post_caption(html, _caption_model_client)
+        except (CaptionImportError, SocialImportError) as error:
+            logger.warning("social_import stage=caption error=%s detail=%s", error.code, error.message)
+            if error.code in {"unsafe_source", "screening_unavailable", "quota_exhausted", "multiple_recipes"}:
+                raise RecipeAPIError(error.code, error.message, error.status_code) from error
         raise RecipeAPIError(
             "social_caption_required",
             "Uni couldn’t import a recipe from this post’s caption. Paste the written recipe in Uni instead.",
@@ -127,7 +124,7 @@ def import_recipe(
         )
     platform = social_platform(request.url)
     if platform:
-        if os.getenv("SOCIAL_EGRESS_VERIFIED") != "1" or platform not in LEGACY_SOCIAL_PLATFORMS:
+        if platform not in LEGACY_SOCIAL_PLATFORMS:
             raise RecipeAPIError(
                 "social_unavailable",
                 "Import from this social site is not available yet. Create manually.",
@@ -169,8 +166,6 @@ def import_recipe(
 
         client = OpenAI(timeout=20.0, max_retries=0)
     if request.shared_text:
-        if os.getenv("IMPORT_DEBUG_LOG_TEXT") == "1":
-            logger.warning("import shared_text=%r", request.shared_text)
         try:
             result = import_recipe_text(request.shared_text, request.url, client)
             logger.info("import source=shared_text")
@@ -216,8 +211,6 @@ def import_text_recipe(request: TextImportRequest, authenticated: Authenticated)
             return import_pasted_caption(request.text, source)
         except CaptionImportError as error:
             raise RecipeAPIError(error.code, error.message, 422) from error
-    if os.getenv("IMPORT_DEBUG_LOG_TEXT") == "1":
-        logger.warning("text_import source_url_present=%s shared_text=%r", bool(request.source_url), request.text)
     client = None
     if os.getenv("OPENAI_API_KEY"):
         from openai import OpenAI

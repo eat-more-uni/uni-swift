@@ -15,7 +15,7 @@ Share links must redirect to a supported post on the same platform. The pinned m
 
 [PR #102](https://github.com/eat-more-uni/uni-swift/pull/102) introduced public-post metadata fetching. [PR #147](https://github.com/eat-more-uni/uni-swift/pull/147) made Instagram and TikTok paste-only because a documented anonymous recipe-caption interface had not been established. The product decision now is to try the bounded `yt-dlp` worker for public caption metadata rather than require a documented platform caption API. Do not add cookies, credentials, login workarounds, or media downloads. No photo, audio, or video is downloaded. For every fetched nonempty caption, the automatic route requires `OPENAI_API_KEY` and sends only the caption text to the existing Decisions gate before model extraction. There is no heading-based fast path. The separate manually pasted caption fallback still uses the existing structured-text parser. If screening rejects the caption or is unavailable, extraction does not run. Model results must be backed by verbatim snippets in the caption. The existing gated YouTube model path and ordinary website import are separate.
 
-`SOCIAL_EGRESS_VERIFIED=1` is required for automatic fetching. Keep it off until network isolation is verified for the target environment; the Python socket guard alone is not deployment isolation. Share redirects use pinned public addresses and only follow recognized links on the same platform.
+Automatic fetching has no feature flag; the Python socket guard alone is not deployment network isolation. Share redirects use pinned public addresses and only follow recognized links on the same platform.
 
 ## Verify locally
 
