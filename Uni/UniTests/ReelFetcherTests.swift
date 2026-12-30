@@ -263,6 +263,35 @@ struct ReelFetcherTests {
         #expect(media.failure == .hostNotAllowed)
     }
 
+    @Test func downloadsThumbnailFromAllowedMediaHost() async throws {
+        let harness = Harness()
+        let thumbnailURL = "https://\(harness.mediaHost)/cover.jpg"
+        let html = harness.page().replacingOccurrences(
+            of: "</head>", with: #"<meta property="og:image" content="\#(thumbnailURL)" /></head>"#
+        )
+        harness.installPage(html)
+        let cover = Data(repeating: 7, count: 500)
+        ReelStubProtocol.install(host: harness.mediaHost) { request in
+            request.url?.path == "/cover.jpg"
+                ? .body(status: 200, headers: [:], data: cover)
+                : .body(status: 200, headers: [:], data: Data(count: 4_000))
+        }
+        let thumbnail = try await harness.fetcher().fetch(link: harness.link) { $0.thumbnail }
+        #expect(thumbnail == cover)
+    }
+
+    @Test func skipsThumbnailOnForeignHostWithoutFailingTheFetch() async throws {
+        let harness = Harness()
+        let html = harness.page().replacingOccurrences(
+            of: "</head>", with: #"<meta property="og:image" content="https://evil.example.com/cover.jpg" /></head>"#
+        )
+        harness.installPage(html)
+        let observed = try await harness.fetcher().fetch(link: harness.link) { ($0.thumbnail, $0.caption) }
+        #expect(observed.0 == nil)
+        #expect(observed.1 == "Synthetic: salt, then pasta.")
+        #expect(ReelStubProtocol.requests(to: "evil.example.com").isEmpty)
+    }
+
     @Test func surfacesExtractorFailureAndCleansUp() async throws {
         let harness = Harness()
         harness.installPage(harness.page())
