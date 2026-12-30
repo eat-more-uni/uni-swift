@@ -28,7 +28,7 @@ UNI_SOCIAL_MEAL_PUBLISH=YES scripts/run-backend --port 8000
 
 On the local test database only, set `uni_social_private.rollout` to `allowlist` with `rules_version = 1`, and add a synthetic cook's Auth ID to `uni_social_private.allowlist`. Under that user's local access token, call `enroll_social_member` with test handle/name and `rules_version: 1`. Leave a second cook off the allowlist. Seed a recipe and an explicitly published meal with a prepared JPEG using the local publisher, not a real account or photo. The pgTAP fixtures show the exact database shapes and status transitions.
 
-In another terminal, point the build override to an untracked xcconfig containing `UNI_SOCIAL_FEED = YES` and `UNI_SOCIAL_MEAL_PUBLISH = YES`. Then run:
+In another terminal, both flags now default to `YES` in `Uni/Configuration.xcconfig`; use an untracked xcconfig only to override them. Then run:
 
 ```sh
 XCODE_XCCONFIG_FILE=/absolute/path/to/local-s1.xcconfig \
