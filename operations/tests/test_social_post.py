@@ -43,7 +43,9 @@ def unexpected(*_args, **_kwargs):
 
 @pytest.fixture(autouse=True)
 def offline_import(monkeypatch):
+    monkeypatch.setenv("SOCIAL_EGRESS_VERIFIED", "1")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("IMPORT_DEBUG_LOG_TEXT", "1")
     monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=unexpected))
     monkeypatch.setattr(imports, "fetch_html", unexpected)
     monkeypatch.setattr(imports, "fetch_image", unexpected)
@@ -86,7 +88,7 @@ def test_share_link_imports_the_fetched_caption(fixture, monkeypatch, caplog):
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
 def test_direct_url_and_pasted_caption_fallback(fixture, caplog, monkeypatch):
-    monkeypatch.setattr(social_import, "acquire_metadata", lambda url: {"description": ""})
+    monkeypatch.delenv("SOCIAL_EGRESS_VERIFIED")
     url, caption = fixture["url"], fixture["caption"]
     link = post("import", {"url": url, "shared_text": caption})
     assert link.status_code == 422
@@ -381,9 +383,14 @@ def test_other_direct_post_shapes_and_exact_hostname():
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda entry: entry["platform"])
-def test_failed_caption_import_logs_the_reason_without_the_link(fixture, monkeypatch, caplog):
-    logged = "error=no_recipe_found detail=No usable recipe caption was found."
-    monkeypatch.setattr(social_import, "acquire_metadata", lambda url: {"description": ""})
+@pytest.mark.parametrize(("egress", "caption", "logged"), [
+    (None, "unused", "error=fetch_disabled"),
+    ("1", "", "error=no_recipe_found detail=No usable recipe caption was found."),
+])
+def test_failed_caption_import_logs_the_reason_without_the_link(fixture, egress, caption, logged, monkeypatch, caplog):
+    if egress is None:
+        monkeypatch.delenv("SOCIAL_EGRESS_VERIFIED")
+    monkeypatch.setattr(social_import, "acquire_metadata", lambda url: {"description": caption})
     assert post("import", {"url": fixture["url"]}).status_code == 422
     reasons = [r.getMessage() for r in caplog.records if r.levelname == "WARNING" and r.name == "app.imports"]
     assert len(reasons) == 1

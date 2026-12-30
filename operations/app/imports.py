@@ -111,12 +111,15 @@ def import_recipe(
     html: Annotated[str | FetchError | CaptionSource | None, Depends(imported_html)],
 ) -> dict[str, Any]:
     if isinstance(html, CaptionSource):
-        try:
-            return import_post_caption(html, _caption_model_client)
-        except (CaptionImportError, SocialImportError) as error:
-            logger.warning("social_import stage=caption error=%s detail=%s", error.code, error.message)
-            if error.code in {"unsafe_source", "screening_unavailable", "quota_exhausted", "multiple_recipes"}:
-                raise RecipeAPIError(error.code, error.message, error.status_code) from error
+        if os.getenv("SOCIAL_EGRESS_VERIFIED") == "1":
+            try:
+                return import_post_caption(html, _caption_model_client)
+            except (CaptionImportError, SocialImportError) as error:
+                logger.warning("social_import stage=caption error=%s detail=%s", error.code, error.message)
+                if error.code in {"unsafe_source", "screening_unavailable", "quota_exhausted", "multiple_recipes"}:
+                    raise RecipeAPIError(error.code, error.message, error.status_code) from error
+        else:
+            logger.warning("social_import stage=caption error=fetch_disabled detail=SOCIAL_EGRESS_VERIFIED is not 1")
         raise RecipeAPIError(
             "social_caption_required",
             "Uni couldn’t import a recipe from this post’s caption. Paste the written recipe in Uni instead.",
@@ -124,7 +127,7 @@ def import_recipe(
         )
     platform = social_platform(request.url)
     if platform:
-        if platform not in LEGACY_SOCIAL_PLATFORMS:
+        if os.getenv("SOCIAL_EGRESS_VERIFIED") != "1" or platform not in LEGACY_SOCIAL_PLATFORMS:
             raise RecipeAPIError(
                 "social_unavailable",
                 "Import from this social site is not available yet. Create manually.",

@@ -78,8 +78,10 @@ and runs Decisions before model extraction for every fetched written caption,
 regardless of format. No media is downloaded. See [supported links and device
 checks](docs/social-post-captions.md).
 
-The downloader has no feature flag. Local tests and the Python socket guard do not
-establish deployed network isolation of the `yt-dlp` subprocess. The separate
+The downloader is off unless `SOCIAL_EGRESS_VERIFIED=1`. Set it only after
+verifying the deployed `yt-dlp` subprocess cannot reach private, loopback,
+link-local, or metadata addresses through any request path. Local tests and the
+Python socket guard do not establish deployed network isolation. The separate
 legacy YouTube import also needs `OPENAI_API_KEY` and uses `SOCIAL_EXTRACTION_MODEL`
 (default `gpt-6-luna`). Website JSON-LD import remains separate.
 

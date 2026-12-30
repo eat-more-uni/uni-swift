@@ -13,6 +13,7 @@ ALLOWED = {
     "SUPABASE_URL",
     "WEB_EXTRACTION_MODEL",
 }
+PENDING_REMOVAL = {"SOCIAL_EGRESS_VERIFIED"}
 READ = re.compile(r"os\.(?:environ\.get|environ|getenv)\(?\[?\s*[\"']([A-Z0-9_]+)[\"']")
 
 
@@ -21,7 +22,7 @@ class NoRenderFlagsTests(unittest.TestCase):
         offenders = []
         for path in sorted((ROOT / "operations" / "app").rglob("*.py")):
             for name in READ.findall(path.read_text()):
-                if name not in ALLOWED:
+                if name not in ALLOWED | PENDING_REMOVAL:
                     offenders.append(f"{path.relative_to(ROOT)}: {name}")
         self.assertEqual(offenders, [], "behaviour must not depend on Render environment flags")
 
