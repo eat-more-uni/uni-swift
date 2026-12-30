@@ -36,6 +36,7 @@ struct AppView: View {
             await membership.monitor(account: account)
         }
         .onOpenURL { invites.receive($0) }
+        .modifier(SocialInvitePresenter(invites: invites, account: accountID, eligibleAccount: membership.eligibleAccountID))
         .overlay {
             if isLaunching {
                 LaunchCover(isReady: hasCheckedSession, target: launchTarget) { isLaunching = false }

@@ -70,8 +70,10 @@ struct SocialPeerRow: View {
 
 struct SocialFriendsView: View {
     let relationships: SocialRelationships
+    @Environment(\.socialInviteServices) private var inviteServices
     @State private var handle = ""
     @State private var removing: SocialPeer?
+    @State private var sender: SocialInviteSender?
 
     var body: some View {
         UniScreen("Friends", showsBack: true) {
@@ -86,6 +88,9 @@ struct SocialFriendsView: View {
                         .padding(UniSpace.s3)
                         .background(UniColor.surfaceWarm, in: RoundedRectangle(cornerRadius: UniRadius.md))
                         .accessibilityIdentifier("social-handle-field")
+                    if let sender {
+                        SocialInviteSection(sender: sender)
+                    }
                     if let found = relationships.found {
                         row(found)
                     }
@@ -101,7 +106,10 @@ struct SocialFriendsView: View {
                 .padding(UniSpace.s4)
             }
         }
-        .task { await relationships.refresh() }
+        .task {
+            sender = SocialInviteSender(account: relationships.account, services: inviteServices)
+            await relationships.refresh()
+        }
         .uniConfirm(
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             title: "Remove \(removing?.displayName ?? "") from friends?",
