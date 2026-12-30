@@ -116,12 +116,20 @@ begin
 end;
 $$;
 
-create trigger social_meals_filter after insert or update of caption on public.social_meals
+create trigger social_meals_filter_insert after insert on public.social_meals
   for each row execute function uni_social_private.filter_meal();
-create trigger social_recipes_filter after insert or update of title, ingredients, instructions on public.social_recipes
+create trigger social_meals_filter_update after update of caption on public.social_meals
+  for each row when (old.caption is distinct from new.caption) execute function uni_social_private.filter_meal();
+create trigger social_recipes_filter_insert after insert on public.social_recipes
   for each row execute function uni_social_private.filter_recipe();
-create trigger social_profiles_filter after insert or update of handle, display_name on public.social_profiles
+create trigger social_recipes_filter_update after update of title, ingredients, instructions on public.social_recipes
+  for each row when (old.title is distinct from new.title or old.ingredients is distinct from new.ingredients
+    or old.instructions is distinct from new.instructions) execute function uni_social_private.filter_recipe();
+create trigger social_profiles_filter_insert after insert on public.social_profiles
   for each row execute function uni_social_private.filter_profile();
+create trigger social_profiles_filter_update after update of handle, display_name on public.social_profiles
+  for each row when (old.handle is distinct from new.handle or old.display_name is distinct from new.display_name)
+  execute function uni_social_private.filter_profile();
 
 create policy moderation_meals_read on public.social_meals as restrictive for select to authenticated
   using (not uni_social_private.subject_denied('meal', id) and not uni_social_private.subject_denied('recipe', recipe_id));
@@ -325,3 +333,258 @@ revoke all on function public.report_social_content(text, uuid, text, text), pub
 grant execute on function public.report_social_content(text, uuid, text, text), public.social_moderation_queue(),
   public.decide_social_moderation(uuid, text, text, text), public.set_social_suspension(uuid, boolean),
   public.set_social_filter_term(text, boolean) to authenticated;
+
+create or replace function public.save_kitchen_recipe(target_id uuid, expected_version integer, recipe jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := auth.uid();
+  viewer uuid;
+  kitchen public.recipes;
+  source public.social_recipes;
+  source_id uuid := (recipe->>'copied_from_recipe_id')::uuid;
+  requested_origin text := recipe->>'origin';
+  requested_audience text := recipe->>'social_audience';
+  next_status public.recipe_status := coalesce((recipe->>'status')::public.recipe_status, 'draft');
+  ingredient_rows jsonb := coalesce(recipe->'ingredients', '[]');
+  instruction_rows jsonb := coalesce(recipe->'instructions', '[]');
+  written integer;
+  shared_id uuid;
+  was_public boolean;
+  fields jsonb;
+  saved_origin text;
+  credit_label text;
+  credit_link text;
+  attribution text;
+begin
+  if actor is null then raise insufficient_privilege; end if;
+  if (target_id is null) <> (expected_version is null)
+    or (target_id is not null and (requested_origin is not null or source_id is not null))
+    or requested_origin not in ('original', 'import')
+    or (source_id is not null and requested_origin is not null)
+    or requested_audience not in ('private', 'public')
+    or (requested_audience = 'public' and next_status <> 'published') then
+    raise invalid_parameter_value using message = 'Invalid recipe origin, audience or version';
+  end if;
+
+  if requested_audience = 'public' or source_id is not null then
+    perform 1 from uni_social_private.rollout where singleton for share;
+    perform 1 from uni_social_private.allowlist where user_id = actor for share;
+    perform 1 from public.social_profiles where user_id = actor for share;
+    viewer := uni_social_private.require_social_viewer();
+  end if;
+
+  if target_id is null then
+    saved_origin := case when requested_origin is distinct from 'original'
+      and nullif(btrim(recipe->>'source_url'), '') is not null then 'import' else 'original' end;
+    if source_id is not null then
+      select profile_id into source.profile_id from public.social_recipes where id = source_id;
+      if source.profile_id is not null and viewer <> source.profile_id then
+        perform uni_social_private.lock_relationship(viewer, source.profile_id);
+      end if;
+      select * into source from public.social_recipes where id = source_id for share;
+      if not coalesce(source.is_public, false)
+        or uni_social_private.subject_denied('recipe', source.id)
+        or not uni_social_private.can_read_social_as(viewer, source.profile_id, 'public') then
+        raise no_data_found using message = 'Shared recipe is unavailable';
+      end if;
+      saved_origin := 'copy';
+      select '@' || handle into attribution from public.social_profiles where id = source.profile_id;
+      credit_label := source.source_name;
+      credit_link := source.source_url;
+    elsif saved_origin = 'import' then
+      select credit_name, credit_url into credit_label, credit_link
+        from uni_social_private.recipe_credit(recipe->>'source_name', recipe->>'source_url');
+    end if;
+    insert into public.recipes (user_id, title, source_url, source_name, notes, status, origin, adapted_from, credit_name, credit_url)
+    values (actor, coalesce(recipe->>'title', ''), recipe->>'source_url', recipe->>'source_name', recipe->>'notes',
+      next_status, saved_origin, attribution, credit_label, credit_link) returning * into kitchen;
+  else
+    select * into kitchen from public.recipes where id = target_id and user_id = actor for update;
+    if not found or kitchen.version is distinct from expected_version then
+      return jsonb_build_object('current_version', kitchen.version);
+    end if;
+    saved_origin := coalesce(kitchen.origin, case when nullif(btrim(kitchen.source_url), '') is not null then 'import' else 'original' end);
+    credit_label := kitchen.credit_name;
+    credit_link := kitchen.credit_url;
+    if kitchen.origin is null and saved_origin = 'import' then
+      select credit_name, credit_url into credit_label, credit_link
+        from uni_social_private.recipe_credit(kitchen.source_name, kitchen.source_url);
+    end if;
+    update public.recipes set title = coalesce(recipe->>'title', ''), source_url = recipe->>'source_url',
+      source_name = recipe->>'source_name', notes = recipe->>'notes', status = next_status,
+      origin = saved_origin, credit_name = credit_label, credit_url = credit_link,
+      version = kitchen.version + 1, updated_at = now()
+      where id = kitchen.id and user_id = actor returning * into kitchen;
+  end if;
+
+  delete from public.instruction_annotations where recipe_id = kitchen.id and user_id = actor;
+  delete from public.recipe_ingredients old where old.recipe_id = kitchen.id and old.user_id = actor
+    and not exists (select 1 from jsonb_array_elements(ingredient_rows) i where (i->>'id')::uuid = old.id);
+  delete from public.recipe_instructions old where old.recipe_id = kitchen.id and old.user_id = actor
+    and not exists (select 1 from jsonb_array_elements(instruction_rows) i where (i->>'id')::uuid = old.id);
+
+  insert into public.recipe_ingredients as child (id, recipe_id, user_id, position, text, quantity, unit)
+    select (item->>'id')::uuid, kitchen.id, actor, (n - 1)::integer, item->>'text', item->>'quantity', item->>'unit'
+    from jsonb_array_elements(ingredient_rows) with ordinality as items(item, n)
+    on conflict (id) do update set position = excluded.position, text = excluded.text,
+      quantity = excluded.quantity, unit = excluded.unit
+    where child.recipe_id = kitchen.id and child.user_id = actor;
+  get diagnostics written = row_count;
+  if written <> jsonb_array_length(ingredient_rows) then
+    raise sqlstate 'PT422' using message = 'invalid_child';
+  end if;
+
+  insert into public.recipe_instructions as child (id, recipe_id, user_id, position, text)
+    select (item->>'id')::uuid, kitchen.id, actor, (n - 1)::integer, item->>'text'
+    from jsonb_array_elements(instruction_rows) with ordinality as items(item, n)
+    on conflict (id) do update set position = excluded.position, text = excluded.text
+    where child.recipe_id = kitchen.id and child.user_id = actor;
+  get diagnostics written = row_count;
+  if written <> jsonb_array_length(instruction_rows) then
+    raise sqlstate 'PT422' using message = 'invalid_child';
+  end if;
+
+  insert into public.instruction_annotations (id, recipe_id, user_id, instruction_id, kind, origin,
+    start_utf16, length_utf16, surface_text, ingredient_id, minimum_seconds, maximum_seconds)
+    select a.id, kitchen.id, actor, (item->>'id')::uuid, a.kind, a.origin,
+      a.start_utf16, a.length_utf16, a.surface_text, a.ingredient_id, a.minimum_seconds, a.maximum_seconds
+    from jsonb_array_elements(instruction_rows) item
+    cross join lateral jsonb_to_recordset(coalesce(item->'annotations', '[]')) as a(
+      id uuid, kind public.annotation_kind, origin public.annotation_origin, start_utf16 integer, length_utf16 integer,
+      surface_text text, ingredient_id uuid, minimum_seconds integer, maximum_seconds integer);
+
+  delete from public.recipe_tags where recipe_id = kitchen.id and user_id = actor;
+  insert into public.recipe_tags (recipe_id, user_id, name)
+    select kitchen.id, actor, tag from jsonb_array_elements_text(coalesce(recipe->'tags', '[]')) tag;
+
+  if uni_social_private.kitchen_recipe_imported(kitchen) then
+    if requested_audience = 'public' then
+      raise check_violation using message = 'An imported recipe stays private';
+    end if;
+    update public.social_recipes set is_public = false where source_recipe_id = kitchen.id and is_public;
+    perform uni_social_private.refresh_private_snapshot(kitchen);
+    return jsonb_build_object('id', kitchen.id);
+  end if;
+
+  select id, is_public into shared_id, was_public from public.social_recipes where source_recipe_id = kitchen.id for update;
+  if requested_audience = 'private' or next_status = 'draft' then
+    update public.social_recipes set is_public = false where id = shared_id and is_public;
+  elsif requested_audience = 'public' or was_public then
+    fields := uni_social_private.kitchen_recipe_fields(kitchen);
+    if fields->>'title' = '' or jsonb_array_length(fields->'ingredients') = 0
+      or jsonb_array_length(fields->'instructions') = 0 then
+      raise check_violation using message = 'A public recipe requires a title, ingredients and instructions';
+    end if;
+    if shared_id is null then
+      insert into public.social_recipes (profile_id, user_id, source_recipe_id, title, ingredients, instructions)
+      values (viewer, actor, kitchen.id, fields->>'title',
+        array(select jsonb_array_elements_text(fields->'ingredients')),
+        array(select jsonb_array_elements_text(fields->'instructions')));
+    else
+      update public.social_recipes set is_public = true, title = fields->>'title',
+        ingredients = array(select jsonb_array_elements_text(fields->'ingredients')),
+        instructions = array(select jsonb_array_elements_text(fields->'instructions')) where id = shared_id;
+    end if;
+  end if;
+  return jsonb_build_object('id', kitchen.id);
+end;
+$$;
+
+create or replace function public.social_feed_page(page_size integer default 20, after_cursor jsonb default null,
+  author_id uuid default null, feed_mode text default 'feed')
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  viewer uuid := uni_social_private.require_social_viewer();
+  boundary timestamptz;
+  cursor_tier integer;
+  cursor_time timestamptz;
+  cursor_kind text;
+  cursor_id uuid;
+  result jsonb;
+begin
+  if page_size is null or page_size not between 1 and 50
+      or feed_mode is null or feed_mode not in ('feed', 'meals', 'recipes', 'shelf') then
+    raise invalid_parameter_value using message = 'Invalid feed page';
+  end if;
+
+  if after_cursor = 'null'::jsonb then
+    after_cursor := null;
+  end if;
+
+  if after_cursor is null then
+    boundary := clock_timestamp();
+  else
+    begin
+      boundary := (after_cursor->>'as_of')::timestamptz;
+      cursor_tier := (after_cursor->>'tier')::integer;
+      cursor_time := (after_cursor->>'t')::timestamptz;
+      cursor_kind := after_cursor->>'kind';
+      cursor_id := (after_cursor->>'id')::uuid;
+    exception when others then
+      raise invalid_parameter_value using message = 'Invalid feed cursor';
+    end;
+    if boundary is null or cursor_tier is null or cursor_tier not in (0, 1) or cursor_time is null
+        or cursor_kind is null or cursor_kind not in ('meal', 'recipe') or cursor_id is null then
+      raise invalid_parameter_value using message = 'Invalid feed cursor';
+    end if;
+  end if;
+
+  with candidates as (
+    select 'meal'::text as kind, m.id, m.profile_id, m.posted_at as event_at,
+      jsonb_build_object('caption', m.caption, 'photo_path', m.photo_path, 'photo_ratio', m.photo_ratio,
+        'audience', m.audience,
+        'recipe', jsonb_build_object('state', v.state, 'id', v.recipe_id, 'title', v.title)) as detail
+    from public.social_meals m
+    join public.social_meal_recipes v on v.meal_id = m.id
+    where feed_mode not in ('recipes', 'shelf') and m.posted_at <= boundary
+      and (author_id is null or m.profile_id = author_id)
+      and exists (select 1 from public.social_recipes r where r.id = m.recipe_id)
+    union all
+    select 'recipe', s.id, s.profile_id, s.published_at,
+      jsonb_build_object('title', s.title)
+    from public.social_recipes s
+    where feed_mode <> 'meals' and s.is_public and s.published_at <= boundary
+      and not uni_social_private.subject_denied('recipe', s.id)
+      and (author_id is null or s.profile_id = author_id)
+      and uni_social_private.can_read_social(s.profile_id, 'public')
+      and (feed_mode = 'recipes' or not exists (
+        select 1 from public.social_meals pm
+        where pm.recipe_id = s.id and pm.profile_id = s.profile_id and pm.published_with_recipe
+          and uni_social_private.can_read_social(pm.profile_id, pm.audience)))
+  ), tiered as (
+    select c.*, case when c.profile_id = viewer or exists (
+        select 1 from uni_social_private.relationships r
+        where r.low_id = least(viewer, c.profile_id) and r.high_id = greatest(viewer, c.profile_id)
+          and r.accepted and not (r.low_blocks or r.high_blocks)) then 0 else 1 end as tier
+    from candidates c
+  ), page as (
+    select t.*, row_number() over (order by t.tier, t.event_at desc, t.kind, t.id desc) as ordinal
+    from tiered t
+    where (feed_mode <> 'shelf' or t.tier = 1)
+      and (after_cursor is null
+        or t.tier > cursor_tier
+        or (t.tier = cursor_tier and (t.event_at < cursor_time
+          or (t.event_at = cursor_time and (t.kind > cursor_kind
+            or (t.kind = cursor_kind and t.id < cursor_id))))))
+    order by t.tier, t.event_at desc, t.kind, t.id desc
+    limit page_size + 1
+  )
+  select jsonb_build_object(
+    'as_of', boundary,
+    'items', coalesce(jsonb_agg(
+      jsonb_build_object('kind', p.kind, 'id', p.id, 'profile_id', p.profile_id, 'event_at', p.event_at,
+        'tier', case p.tier when 0 then 'friends' else 'public' end) || p.detail
+      order by p.ordinal) filter (where p.ordinal <= page_size), '[]'::jsonb),
+    'next_cursor', (select jsonb_build_object('as_of', boundary, 'tier', l.tier, 't', l.event_at,
+        'kind', l.kind, 'id', l.id)
+      from page l where l.ordinal = page_size and exists (select 1 from page x where x.ordinal = page_size + 1))
+  ) into result from page p;
+  return result;
+end;
+$$;
+
+create or replace function uni_social_private.social_recipe_is_public(shared_recipe_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.social_recipes where id = shared_recipe_id and is_public)
+    and not uni_social_private.subject_denied('recipe', shared_recipe_id);
+$$;

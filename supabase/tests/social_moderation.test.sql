@@ -161,6 +161,10 @@ select pg_temp.t1_viewer(2);
 select is((select count(*) from public.social_meals where id = pg_temp.t1_id(5, 7)), 1::bigint, 'lifting a suspension restores reads');
 
 reset role;
+insert into uni_social_private.relationships (low_id, high_id, requester_id, request_id, accepted) values
+  (pg_temp.t1_id(2, 1), pg_temp.t1_id(2, 2), pg_temp.t1_id(2, 1), pg_temp.t1_id(9, 11), true),
+  (pg_temp.t1_id(2, 2), pg_temp.t1_id(2, 3), pg_temp.t1_id(2, 3), pg_temp.t1_id(9, 12), false),
+  (pg_temp.t1_id(2, 2), pg_temp.t1_id(2, 5), pg_temp.t1_id(2, 5), pg_temp.t1_id(9, 13), false);
 select uni_social_private.hold_if_filtered('profile', pg_temp.t1_id(2, 3), 'zzfiltered cook');
 select uni_social_private.hold_if_filtered('recipe', pg_temp.t1_id(4, 6), 'zzfiltered recipe');
 insert into public.social_bookmarks (user_id, recipe_id) values (pg_temp.t1_id(1, 2), pg_temp.t1_id(4, 6));
@@ -170,8 +174,21 @@ set local storage.operation = 'storage.object.get_authenticated';
 select pg_temp.t1_viewer(2);
 select is_empty($$select id from public.social_profiles where id = pg_temp.t1_id(2, 3)$$, 'a held profile is not readable by a stranger');
 select is(public.lookup_social_handle('t1_cook_3'), null::jsonb, 'a held profile cannot be found by handle');
-select is_empty($$select 1 from jsonb_array_elements(public.list_social_connections('friends') -> 'items') item where item ->> 'id' = pg_temp.t1_id(2, 3)::text$$, 'a held profile is not listed as a connection');
-select is_empty($$select recipe_id from public.saved_social_recipes() where title = 'T1 recipe 6'$$, 'a held recipe title is not listed as saved');
+select is((select count(*) from jsonb_array_elements(public.list_social_connections('friends') -> 'items') item where item ->> 'id' = pg_temp.t1_id(2, 1)::text), 1::bigint, 'an unheld friend is listed');
+select is((select count(*) from jsonb_array_elements(public.list_social_connections('incoming') -> 'items') item where item ->> 'id' = pg_temp.t1_id(2, 3)::text), 0::bigint, 'a held profile is not listed as an incoming request');
+select is((public.list_social_connections('incoming') ->> 'incoming_count')::integer, 1, 'a held profile is not counted among incoming requests');
+select pg_temp.t1_viewer(1);
+select is((select count(*) from public.saved_social_recipes() where title = 'T1 recipe 6'), 0::bigint, 'a held recipe title is not listed as saved');
+select pg_temp.t1_viewer(2);
+select is((select count(*) from public.saved_social_recipes() where recipe_id is null and title is null), 1::bigint, 'a held recipe stays bookmarked as a placeholder with no id or title');
+select is_empty($$select 1 from jsonb_array_elements(public.social_feed_page(50, null, null, 'recipes') -> 'items') item where item ->> 'id' = pg_temp.t1_id(4, 6)::text$$, 'a held recipe is not in the feed page');
+select is((select count(*) from jsonb_array_elements(public.social_feed_page(50, null, null, 'recipes') -> 'items') item where item ->> 'id' = pg_temp.t1_id(4, 1)::text), 1::bigint, 'an unheld recipe is in the feed page');
+select throws_ok(format($$select public.save_kitchen_recipe(null, null, jsonb_build_object('status', 'published', 'title', 'Copy',
+  'ingredients', jsonb_build_array(jsonb_build_object('id', %L, 'text', 'Grain')),
+  'instructions', jsonb_build_array(jsonb_build_object('id', %L, 'text', 'Fold.')), 'copied_from_recipe_id', %L))$$,
+  pg_temp.t1_id(6, 1), pg_temp.t1_id(6, 2), pg_temp.t1_id(4, 6)), 'P0002', 'Shared recipe is unavailable', 'a held recipe cannot be copied into a kitchen');
+select throws_ok(format($$insert into public.social_bookmarks (user_id, recipe_id) values (%L, %L)$$, pg_temp.t1_id(1, 2), pg_temp.t1_id(4, 6)),
+  '42501', null, 'a held recipe cannot be bookmarked');
 select is_empty($$select id from public.social_recipes where id = pg_temp.t1_id(4, 6)$$, 'a held recipe is not readable by a stranger');
 select pg_temp.t1_viewer(3);
 select is(public.lookup_social_handle('t1_cook_3') ->> 'id', pg_temp.t1_id(2, 3)::text, 'a held cook can still find themselves');
