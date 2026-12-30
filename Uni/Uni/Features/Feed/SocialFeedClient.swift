@@ -116,13 +116,3 @@ nonisolated struct SocialAccessDecision: Decodable, Sendable {
 
     var grantsAccess: Bool { status == "eligible" }
 }
-
-enum SocialFeedAvailability {
-    static var isEnabled: Bool {
-        Bundle.main.object(forInfoDictionaryKey: "UNI_SOCIAL_FEED") as? String == "YES"
-    }
-
-    static var canShowPublisher: Bool {
-        isEnabled && Bundle.main.object(forInfoDictionaryKey: "UNI_SOCIAL_MEAL_PUBLISH") as? String == "YES"
-    }
-}

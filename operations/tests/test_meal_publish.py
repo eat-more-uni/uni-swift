@@ -115,7 +115,6 @@ class Upstream:
 @pytest.fixture
 def harness(monkeypatch):
     upstream = Upstream()
-    monkeypatch.setenv("UNI_SOCIAL_MEAL_PUBLISH", "YES")
     with httpx.Client(transport=httpx.MockTransport(upstream.handle)) as transport:
         def make_client(url, key):
             return create_client(url, key, SyncClientOptions(httpx_client=transport))
@@ -142,13 +141,6 @@ def test_unauthenticated_preview_and_write_do_not_touch_service(harness, token):
     assert api.get(f"/v1/social/kitchen-recipes/{RECIPE}/meal-preview", headers=headers).status_code == 401
     assert api.post("/v1/social/meals", headers=headers, json=submission()).status_code == 401
     assert not any(path.startswith(("/storage/", "/rest/v1/rpc/")) for _, path, _ in upstream.events)
-
-
-def test_disabled_by_default(harness, monkeypatch):
-    api, upstream = harness
-    monkeypatch.delenv("UNI_SOCIAL_MEAL_PUBLISH")
-    assert api.post("/v1/social/meals", headers=auth(), json=submission()).status_code == 404
-    assert all(path == "/auth/v1/user" for _, path, _ in upstream.events)
 
 
 @pytest.mark.parametrize("decision", ["needs_enrollment", "staged_out", "suspended", "disabled", "signed_out", "unknown", None])
