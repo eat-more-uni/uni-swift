@@ -26,6 +26,7 @@ struct ComponentCatalog: View {
                 buttons
                 panels
                 selectionBar
+                pageFooter
                 emptyState
                 cards
                 chips
@@ -180,6 +181,19 @@ struct ComponentCatalog: View {
         }
     }
 
+    private static func footerState(_ phase: KitchenQueryState.Phase) -> KitchenQueryState {
+        var state = KitchenQueryState(ownerID: UUID(), query: KitchenQuery(), ids: [])
+        state.phase = phase
+        return state
+    }
+
+    private var pageFooter: some View {
+        section("Page footer") {
+            KitchenPageFooter(state: Self.footerState(.loading), loadMore: {}, retry: {})
+            KitchenPageFooter(state: Self.footerState(.failed(.offline)), loadMore: {}, retry: {})
+        }
+    }
+
     private var emptyState: some View {
         section("Empty state") {
             Color.clear
@@ -218,6 +232,12 @@ struct ComponentCatalog: View {
                 folder: .catalogSample,
                 recipes: [.catalogSample],
                 shape: .landscape,
+                coverRefreshID: { _ in UUID() }
+            ) { _ in }
+            FolderTile(
+                folder: .catalogSample,
+                recipes: [],
+                showsUnknownCount: false,
                 coverRefreshID: { _ in UUID() }
             ) { _ in }
         }
