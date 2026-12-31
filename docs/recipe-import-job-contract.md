@@ -38,3 +38,28 @@ Service role (worker):
 
 - `import_job_claim(id)`, `import_job_requeue(id)`, `import_job_complete(id, result)`, `import_job_fail(id, error_code)`, `import_jobs_expire()`.
 - A completion or failure that arrives after cancel, expiry or an earlier result returns the current job unchanged (late results are suppressed); `complete` before `claim` raises `23514`.
+
+## B2: API and worker
+
+Accepted source kinds are `share` and `url`, for public Instagram and TikTok post links only. Text and media jobs arrive in later cards. Nothing is accepted while `SOCIAL_EGRESS_VERIFIED` is not `1`.
+
+### HTTP (authenticated, `/v1/import/jobs`)
+
+| Request | Result |
+|---|---|
+| `POST` `{idempotency_key, source_kind, url}` | `202` with the job. Returned only after the job and its input are stored. The same key and post returns the same job; the same key with another post or kind is `409 idempotency_conflict`. |
+| `GET /{id}`, `GET ?limit=` | The job in the read shape above (`404 job_not_found` for another account's job). |
+| `POST /{id}/cancel` | The job; `409 invalid_state` once saved. |
+| `POST /{id}/save` `{recipe_id}` | The job as `saved`. Repeating the same save returns the same job. |
+
+`state`, `source_kind` and `result` are typed (`ImportJob`, `ImportJobResult` in `operations/app/import_jobs.py`).
+
+### Worker
+
+`operations/app/import_worker.py` runs inside the API process when `IMPORT_JOBS_WORKER=1`; it is independent of the submitting request. Each poll leases at most two jobs (`import_jobs_lease`, 120 s lease) and runs the existing caption extractor. Jobs whose lease lapses (crash, restart) are leased again. Attempts are capped at three: transient codes (`timeout`, `post_unavailable`, `screening_unavailable`, `upstream_error`, `internal_error`) wait 30 s then 120 s; everything else fails at once with its code, and an exhausted job fails with `attempts_exhausted`. A result that arrives after cancel or expiry changes nothing.
+
+The source URL is kept only in `import_job_inputs` while the job is queued or running and is deleted when it leaves those states. Logs carry job id, attempt and outcome code only.
+
+### Ready event (for B3/B4)
+
+Completing a job inserts one `import_job_events` row (`kind = 'ready'`, keyed by job id, so duplicates are impossible). Service role reads undelivered events of still-ready jobs with `import_job_ready_events(limit)` and acknowledges with `import_job_event_delivered(job_id)`, which returns true once.
