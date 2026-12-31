@@ -80,6 +80,7 @@ struct FolderTile: View {
     let folder: Folder
     let recipes: [Recipe]
     var count: Int? = nil
+    var showsUnknownCount = true
     var shape: FolderTileShape = .portrait
     /// Makes the cover the source of a zoom into this folder.
     var zoomNamespace: Namespace.ID? = nil
@@ -133,20 +134,29 @@ struct FolderTile: View {
             return true
         } isTargeted: { isTargeted = $0 }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(folder.name), \(memberSummary)")
+        .accessibilityLabel(memberSummary.map { "\(folder.name), \($0)" } ?? folder.name)
         .accessibilityAddTraits(isSelected == true ? .isSelected : [])
     }
 
-    private var memberCount: Int {
-        count ?? FolderPreview.memberCount(of: folder, in: recipes)
+    private var memberCount: Int? {
+        if let count { return count }
+        return showsUnknownCount ? FolderPreview.memberCount(of: folder, in: recipes) : nil
     }
 
-    private var memberSummary: String {
-        memberCount == 1 ? "1 recipe" : "\(memberCount) recipes"
+    private var memberSummary: String? {
+        guard let memberCount else { return nil }
+        return memberCount == 1 ? "1 recipe" : "\(memberCount) recipes"
     }
 
     /// The count in the tile's bottom-right corner.
+    @ViewBuilder
     private var countBadge: some View {
+        if let memberCount {
+            countText(memberCount)
+        }
+    }
+
+    private func countText(_ memberCount: Int) -> some View {
         Text("\(memberCount)")
             .font(UniFont.badge.font)
             .monospacedDigit()

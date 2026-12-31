@@ -381,6 +381,10 @@ dropped recipes.
 **`ScopedFolderTile`** is a `FolderTile` that loads its own cover recipes and
 count through a scoped Kitchen query, for folder pickers and the folder
 membership panel. It does not need the whole library loaded.
+Until the summary arrives or the page settles it shows no count, so a
+loading or failed query never reads as an empty folder. The catalog shows
+the no-count state with `FolderTile(showsUnknownCount: false)`, because the
+scoped tile needs a live store.
 
 ## Copy
 

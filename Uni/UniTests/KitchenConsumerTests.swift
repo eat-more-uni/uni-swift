@@ -190,4 +190,20 @@ struct KitchenConsumerTests {
         #expect(model.kitchenState(in: drafts) == nil)
         #expect(model.kitchenRecipes(in: picker).map(\.id) == [published.id])
     }
+
+    @Test func folderCountIsUnknownUntilSummaryArrivesOrPageSettles() {
+        var state = KitchenQueryState(ownerID: ownerID, query: KitchenQuery(folderID: folderID), ids: [])
+        #expect(state.folderCount(folderID, loaded: 0) == nil)
+        state.phase = .loading
+        #expect(state.folderCount(folderID, loaded: 0) == nil)
+        state.phase = .failed(.offline)
+        #expect(state.folderCount(folderID, loaded: 0) == nil)
+        state.phase = .ready
+        #expect(state.folderCount(folderID, loaded: 3) == 3)
+        state.summary = folderSummary(count: 50)
+        #expect(state.folderCount(folderID, loaded: 3) == 50)
+        state.phase = .failed(.offline)
+        #expect(state.folderCount(folderID, loaded: 0) == 50)
+        #expect(state.folderCount(UUID(), loaded: 0) == nil)
+    }
 }

@@ -234,6 +234,12 @@ struct ComponentCatalog: View {
                 shape: .landscape,
                 coverRefreshID: { _ in UUID() }
             ) { _ in }
+            FolderTile(
+                folder: .catalogSample,
+                recipes: [],
+                showsUnknownCount: false,
+                coverRefreshID: { _ in UUID() }
+            ) { _ in }
         }
     }
 

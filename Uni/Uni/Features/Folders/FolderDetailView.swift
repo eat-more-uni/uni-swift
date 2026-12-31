@@ -186,8 +186,9 @@ struct FolderDetailView: View {
     }
 
     private var memberSummary: String {
-        let count = store.kitchenState(in: slot)?.summary?.folders.first { $0.id == folder.id }?.recipeCount
-            ?? members.count
+        guard let count = store.kitchenState(in: slot)?.folderCount(folder.id, loaded: members.count) else {
+            return ""
+        }
         return count == 0 ? "Empty" : count == 1 ? "1 recipe" : "\(count) recipes"
     }
 

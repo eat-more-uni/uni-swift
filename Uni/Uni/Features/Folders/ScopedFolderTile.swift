@@ -8,11 +8,14 @@ struct ScopedFolderTile: View {
 
     @State private var slot = UUID()
 
+    private var recipes: [Recipe] { store.kitchenRecipes(in: slot) }
+
     var body: some View {
         FolderTile(
             folder: folder,
-            recipes: store.kitchenRecipes(in: slot),
-            count: store.kitchenState(in: slot)?.summary?.folders.first { $0.id == folder.id }?.recipeCount,
+            recipes: recipes,
+            count: store.kitchenState(in: slot)?.folderCount(folder.id, loaded: recipes.count),
+            showsUnknownCount: false,
             shape: shape,
             isSelected: isSelected,
             coverRefreshID: store.coverRefreshID(for:)

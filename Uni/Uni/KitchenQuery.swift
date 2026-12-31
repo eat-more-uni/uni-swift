@@ -189,4 +189,10 @@ nonisolated struct KitchenQueryState {
         confirmed.removeAll()
         phase = .idle
     }
+
+    func folderCount(_ id: UUID, loaded: Int) -> Int? {
+        if let count = summary?.folders.first(where: { $0.id == id })?.recipeCount { return count }
+        guard case .ready = phase else { return nil }
+        return loaded
+    }
 }
