@@ -176,14 +176,6 @@ struct ShareImportClient {
         #endif
         let sharedText = text?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url {
-            if Self.isReelLink(url) {
-                do {
-                    return try await importReel(link: url)
-                } catch ShareImportError.signInRequired {
-                    throw ShareImportError.signInRequired
-                } catch {
-                }
-            }
             let request = try apiRequest(
                 path: "v1/import",
                 body: SharedLinkRequest(
@@ -192,7 +184,20 @@ struct ShareImportClient {
                     sharedImageURL: imageURL
                 )
             )
-            return try await decodeRecipe(from: request)
+            guard Self.isReelLink(url) else { return try await decodeRecipe(from: request) }
+            do {
+                return try await decodeRecipe(from: request)
+            } catch ShareImportError.signInRequired {
+                throw ShareImportError.signInRequired
+            } catch let captionFailure {
+                do {
+                    return try await importReel(link: url)
+                } catch ShareImportError.signInRequired {
+                    throw ShareImportError.signInRequired
+                } catch {
+                    throw captionFailure
+                }
+            }
         }
         guard let sharedText, !sharedText.isEmpty else {
             throw ShareImportError.server("No recipe link or text was shared.")

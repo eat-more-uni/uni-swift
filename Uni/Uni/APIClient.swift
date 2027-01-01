@@ -277,7 +277,8 @@ nonisolated struct ImportFailure: Error, Equatable {
     let message: String
 
     var pointsToTextImport: Bool {
-        ["site_blocked", "no_recipe_found", "social_unavailable", "post_unavailable"].contains(code)
+        ["site_blocked", "no_recipe_found", "social_unavailable", "post_unavailable", "extraction_failed", "multiple_recipes"]
+            .contains(code)
     }
 
     var isRetryable: Bool {

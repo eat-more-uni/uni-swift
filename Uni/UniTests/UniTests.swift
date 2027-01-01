@@ -896,7 +896,10 @@ struct RecipeStoreTests {
     }
 
     @Test func points_to_text_import_only_for_unrecoverable_import_failures() {
-        for code in ["site_blocked", "no_recipe_found", "social_unavailable", "post_unavailable"] {
+        for code in [
+            "site_blocked", "no_recipe_found", "social_unavailable", "post_unavailable",
+            "extraction_failed", "multiple_recipes",
+        ] {
             #expect(ImportFailure(code: code, message: "failed").pointsToTextImport)
         }
         for code in ["fetch_failed", "timeout", "upstream_error", "screening_unavailable", "invalid_url"] {
