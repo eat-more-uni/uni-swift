@@ -339,7 +339,7 @@ struct RecipeImportView: View {
                 }
         }
         .sensoryFeedback(.success, trigger: importer.result != nil) { _, imported in imported }
-        .sensoryFeedback(.error, trigger: importer.failure != nil) { _, failed in failed }
+        .sensoryFeedback(.error, trigger: importTask == nil && importer.failure != nil) { _, failed in failed }
         .onAppear {
             guard startsOnAppear, let initialURL, importer.url.isEmpty else { return }
             startedInitialURL = true
@@ -536,7 +536,11 @@ struct RecipeImportView: View {
     private func startImport(readPhoto: (@MainActor () async throws -> String)?) {
         importTask?.cancel()
         importTask = Task {
+            let earliestFailure = ContinuousClock.now + BounceTiming.minimumWait
             await importer.start(using: store, readPhoto: readPhoto)
+            if importer.failure != nil {
+                try? await Task.sleep(until: earliestFailure)
+            }
             guard !Task.isCancelled else { return }
             if let result = importer.result {
                 revealedResult = result
