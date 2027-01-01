@@ -26,7 +26,7 @@ struct MealPostingButton: View {
     }
 
     var body: some View {
-        if SocialFeedAvailability.canShowPublisher, let socialAccountID {
+        if let socialAccountID {
             Button { action(socialAccountID) } label: {
                 if iconOnly {
                     Label("Post a Meal", systemImage: "camera").labelStyle(.iconOnly)
@@ -274,7 +274,7 @@ struct MealComposerView: View {
                     outcome = switch code {
                     case "meal_photo", "meal_invalid": state.hasUncertainResult ? .unavailable : .rejected
                     case "meal_recipe_missing": .recipeMissing
-                    case "meal_access", "meal_invite", "meal_disabled": .unavailable
+                    case "meal_access", "meal_invite": .unavailable
                     default: .uncertain
                     }
                 } else {

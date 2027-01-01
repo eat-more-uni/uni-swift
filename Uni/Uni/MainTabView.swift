@@ -246,8 +246,6 @@ struct MainTabView: View {
                 NavigationStack {
                     if socialAccountID != nil {
                         SocialMealFeedView(kitchen: store)
-                    } else if !SocialFeedAvailability.isEnabled && InternalPrototypeFeed.isEnabled {
-                        InternalPrototypeFeed()
                     } else {
                         ComingSoonView(
                             title: "Feed",

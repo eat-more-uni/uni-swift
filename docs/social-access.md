@@ -13,7 +13,7 @@
 
 ## Rollout default and rollback
 
-- Migration `20261225000000_open_social_rollout.sql` sets `uni_social_private.rollout` to `open` with `rules_version = 1`. A fresh or migrated database therefore returns `needs_enrollment` to every signed-in, non-anonymous account, and enrollment makes it eligible. The app flag `UNI_SOCIAL_FEED` only hides the UI; it does not control this.
+- Migration `20261225000000_open_social_rollout.sql` sets `uni_social_private.rollout` to `open` with `rules_version = 1`. A fresh or migrated database therefore returns `needs_enrollment` to every signed-in, non-anonymous account, and enrollment makes it eligible.
 - To roll back, run `update uni_social_private.rollout set mode = 'disabled' where singleton;` (or `allowlist` with allowlisted user IDs). Access stops on the next request and Kitchen is unaffected. Existing profiles and enrollments are kept.
 - Before rollout, confirm no signed URLs are outstanding and the report, block and account-deletion work is in place.
 
@@ -23,12 +23,12 @@ Use only a dedicated local Supabase project and a dedicated simulator and build 
 
 ```sh
 scripts/integration
-UNI_SOCIAL_MEAL_PUBLISH=YES scripts/run-backend --port 8000
+scripts/run-backend --port 8000
 ```
 
 On the local test database only, set `uni_social_private.rollout` to `allowlist` with `rules_version = 1`, and add a synthetic cook's Auth ID to `uni_social_private.allowlist`. Under that user's local access token, call `enroll_social_member` with test handle/name and `rules_version: 1`. Leave a second cook off the allowlist. Seed a recipe and an explicitly published meal with a prepared JPEG using the local publisher, not a real account or photo. The pgTAP fixtures show the exact database shapes and status transitions.
 
-In another terminal, point the build override to an untracked xcconfig containing `UNI_SOCIAL_FEED = YES` and `UNI_SOCIAL_MEAL_PUBLISH = YES`. Then run:
+In another terminal, run:
 
 ```sh
 XCODE_XCCONFIG_FILE=/absolute/path/to/local-s1.xcconfig \

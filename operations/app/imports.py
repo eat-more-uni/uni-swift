@@ -169,8 +169,6 @@ def import_recipe(
 
         client = OpenAI(timeout=20.0, max_retries=0)
     if request.shared_text:
-        if os.getenv("IMPORT_DEBUG_LOG_TEXT") == "1":
-            logger.warning("import shared_text=%r", request.shared_text)
         try:
             result = import_recipe_text(request.shared_text, request.url, client)
             logger.info("import source=shared_text")
@@ -216,8 +214,6 @@ def import_text_recipe(request: TextImportRequest, authenticated: Authenticated)
             return import_pasted_caption(request.text, source)
         except CaptionImportError as error:
             raise RecipeAPIError(error.code, error.message, 422) from error
-    if os.getenv("IMPORT_DEBUG_LOG_TEXT") == "1":
-        logger.warning("text_import source_url_present=%s shared_text=%r", bool(request.source_url), request.text)
     client = None
     if os.getenv("OPENAI_API_KEY"):
         from openai import OpenAI

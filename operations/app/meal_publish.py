@@ -1,6 +1,5 @@
 import binascii
 import io
-import os
 from base64 import b64decode
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -56,8 +55,6 @@ def unavailable() -> RecipeAPIError:
 
 def eligible_actor(authenticated: Authenticated) -> str:
     client, user_id = authenticated
-    if os.environ.get("UNI_SOCIAL_MEAL_PUBLISH") != "YES":
-        raise RecipeAPIError("meal_disabled", "Meal posting is unavailable.", 404)
     try:
         access = client.rpc("social_access").execute().data
     except UPSTREAM_ERRORS:

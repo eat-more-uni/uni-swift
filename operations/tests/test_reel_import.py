@@ -128,13 +128,6 @@ def test_media_is_required_when_caption_is_insufficient() -> None:
     assert error.value.code == "media_required"
 
 
-def test_server_setting_turns_media_off(monkeypatch) -> None:
-    monkeypatch.setenv("REEL_MEDIA_IMPORT_ENABLED", "0")
-    with pytest.raises(ReelImportError) as error:
-        import_reel(request(), lambda: FakeClient())
-    assert (error.value.code, error.value.status_code) == ("reel_media_disabled", 503)
-
-
 @pytest.mark.parametrize(("overrides", "code"), [
     ({"audio_seconds": 181.0}, "too_long"),
     ({"audio_seconds": None}, "too_long"),

@@ -12,7 +12,7 @@ Sharing an Instagram reel to Uni fetches the caption, audio and evenly spaced fr
 
 ## Settings
 
-- `REEL_MEDIA_IMPORT_ENABLED=0` turns phone media import off: the endpoint returns 503 `reel_media_disabled`. The Share Extension then falls back to the caption-only `/v1/import` path, and manual import is unaffected. The extension also falls back on any other failure of the media path.
+- Phone media import has no server flag. The Share Extension falls back to the caption-only `/v1/import` path on any failure of the media path; manual import is unaffected.
 - Debug builds with `SHARE_IMPORT_DEMO = YES` return a demo recipe for shared links. Set it to `NO` to exercise the real flow.
 
 ## Disclosure

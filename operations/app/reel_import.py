@@ -69,10 +69,6 @@ class ReelImportError(Exception):
         super().__init__(message)
 
 
-def media_fetch_enabled() -> bool:
-    return os.environ.get("REEL_MEDIA_IMPORT_ENABLED", "1") != "0"
-
-
 def reel_source(url: str) -> CaptionSource:
     try:
         source = caption_source(url)
@@ -180,8 +176,6 @@ def _result(extraction: ReelRecipeExtraction, source: CaptionSource) -> dict[str
 def import_reel(
     request: ReelRequest, make_client: Callable[[], Any | None], model: str | None = None,
 ) -> dict[str, Any]:
-    if not media_fetch_enabled():
-        raise ReelImportError("reel_media_disabled", "Reel media import is turned off.", 503)
     source = reel_source(request.source_url)
     frames = _frames(request)
     audio = _audio(request)
