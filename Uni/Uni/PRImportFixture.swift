@@ -12,7 +12,7 @@ final class PRImportFixture {
         guard let flag = arguments.firstIndex(of: "--pr-import-fixture") else { return nil }
         guard arguments.indices.contains(flag + 1),
               let mode = PRFixtureURLProtocol.Mode(rawValue: arguments[flag + 1])
-        else { fatalError("Expected --pr-import-fixture cancel|success|library") }
+        else { fatalError("Expected --pr-import-fixture cancel|success|no-recipe|library") }
         PRFixtureURLProtocol.mode = mode
         return PRImportFixture()
     }()
@@ -140,7 +140,10 @@ final class PRImportFixture {
 /// - `success`: `Fixture noodles`, the draft the success journey edits.
 /// - `cancel`: no answer, so the cancel journey can close an import in flight.
 nonisolated final class PRFixtureURLProtocol: URLProtocol, @unchecked Sendable {
-    enum Mode: String { case cancel, success, library }
+    enum Mode: String {
+        case cancel, success, library
+        case noRecipe = "no-recipe"
+    }
     nonisolated(unsafe) static var mode = Mode.success
     fileprivate nonisolated(unsafe) static var library: FixtureLibrary?
 
@@ -149,17 +152,24 @@ nonisolated final class PRFixtureURLProtocol: URLProtocol, @unchecked Sendable {
      "title":"Fixture noodles","ingredients":[{"text":"Synthetic noodles"}],
      "instructions":["Stir the synthetic noodles."],"warnings":[]}
     """#.utf8)
+    private static let noRecipeBody = Data(#"""
+    {"code":"no_recipe_found","message":"No recipe was found in this post. Use Import text to paste the recipe."}
+    """#.utf8)
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         let body: Data
+        var statusCode = 200
         switch (Self.mode, request.httpMethod, request.url?.path) {
         case (.cancel, "POST", "/v1/import"):
             return
         case (.success, "POST", "/v1/import"):
             body = Self.body
+        case (.noRecipe, "POST", "/v1/import"):
+            body = Self.noRecipeBody
+            statusCode = 422
         case (.library, "PUT", let path?) where path.hasPrefix("/v1/recipes/"):
             guard let id = request.url.flatMap({ UUID(uuidString: $0.lastPathComponent) }),
                   let input = try? requestBody(), let library = Self.library,
@@ -180,7 +190,7 @@ nonisolated final class PRFixtureURLProtocol: URLProtocol, @unchecked Sendable {
             return
         }
         let response = HTTPURLResponse(
-            url: request.url!, statusCode: 200, httpVersion: nil,
+            url: request.url!, statusCode: statusCode, httpVersion: nil,
             headerFields: ["Content-Type": "application/json"]
         )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

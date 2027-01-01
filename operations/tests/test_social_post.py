@@ -20,13 +20,8 @@ from test_social_import import CAPTION, client_for
 FIXTURES = json.loads((Path(__file__).parent / "fixtures/social_post_captions.json").read_text())
 
 
-def model_recipe(fixture):
-    recipe = fixture["recipe"]
-    return {**recipe, "warnings": [w for w in recipe["warnings"] if w != "caption_text_omitted"]}
-
-
 def model_for_fixture(monkeypatch, fixture):
-    recipe = model_recipe(fixture)
+    recipe = fixture["recipe"]
     extraction = social_import.CaptionRecipeExtraction(
         recipe_count="one", title=recipe["title"],
         ingredients=[" ".join(row[key] for key in ("quantity", "unit", "text") if key in row) for row in recipe["ingredients"]],
@@ -80,7 +75,7 @@ def test_share_link_imports_the_fetched_caption(fixture, monkeypatch, caplog):
     monkeypatch.setattr(social_import, "acquire_metadata", metadata)
     result = post("import", {"url": fixture["url"]})
     assert result.status_code == 200
-    assert result.json() == model_recipe(fixture)
+    assert result.json() == fixture["recipe"]
     assert len(client.decisions.calls) == len(responses.calls) == 1
     assert visited == [fixture["recipe"]["source_url"]]
     assert fixture["recipe"]["title"] not in caplog.text
@@ -112,6 +107,24 @@ def test_pasted_social_text_is_screened_before_extraction(fixture, monkeypatch):
     assert (result.status_code, result.json()["code"]) == (503, "screening_unavailable")
     assert events == ["decision"]
     assert responses.calls == []
+
+
+@pytest.mark.parametrize(("fixture", "hostname"), list(zip(FIXTURES, ("m.tiktok.com", "instagram.com"), strict=True)))
+def test_pasted_social_text_keeps_its_link_and_uses_the_hostname_as_source_name(fixture, hostname, monkeypatch):
+    client, _ = client_for(social_import.CaptionRecipeExtraction(
+        recipe_count="one", title="Toast", ingredients=["2 cups flour"], instructions=["Bake."],
+    ))
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=lambda **_: client))
+    result = post("import/text", {"source_url": fixture["url"], "text": "Toast\n2 cups flour\nBake."})
+    assert result.status_code == 200
+    assert result.json()["source_url"] == fixture["url"]
+    assert result.json()["source_name"] == hostname
+
+
+def test_text_import_requires_sign_in():
+    app.dependency_overrides.pop(current_user)
+    result = post("import/text", {"source_url": FIXTURES[0]["url"], "text": FIXTURES[0]["caption"]})
+    assert result.status_code == 401
 
 
 @pytest.mark.parametrize("url", [
@@ -174,7 +187,7 @@ def test_share_redirect_resolves_to_attributed_recipe(monkeypatch, index, shared
     result = post("import", {"url": shared_url})
     assert result.status_code == 200
     assert result.json()["source_url"] == target
-    assert result.json() == model_recipe(fixture)
+    assert result.json() == fixture["recipe"]
     assert calls == [(clean_url, "93.184.216.34")]
     assert closed == [True]
 

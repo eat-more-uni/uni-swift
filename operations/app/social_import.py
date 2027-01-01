@@ -104,12 +104,12 @@ def acquire_metadata(url: str) -> dict[str, Any]:
         except subprocess.TimeoutExpired as error:
             raise SocialImportError("timeout", "The post took too long to respond.", 504) from error
         except OSError as error:
-            raise SocialImportError("post_unavailable", "The caption reader could not start.") from error
+            raise SocialImportError("post_unavailable", "The caption reader could not start. Use Import text to paste the recipe.") from error
         finally:
             logger.info("social_import stage=metadata duration_ms=%d", (time.monotonic() - started) * 1000)
         if completed.returncode != 0:
             raise SocialImportError(
-                "post_unavailable", "We couldn't access this public post. Try again, or use Import text to paste the recipe."
+                "post_unavailable", "We couldn't access this public post. Use Import text to paste the recipe."
             )
         if output.tell() > MAX_METADATA_BYTES:
             raise SocialImportError("too_large", "That post's metadata is too large.", 413)
@@ -117,9 +117,9 @@ def acquire_metadata(url: str) -> dict[str, Any]:
         try:
             metadata = json.load(output)
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise SocialImportError("post_unavailable", "We couldn't read this post.") from error
+            raise SocialImportError("post_unavailable", "We couldn't read this post. Use Import text to paste the recipe.") from error
     if not isinstance(metadata, dict):
-        raise SocialImportError("post_unavailable", "We couldn't read this post.")
+        raise SocialImportError("post_unavailable", "We couldn't read this post. Use Import text to paste the recipe.")
     return metadata
 
 

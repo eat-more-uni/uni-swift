@@ -128,13 +128,13 @@ def import_recipe(
         if os.getenv("SOCIAL_EGRESS_VERIFIED") != "1" or platform not in LEGACY_SOCIAL_PLATFORMS:
             raise RecipeAPIError(
                 "social_unavailable",
-                "Import from this social site is not available yet. Create manually.",
+                "Import from this social site is not available yet. Use Import text to paste the recipe.",
                 422,
             )
         if not os.getenv("OPENAI_API_KEY"):
             raise RecipeAPIError(
                 "social_unavailable",
-                "Social import is not configured yet. Create manually.",
+                "Social import is not configured yet. Use Import text to paste the recipe.",
                 503,
             )
         try:

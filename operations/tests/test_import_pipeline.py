@@ -1,3 +1,4 @@
+import ast
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -7,7 +8,7 @@ import pytest
 from app import social_import
 from app.reel_import import ReelImportError, import_reel
 from app.social_import import SocialImportError, import_post_caption
-from app.social_post import caption_source
+from app.social_post import CaptionImportError, caption_source
 from test_reel_import import (
     FULL_CAPTION,
     FakeClient,
@@ -19,6 +20,7 @@ from test_reel_import import (
 from test_social_import import CAPTION, client_for
 
 POST_URL = "https://www.instagram.com/reel/AbCd12345/"
+APP = Path(__file__).resolve().parents[1] / "app"
 API_CLIENT = Path(__file__).resolve().parents[2] / "Uni/Uni/APIClient.swift"
 PREDICATES = ("prompt_injection", "unsafe_request")
 
@@ -126,7 +128,7 @@ def test_missing_caption_never_reaches_screening(monkeypatch):
     serve_caption(monkeypatch, caption="")
     client, responses = caption_client()
 
-    with pytest.raises(Exception) as error:
+    with pytest.raises(CaptionImportError) as error:
         run_caption_import(client)
 
     assert error.value.code == "no_recipe_found"
@@ -259,3 +261,32 @@ def test_import_text_copy_matches_a_button_the_app_shows(monkeypatch):
     assert {"no_recipe_found", "extraction_failed", "multiple_recipes"} <= codes
     assert codes <= swift_text_import_codes()
     assert {"post_unavailable", "social_unavailable", "site_blocked"} <= swift_text_import_codes()
+
+
+def raised_messages(path):
+    for node in ast.walk(ast.parse(path.read_text())):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id.endswith("Error")
+            and len(node.args) >= 2
+            and all(isinstance(argument, ast.Constant) and isinstance(argument.value, str) for argument in node.args[:2])
+        ):
+            yield node.args[0].value, node.args[1].value
+
+
+def test_every_import_text_message_uses_a_code_with_that_button():
+    pointing = {code for path in APP.glob("*.py") for code, message in raised_messages(path) if "Import text" in message}
+
+    assert {"post_unavailable", "social_unavailable", "no_recipe_found"} <= pointing
+    assert pointing <= swift_text_import_codes()
+
+
+@pytest.mark.parametrize("module", ["imports.py", "social_import.py"])
+def test_every_link_failure_with_an_import_text_button_names_only_that_button(module):
+    messages = [message for code, message in raised_messages(APP / module) if code in swift_text_import_codes()]
+
+    assert messages
+    for message in messages:
+        assert "Import text" in message
+        assert "Try again" not in message and "Create manually" not in message

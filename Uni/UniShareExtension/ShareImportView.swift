@@ -11,7 +11,7 @@ struct ShareImportView: View {
     let remind: (UUID) async -> Bool
     let heightChanged: (CGFloat) -> Void
 
-    @State private var recipe: SharedRecipe?
+    @State private var recipe: SharedImportRecipe?
     @State private var cover: Data?
     @State private var coverLoader = ShareCoverLoader()
     @State private var folders: [SharedFolder] = []
@@ -129,7 +129,7 @@ struct ShareImportView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func preview(_ recipe: SharedRecipe) -> some View {
+    private func preview(_ recipe: SharedImportRecipe) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let cover, let image = UIImage(data: cover) {
@@ -187,7 +187,7 @@ struct ShareImportView: View {
         }
     }
 
-    private func method(_ recipe: SharedRecipe) -> some View {
+    private func method(_ recipe: SharedImportRecipe) -> some View {
         VStack(alignment: .leading, spacing: UniSpace.s4) {
             UniUnderlinedPicker(
                 options: MethodPage.allCases,
@@ -215,7 +215,7 @@ struct ShareImportView: View {
         }
     }
 
-    private func ingredients(_ recipe: SharedRecipe) -> some View {
+    private func ingredients(_ recipe: SharedImportRecipe) -> some View {
         VStack(alignment: .leading, spacing: UniSpace.s4) {
             if recipe.ingredients.isEmpty {
                 Text("No ingredients found").uniText(UniFont.bodySmall)
@@ -244,7 +244,7 @@ struct ShareImportView: View {
         }
     }
 
-    private func instructions(_ recipe: SharedRecipe) -> some View {
+    private func instructions(_ recipe: SharedImportRecipe) -> some View {
         VStack(alignment: .leading, spacing: UniSpace.s4) {
             if recipe.instructions.isEmpty {
                 Text("No instructions found").uniText(UniFont.bodySmall)
@@ -402,7 +402,7 @@ struct ShareImportView: View {
         }
     }
 
-    private func savePanel(_ recipe: SharedRecipe) -> some View {
+    private func savePanel(_ recipe: SharedImportRecipe) -> some View {
         VStack(alignment: .leading, spacing: UniSpace.s2) {
             HStack(spacing: UniSpace.s3) {
                 Button { showsFolderPicker = true } label: {
@@ -511,7 +511,7 @@ struct ShareImportView: View {
         }
     }
 
-    private func save(_ recipe: SharedRecipe) async {
+    private func save(_ recipe: SharedImportRecipe) async {
         guard !isSaving, saved == nil else { return }
         withAnimation(reduceMotion ? nil : UniMotion.standard) { isSaving = true }
         errorMessage = nil

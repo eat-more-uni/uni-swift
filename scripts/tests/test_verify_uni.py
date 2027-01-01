@@ -41,7 +41,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_pass_preserves_test_and_artifact_names(self):
         result = self.read()
-        self.assertEqual(len(result["tests"]), 3)
+        self.assertEqual(len(result["tests"]), 4)
         self.assertEqual(result["screenshots"]["cancel-library-unchanged"], "attachments/1.png")
 
     def test_skipped_or_failed_test_is_not_evidence(self):
