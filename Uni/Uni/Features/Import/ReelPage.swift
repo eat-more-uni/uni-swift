@@ -3,10 +3,12 @@ import Foundation
 nonisolated struct ReelPage: Equatable {
     let caption: String?
     let videoURL: URL?
+    let thumbnailURL: URL?
 
     init(html: String) {
         caption = Self.metaContent(property: "og:description", in: html).map(Self.captionText)
         videoURL = Self.firstVideoURL(in: html)
+        thumbnailURL = Self.metaContent(property: "og:image", in: html).flatMap(URL.init(string:))
     }
 
     static func captionText(fromDescription description: String) -> String {

@@ -71,3 +71,64 @@ struct SharedRecipeProvenanceTests {
         #expect(recipe.creditLines == ["Adapted from @cook", "From Grandma"])
     }
 }
+
+struct ShareCoverTests {
+    private struct Failure: Error {}
+
+    private let thumbnail = Data("thumbnail".utf8)
+    private let frame = Data("frame".utf8)
+    private let remote = Data("remote".utf8)
+
+    private func prepare(_ data: Data) throws -> Data { data }
+
+    @Test func reelThumbnailIsTheCover() async {
+        let outcome = await ShareCover.resolve(
+            thumbnail: thumbnail, frame: frame, remote: { remote }, prepare: prepare
+        )
+        #expect(outcome == ShareCoverOutcome(data: thumbnail, warning: nil))
+    }
+
+    @Test func frameIsUsedWhenThumbnailCannotBeFetched() async {
+        let outcome = await ShareCover.resolve(
+            thumbnail: nil, frame: frame, remote: { throw Failure() }, prepare: prepare
+        )
+        #expect(outcome == ShareCoverOutcome(data: frame, warning: nil))
+    }
+
+    @Test func serverThumbnailLinkIsUsedBeforeFrame() async {
+        let outcome = await ShareCover.resolve(
+            thumbnail: nil, frame: frame, remote: { remote }, prepare: prepare
+        )
+        #expect(outcome == ShareCoverOutcome(data: remote, warning: nil))
+    }
+
+    @Test func missingCoverSavesWithWarning() async {
+        let outcome = await ShareCover.resolve(
+            thumbnail: nil, frame: nil, remote: nil, prepare: prepare
+        )
+        #expect(outcome.data == nil)
+        #expect(outcome.warning != nil)
+    }
+
+    @MainActor @Test func saveWaitsForCoverStillLoading() async {
+        let loader = ShareCoverLoader()
+        let gate = AsyncStream<Void>.makeStream()
+        let cover = thumbnail
+        loader.start {
+            for await _ in gate.stream { break }
+            return ShareCoverOutcome(data: cover, warning: nil)
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            gate.continuation.yield()
+        }
+        let outcome = await loader.outcome()
+        #expect(outcome.data == cover)
+    }
+
+    @Test func reelPageReadsOpenGraphThumbnail() {
+        let html = #"<meta property="og:image" content="https://scontent.cdninstagram.com/t.jpg"><meta property="og:description" content="x">"#
+        #expect(ReelPage(html: html).thumbnailURL?.absoluteString == "https://scontent.cdninstagram.com/t.jpg")
+        #expect(ReelPage(html: "<html></html>").thumbnailURL == nil)
+    }
+}

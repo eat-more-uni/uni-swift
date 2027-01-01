@@ -16,6 +16,7 @@
 		AB0000000000000000000033 /* ShareImportClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000034 /* ShareImportClient.swift */; };
 		AB00000000000000000000A0 /* ReelFetchTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB00000000000000000000B0 /* ReelFetchTypes.swift */; };
 		AB00000000000000000000A1 /* ReelPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB00000000000000000000B1 /* ReelPage.swift */; };
+		AB00000000000000000000A4 /* ShareCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB00000000000000000000B4 /* ShareCover.swift */; };
 		AB00000000000000000000A2 /* ReelFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB00000000000000000000B2 /* ReelFetcher.swift */; };
 		AB00000000000000000000A3 /* AVReelMediaExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB00000000000000000000B3 /* AVReelMediaExtractor.swift */; };
 		AB0000000000000000000035 /* CoverUpload.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000036 /* CoverUpload.swift */; };
@@ -80,6 +81,7 @@
 		AB0000000000000000000032 /* SharedImportAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedImportAuth.swift; sourceTree = "<group>"; };
 		AB0000000000000000000034 /* ShareImportClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareImportClient.swift; sourceTree = "<group>"; };
 		AB00000000000000000000B0 /* ReelFetchTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Uni/Features/Import/ReelFetchTypes.swift; sourceTree = "<group>"; };
+		AB00000000000000000000B4 /* ShareCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Uni/Features/Import/ShareCover.swift; sourceTree = "<group>"; };
 		AB00000000000000000000B1 /* ReelPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Uni/Features/Import/ReelPage.swift; sourceTree = "<group>"; };
 		AB00000000000000000000B2 /* ReelFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Uni/Features/Import/ReelFetcher.swift; sourceTree = "<group>"; };
 		AB00000000000000000000B3 /* AVReelMediaExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Uni/Features/Import/AVReelMediaExtractor.swift; sourceTree = "<group>"; };
@@ -208,6 +210,7 @@
 				AB0000000000000000000036 /* CoverUpload.swift */,
 				AB00000000000000000000B0 /* ReelFetchTypes.swift */,
 				AB00000000000000000000B1 /* ReelPage.swift */,
+				AB00000000000000000000B4 /* ShareCover.swift */,
 				AB00000000000000000000B2 /* ReelFetcher.swift */,
 				AB00000000000000000000B3 /* AVReelMediaExtractor.swift */,
 				AB0000000000000000000042 /* UniTheme.swift */,
@@ -427,6 +430,7 @@
 				AB0000000000000000000035 /* CoverUpload.swift in Sources */,
 				AB00000000000000000000A0 /* ReelFetchTypes.swift in Sources */,
 				AB00000000000000000000A1 /* ReelPage.swift in Sources */,
+				AB00000000000000000000A4 /* ShareCover.swift in Sources */,
 				AB00000000000000000000A2 /* ReelFetcher.swift in Sources */,
 				AB00000000000000000000A3 /* AVReelMediaExtractor.swift in Sources */,
 				AB0000000000000000000037 /* ShareImportView.swift in Sources */,
