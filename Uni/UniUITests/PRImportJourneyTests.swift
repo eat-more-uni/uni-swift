@@ -124,7 +124,7 @@ final class PRImportJourneyTests: XCTestCase {
         let app = launch("no-recipe")
         openRoute(app)
         startImport(app)
-        XCTAssertTrue(app.staticTexts["No recipe found"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["No recipe found"].waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(app.staticTexts["No recipe was found in this post. Use Import text to paste the recipe."].exists)
         XCTAssertFalse(app.buttons["Retry"].exists)
         let importText = app.buttons["Import text"]
