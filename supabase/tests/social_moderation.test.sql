@@ -138,7 +138,8 @@ select is(public.decide_social_moderation(pg_temp.t1_case(null, pg_temp.t1_id(5,
   pg_temp.t1_rev('meal', pg_temp.t1_id(5, 2))), 'removed', 'removal of the current reported revision is approved');
 
 select pg_temp.t1_viewer(2);
-select is_empty($$select id from public.social_meals where id = pg_temp.t1_id(5, 2)$$, 'an approved removal denies the feed and detail read');
+select is_empty($$select id from public.social_meals where id = pg_temp.t1_id(5, 2)$$, 'an approved removal denies the meal read');
+select is_empty($$select 1 from jsonb_array_elements(public.social_feed_page(50, null, null, 'feed') -> 'items') item where item ->> 'id' = pg_temp.t1_id(5, 2)::text$$, 'an approved removal denies the feed read');
 select is_empty($$select name from storage.objects where name = pg_temp.t1_id(5, 2)::text || '.jpg'$$, 'an approved removal denies the photo fetch');
 select is_empty($$select meal_id from public.social_meal_recipes where meal_id = pg_temp.t1_id(5, 2)$$, 'an approved removal denies the meal recipe label');
 select pg_temp.t1_viewer(1);
@@ -243,6 +244,39 @@ select is_empty($$select name from storage.objects where name = pg_temp.t1_id(5,
 select is_empty($$select name from storage.objects where name = pg_temp.t1_id(8, 6)::text || '.jpg'$$, 'a held cook cannot fetch their own avatar');
 select is_empty($$select 1 from jsonb_array_elements(public.social_feed_page(50, null, null, 'feed') -> 'items') item where item ->> 'profile_id' = pg_temp.t1_id(2, 6)::text$$, 'a held cook''s own items are not in their feed');
 select is_empty($$select 1 from jsonb_array_elements(public.social_feed_page(50, null, pg_temp.t1_id(2, 6), 'feed') -> 'items') item$$, 'a held cook''s author page is empty');
+
+reset role;
+insert into public.recipes (id, user_id, title, status, origin, source_url, credit_name, credit_url)
+  select pg_temp.t1_id(3, n), pg_temp.t1_id(1, 1), 'T1 kitchen ' || n, 'published', 'import',
+    'https://www.example.invalid/t1-' || n, 'Example', 'https://www.example.invalid/t1-' || n from generate_series(11, 13) n;
+insert into public.recipes (id, user_id, title, status)
+  values (pg_temp.t1_id(3, 14), pg_temp.t1_id(1, 1), 'T1 kitchen 14', 'published');
+insert into public.social_recipes (id, profile_id, user_id, source_recipe_id, title, ingredients, instructions, is_public)
+  select pg_temp.t1_id(4, n), pg_temp.t1_id(2, 1), pg_temp.t1_id(1, 1), pg_temp.t1_id(3, n),
+    'T1 recipe ' || n, array['Salt'], array['Stir'], n = 14 from generate_series(11, 14) n;
+insert into public.social_meals (id, profile_id, recipe_id, caption, photo_ratio, audience)
+  select pg_temp.t1_id(5, n), pg_temp.t1_id(2, 1), pg_temp.t1_id(4, n), 'T1 meal ' || n, 1, 'public' from generate_series(11, 14) n
+  union all select pg_temp.t1_id(5, 15), pg_temp.t1_id(2, 1), pg_temp.t1_id(4, 13), 'T1 meal 15', 1, 'public';
+
+set local role authenticated;
+select pg_temp.t1_viewer(2);
+select is((select count(*) from public.social_meals where id in (pg_temp.t1_id(5, 11), pg_temp.t1_id(5, 12))), 2::bigint, 'undenied meals tagging private imports are readable');
+select is((select count(*) from public.social_recipes where id in (pg_temp.t1_id(4, 11), pg_temp.t1_id(4, 12))), 2::bigint, 'private imports tagged by undenied meals are readable');
+select is((select count(*) from jsonb_array_elements(public.social_feed_page(50, null, null, 'feed') -> 'items') item where item ->> 'id' = pg_temp.t1_id(5, 14)::text), 1::bigint, 'an undenied paired meal is in the feed');
+select is_empty($$select 1 from jsonb_array_elements(public.social_feed_page(50, null, null, 'feed') -> 'items') item where item ->> 'id' = pg_temp.t1_id(4, 14)::text$$, 'an undenied paired meal stands in for its public recipe in the feed');
+
+reset role;
+select uni_social_private.hold_if_filtered('meal', pg_temp.t1_id(5, n), 'zzfiltered meal') from unnest(array[11, 13, 14]) n;
+insert into uni_social_private.moderation_cases (kind, subject_kind, subject_id, revision, status, reason, decided_at) values
+  ('report', 'meal', pg_temp.t1_id(5, 12), uni_social_private.subject_revision('meal', pg_temp.t1_id(5, 12)), 'removed', 'other', now());
+
+set local role authenticated;
+select pg_temp.t1_viewer(2);
+select is_empty($$select id from public.social_recipes where id = pg_temp.t1_id(4, 11)$$, 'a private import tagged only by a held meal is not readable');
+select is_empty($$select id from public.social_recipes where id = pg_temp.t1_id(4, 12)$$, 'a private import tagged only by a removed meal is not readable');
+select is((select count(*) from public.social_recipes where id = pg_temp.t1_id(4, 13)), 1::bigint, 'a private import tagged by a held meal and an undenied meal stays readable');
+select is_empty($$select 1 from jsonb_array_elements(public.social_feed_page(50, null, null, 'feed') -> 'items') item where item ->> 'id' = pg_temp.t1_id(5, 14)::text$$, 'a held paired meal is not in the feed');
+select is((select count(*) from jsonb_array_elements(public.social_feed_page(50, null, null, 'feed') -> 'items') item where item ->> 'id' = pg_temp.t1_id(4, 14)::text), 1::bigint, 'a held paired meal does not hide its public recipe from the feed');
 
 select * from finish();
 rollback;

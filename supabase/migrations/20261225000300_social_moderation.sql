@@ -158,6 +158,15 @@ returns boolean language sql stable security definer set search_path = '' as $$
   end;
 $$;
 
+create or replace function uni_social_private.tagged_import_readable(shared_recipe_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.social_meals m
+    join public.social_recipes s on s.id = m.recipe_id and not s.is_public
+    join public.recipes r on r.id = s.source_recipe_id and uni_social_private.kitchen_recipe_imported(r)
+    where m.recipe_id = shared_recipe_id and uni_social_private.can_read_social(m.profile_id, m.audience)
+      and not uni_social_private.subject_denied('meal', m.id));
+$$;
+
 create or replace function public.saved_social_recipes()
 returns table (bookmark_id uuid, saved_at timestamptz, recipe_id uuid, title text)
 language sql stable security definer set search_path = '' as $$
@@ -556,7 +565,8 @@ begin
       and (feed_mode = 'recipes' or not exists (
         select 1 from public.social_meals pm
         where pm.recipe_id = s.id and pm.profile_id = s.profile_id and pm.published_with_recipe
-          and uni_social_private.can_read_social(pm.profile_id, pm.audience)))
+          and uni_social_private.can_read_social(pm.profile_id, pm.audience)
+          and not uni_social_private.subject_denied('meal', pm.id)))
   ), tiered as (
     select c.*, case when c.profile_id = viewer or exists (
         select 1 from uni_social_private.relationships r
