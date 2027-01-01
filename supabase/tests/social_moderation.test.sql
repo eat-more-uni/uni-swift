@@ -25,12 +25,15 @@ create function pg_temp.t1_suspended(profile uuid) returns boolean
   select suspended_at is not null from public.social_profiles where id = profile;
 $$;
 
-insert into auth.users (id, email) select pg_temp.t1_id(1, n), 't1-' || n || '@example.invalid' from generate_series(1, 5) n;
+insert into auth.users (id, email) select pg_temp.t1_id(1, n), 't1-' || n || '@example.invalid' from generate_series(1, 7) n;
 update uni_social_private.rollout set mode = 'open', rules_version = 1;
 insert into public.social_profiles (id, user_id, handle, display_name, accepted_rules_version, rules_accepted_at)
   select pg_temp.t1_id(2, n), pg_temp.t1_id(1, n), 't1_cook_' || n, 'T1 Cook ' || n, 1, now() from generate_series(1, 3) n;
 insert into public.social_profiles (id, user_id, handle, display_name, accepted_rules_version, rules_accepted_at, avatar_path)
   values (pg_temp.t1_id(2, 5), pg_temp.t1_id(1, 5), 't1_cook_5', 'T1 Cook 5', 1, now(), pg_temp.t1_id(8, 5)::text || '.jpg');
+insert into public.social_profiles (id, user_id, handle, display_name, accepted_rules_version, rules_accepted_at, avatar_path)
+  select pg_temp.t1_id(2, n), pg_temp.t1_id(1, n), 't1_cook_' || n, 'T1 Cook ' || n, 1, now(), pg_temp.t1_id(8, n)::text || '.jpg'
+  from generate_series(6, 7) n;
 insert into uni_social_private.moderators (user_id) values (pg_temp.t1_id(1, 4));
 insert into public.recipes (id, user_id, title, status)
   select pg_temp.t1_id(3, n), pg_temp.t1_id(1, case when n = 7 then 5 else 1 end), 'T1 kitchen ' || n, 'published' from generate_series(1, 7) n;
@@ -42,7 +45,17 @@ insert into public.social_meals (id, profile_id, recipe_id, caption, photo_ratio
   select pg_temp.t1_id(5, n), pg_temp.t1_id(2, case when n = 7 then 5 else 1 end), pg_temp.t1_id(4, n), 'T1 meal ' || n, 1, 'public'
   from generate_series(1, 7) n;
 insert into storage.objects (bucket_id, name) select 'social-meals', pg_temp.t1_id(5, n)::text || '.jpg' from generate_series(1, 7) n;
-insert into storage.objects (bucket_id, name) values ('social-avatars', pg_temp.t1_id(8, 5)::text || '.jpg');
+insert into storage.objects (bucket_id, name) select 'social-avatars', pg_temp.t1_id(8, n)::text || '.jpg' from generate_series(5, 7) n;
+insert into public.recipes (id, user_id, title, status)
+  select pg_temp.t1_id(3, n), pg_temp.t1_id(1, case when n = 9 then 5 else 6 end), 'T1 kitchen ' || n, 'published' from generate_series(8, 9) n;
+insert into public.social_recipes (id, profile_id, user_id, source_recipe_id, title, ingredients, instructions, is_public)
+  select pg_temp.t1_id(4, n), pg_temp.t1_id(2, case when n = 9 then 5 else 6 end), pg_temp.t1_id(1, case when n = 9 then 5 else 6 end),
+    pg_temp.t1_id(3, n), 'T1 recipe ' || n, array['Salt'], array['Stir'], true from generate_series(8, 9) n;
+select set_config('uni.new_social_recipes', '', true);
+insert into public.social_meals (id, profile_id, recipe_id, caption, photo_ratio, audience)
+  select pg_temp.t1_id(5, n), pg_temp.t1_id(2, case when n = 10 then 5 else 6 end), pg_temp.t1_id(4, case when n = 10 then 9 else 8 end), 'T1 meal ' || n, 1, 'public'
+  from generate_series(9, 10) n;
+insert into storage.objects (bucket_id, name) select 'social-meals', pg_temp.t1_id(5, n)::text || '.jpg' from generate_series(9, 10) n;
 
 insert into uni_social_private.filter_terms (term) values ('zzfiltered');
 insert into public.social_meals (id, profile_id, recipe_id, caption, photo_ratio, audience)
@@ -164,10 +177,15 @@ reset role;
 insert into uni_social_private.relationships (low_id, high_id, requester_id, request_id, accepted) values
   (pg_temp.t1_id(2, 1), pg_temp.t1_id(2, 2), pg_temp.t1_id(2, 1), pg_temp.t1_id(9, 11), true),
   (pg_temp.t1_id(2, 2), pg_temp.t1_id(2, 3), pg_temp.t1_id(2, 3), pg_temp.t1_id(9, 12), false),
-  (pg_temp.t1_id(2, 2), pg_temp.t1_id(2, 5), pg_temp.t1_id(2, 5), pg_temp.t1_id(9, 13), false);
+  (pg_temp.t1_id(2, 2), pg_temp.t1_id(2, 5), pg_temp.t1_id(2, 5), pg_temp.t1_id(9, 13), false),
+  (pg_temp.t1_id(2, 2), pg_temp.t1_id(2, 7), pg_temp.t1_id(2, 7), pg_temp.t1_id(9, 14), true);
 select uni_social_private.hold_if_filtered('profile', pg_temp.t1_id(2, 3), 'zzfiltered cook');
 select uni_social_private.hold_if_filtered('recipe', pg_temp.t1_id(4, 6), 'zzfiltered recipe');
-insert into public.social_bookmarks (user_id, recipe_id) values (pg_temp.t1_id(1, 2), pg_temp.t1_id(4, 6));
+insert into public.social_bookmarks (user_id, recipe_id) values (pg_temp.t1_id(1, 2), pg_temp.t1_id(4, 6)), (pg_temp.t1_id(1, 1), pg_temp.t1_id(4, 9));
+select uni_social_private.hold_if_filtered('profile', pg_temp.t1_id(2, 6), 'zzfiltered cook');
+insert into uni_social_private.moderation_cases (kind, subject_kind, subject_id, revision, status, reason, decided_at) values
+  ('report', 'profile', pg_temp.t1_id(2, 7), uni_social_private.subject_revision('profile', pg_temp.t1_id(2, 7)), 'removed', 'other', now()),
+  ('report', 'recipe', pg_temp.t1_id(4, 9), uni_social_private.subject_revision('recipe', pg_temp.t1_id(4, 9)), 'removed', 'other', now());
 set local role authenticated;
 set local storage.operation = 'storage.object.get_authenticated';
 
@@ -177,9 +195,7 @@ select is(public.lookup_social_handle('t1_cook_3'), null::jsonb, 'a held profile
 select is((select count(*) from jsonb_array_elements(public.list_social_connections('friends') -> 'items') item where item ->> 'id' = pg_temp.t1_id(2, 1)::text), 1::bigint, 'an unheld friend is listed');
 select is((select count(*) from jsonb_array_elements(public.list_social_connections('incoming') -> 'items') item where item ->> 'id' = pg_temp.t1_id(2, 3)::text), 0::bigint, 'a held profile is not listed as an incoming request');
 select is((public.list_social_connections('incoming') ->> 'incoming_count')::integer, 1, 'a held profile is not counted among incoming requests');
-select pg_temp.t1_viewer(1);
-select is((select count(*) from public.saved_social_recipes() where title = 'T1 recipe 6'), 0::bigint, 'a held recipe title is not listed as saved');
-select pg_temp.t1_viewer(2);
+select is((select count(*) from public.saved_social_recipes() where title = 'T1 recipe 6'), 0::bigint, 'a held recipe title is not listed as saved to the bookmark owner');
 select is((select count(*) from public.saved_social_recipes() where recipe_id is null and title is null), 1::bigint, 'a held recipe stays bookmarked as a placeholder with no id or title');
 select is_empty($$select 1 from jsonb_array_elements(public.social_feed_page(50, null, null, 'recipes') -> 'items') item where item ->> 'id' = pg_temp.t1_id(4, 6)::text$$, 'a held recipe is not in the feed page');
 select is((select count(*) from jsonb_array_elements(public.social_feed_page(50, null, null, 'recipes') -> 'items') item where item ->> 'id' = pg_temp.t1_id(4, 1)::text), 1::bigint, 'an unheld recipe is in the feed page');
@@ -190,8 +206,43 @@ select throws_ok(format($$select public.save_kitchen_recipe(null, null, jsonb_bu
 select throws_ok(format($$insert into public.social_bookmarks (user_id, recipe_id) values (%L, %L)$$, pg_temp.t1_id(1, 2), pg_temp.t1_id(4, 6)),
   '42501', null, 'a held recipe cannot be bookmarked');
 select is_empty($$select id from public.social_recipes where id = pg_temp.t1_id(4, 6)$$, 'a held recipe is not readable by a stranger');
+select is(public.lookup_social_handle('t1_cook_7'), null::jsonb, 'a removed profile cannot be found by handle');
+select is((select count(*) from jsonb_array_elements(public.list_social_connections('friends') -> 'items') item where item ->> 'id' = pg_temp.t1_id(2, 7)::text), 0::bigint, 'a removed profile is not listed as a friend');
+select is_empty($$select id from public.social_profiles where id = pg_temp.t1_id(2, 7)$$, 'a removed profile is not readable');
+select is_empty($$select name from storage.objects where name = pg_temp.t1_id(8, 7)::text || '.jpg'$$, 'a removed profile avatar cannot be fetched');
+select is_empty($$select name from storage.objects where name = pg_temp.t1_id(8, 6)::text || '.jpg'$$, 'a held profile avatar cannot be fetched');
+select is_empty($$select name from storage.objects where name = pg_temp.t1_id(5, 3)::text || '.jpg'$$, 'a photo of a meal whose recipe is held cannot be fetched');
+select is_empty($$select name from storage.objects where name = pg_temp.t1_id(5, 9)::text || '.jpg'$$, 'a photo of a held cook''s meal cannot be fetched');
+select is_empty($$select id from public.social_meals where id = pg_temp.t1_id(5, 9)$$, 'a held cook''s meal is not readable by a stranger');
+
+select pg_temp.t1_viewer(1);
+select is_empty($$select id from public.social_recipes where id = pg_temp.t1_id(4, 9)$$, 'a removed recipe is not readable');
+select is_empty($$select meal_id from public.social_meal_recipes where meal_id = pg_temp.t1_id(5, 10)$$, 'a removed recipe hides the meal recipe label');
+select is_empty($$select id from public.social_meals where id = pg_temp.t1_id(5, 10)$$, 'a removed recipe hides the meals that tag it');
+select is_empty($$select 1 from jsonb_array_elements(public.social_feed_page(50, null, null, 'recipes') -> 'items') item where item ->> 'id' = pg_temp.t1_id(4, 9)::text$$, 'a removed recipe is not in the recipe feed');
+select is_empty($$select 1 from jsonb_array_elements(public.social_feed_page(50, null, null, 'meals') -> 'items') item where item ->> 'id' = pg_temp.t1_id(5, 10)::text$$, 'a meal of a removed recipe is not in the meal feed');
+select is((select count(*) from public.saved_social_recipes() where title = 'T1 recipe 9'), 0::bigint, 'a removed recipe title is not listed as saved');
+select is((select count(*) from public.saved_social_recipes() where recipe_id is null and title is null), 1::bigint, 'a removed recipe stays bookmarked as a placeholder');
+select throws_ok(format($$select public.save_kitchen_recipe(null, null, jsonb_build_object('status', 'published', 'title', 'Copy',
+  'ingredients', jsonb_build_array(jsonb_build_object('id', %L, 'text', 'Grain')),
+  'instructions', jsonb_build_array(jsonb_build_object('id', %L, 'text', 'Fold.')), 'copied_from_recipe_id', %L))$$,
+  pg_temp.t1_id(6, 3), pg_temp.t1_id(6, 4), pg_temp.t1_id(4, 9)), 'P0002', 'Shared recipe is unavailable', 'a removed recipe cannot be copied into a kitchen');
+select throws_ok(format($$insert into public.social_bookmarks (user_id, recipe_id) values (%L, %L)$$, pg_temp.t1_id(1, 1), pg_temp.t1_id(4, 9)),
+  '42501', null, 'a removed recipe cannot be bookmarked');
+
 select pg_temp.t1_viewer(3);
 select is(public.lookup_social_handle('t1_cook_3') ->> 'id', pg_temp.t1_id(2, 3)::text, 'a held cook can still find themselves');
+select is_empty($$select id from public.social_profiles where id = pg_temp.t1_id(2, 3)$$, 'a held cook cannot read their own profile row');
+
+select pg_temp.t1_viewer(6);
+select is_empty($$select id from public.social_profiles where id = pg_temp.t1_id(2, 6)$$, 'a held cook cannot read their own profile embed');
+select is_empty($$select id from public.social_meals where id = pg_temp.t1_id(5, 9)$$, 'a held cook cannot read their own meal');
+select is_empty($$select id from public.social_recipes where id = pg_temp.t1_id(4, 8)$$, 'a held cook cannot read their own recipe');
+select is_empty($$select meal_id from public.social_meal_recipes where meal_id = pg_temp.t1_id(5, 9)$$, 'a held cook cannot read their own meal recipe label');
+select is_empty($$select name from storage.objects where name = pg_temp.t1_id(5, 9)::text || '.jpg'$$, 'a held cook cannot fetch their own meal photo');
+select is_empty($$select name from storage.objects where name = pg_temp.t1_id(8, 6)::text || '.jpg'$$, 'a held cook cannot fetch their own avatar');
+select is_empty($$select 1 from jsonb_array_elements(public.social_feed_page(50, null, null, 'feed') -> 'items') item where item ->> 'profile_id' = pg_temp.t1_id(2, 6)::text$$, 'a held cook''s own items are not in their feed');
+select is_empty($$select 1 from jsonb_array_elements(public.social_feed_page(50, null, pg_temp.t1_id(2, 6), 'feed') -> 'items') item$$, 'a held cook''s author page is empty');
 
 select * from finish();
 rollback;

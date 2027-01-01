@@ -72,7 +72,8 @@ $$;
 create function uni_social_private.meal_photo_denied(object_name text)
 returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.social_meals m where m.photo_path = object_name
-    and (uni_social_private.subject_denied('meal', m.id) or uni_social_private.subject_denied('recipe', m.recipe_id)));
+    and (uni_social_private.subject_denied('meal', m.id) or uni_social_private.subject_denied('recipe', m.recipe_id)
+      or uni_social_private.subject_denied('profile', m.profile_id)));
 $$;
 
 create function uni_social_private.text_filtered(content text)
@@ -132,9 +133,10 @@ create trigger social_profiles_filter_update after update of handle, display_nam
   execute function uni_social_private.filter_profile();
 
 create policy moderation_meals_read on public.social_meals as restrictive for select to authenticated
-  using (not uni_social_private.subject_denied('meal', id) and not uni_social_private.subject_denied('recipe', recipe_id));
+  using (not uni_social_private.subject_denied('meal', id) and not uni_social_private.subject_denied('recipe', recipe_id)
+    and not uni_social_private.subject_denied('profile', profile_id));
 create policy moderation_recipes_read on public.social_recipes as restrictive for select to authenticated
-  using (not uni_social_private.subject_denied('recipe', id));
+  using (not uni_social_private.subject_denied('recipe', id) and not uni_social_private.subject_denied('profile', profile_id));
 create policy moderation_profiles_read on public.social_profiles as restrictive for select to authenticated
   using (not uni_social_private.subject_denied('profile', id));
 create policy moderation_meal_photo_read on storage.objects as restrictive for select to authenticated
@@ -187,7 +189,8 @@ create or replace view public.social_meal_recipes with (security_barrier = true)
       and s.profile_id = m.profile_id and uni_social_private.can_read_social(m.profile_id, 'friends') as ok) titled
   where uni_social_private.can_read_social(m.profile_id, m.audience)
     and not uni_social_private.subject_denied('meal', m.id)
-    and not uni_social_private.subject_denied('recipe', m.recipe_id);
+    and not uni_social_private.subject_denied('recipe', m.recipe_id)
+    and not uni_social_private.subject_denied('profile', m.profile_id);
 
 create function uni_social_private.require_moderator()
 returns uuid language plpgsql stable security definer set search_path = '' as $$
@@ -384,6 +387,7 @@ begin
       select * into source from public.social_recipes where id = source_id for share;
       if not coalesce(source.is_public, false)
         or uni_social_private.subject_denied('recipe', source.id)
+        or uni_social_private.subject_denied('profile', source.profile_id)
         or not uni_social_private.can_read_social_as(viewer, source.profile_id, 'public') then
         raise no_data_found using message = 'Shared recipe is unavailable';
       end if;
@@ -538,6 +542,7 @@ begin
     join public.social_meal_recipes v on v.meal_id = m.id
     where feed_mode not in ('recipes', 'shelf') and m.posted_at <= boundary
       and (author_id is null or m.profile_id = author_id)
+      and not uni_social_private.subject_denied('profile', m.profile_id)
       and exists (select 1 from public.social_recipes r where r.id = m.recipe_id)
     union all
     select 'recipe', s.id, s.profile_id, s.published_at,
@@ -545,6 +550,7 @@ begin
     from public.social_recipes s
     where feed_mode <> 'meals' and s.is_public and s.published_at <= boundary
       and not uni_social_private.subject_denied('recipe', s.id)
+      and not uni_social_private.subject_denied('profile', s.profile_id)
       and (author_id is null or s.profile_id = author_id)
       and uni_social_private.can_read_social(s.profile_id, 'public')
       and (feed_mode = 'recipes' or not exists (
