@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 import UniformTypeIdentifiers
 
-struct SharedRecipe: Decodable {
+struct SharedImportRecipe: Decodable {
     struct Ingredient: Decodable {
         let text: String
         let quantity: String?
@@ -54,8 +54,8 @@ struct SharedRecipe: Decodable {
     }
 
     #if DEBUG
-    static func demo(from url: URL?) -> SharedRecipe {
-        SharedRecipe(
+    static func demo(from url: URL?) -> SharedImportRecipe {
+        SharedImportRecipe(
             sourceURL: url?.absoluteString ?? "",
             sourceName: nil,
             title: "Demo: Vietnamese Chicken Salad",
@@ -130,16 +130,16 @@ private struct SharedReelRequest: Encodable {
     }
 }
 
-enum ShareImportError: LocalizedError {
+nonisolated enum ShareImportError: LocalizedError, Equatable {
     case configuration
     case signInRequired
-    case server(String)
+    case server(String, code: String? = nil)
 
     var errorDescription: String? {
         switch self {
         case .configuration: "Uni is not configured for sharing."
         case .signInRequired: "Open Uni and sign in, then share this link again."
-        case .server(let message): message
+        case .server(let message, _): message
         }
     }
 }
@@ -149,6 +149,8 @@ struct ShareImportClient {
     private let apiURL: URL
     private let supabaseURL: URL
     private let publishableKey: String
+    private let accessToken: () -> String?
+    private let reelFetcher: ReelFetcher
 
     init(session: URLSession = .shared) throws {
         func setting(_ key: String) -> String? {
@@ -160,15 +162,35 @@ struct ShareImportClient {
               let supabase = setting("SUPABASE_URL").flatMap(URL.init(string:)),
               let key = setting("SUPABASE_PUBLISHABLE_KEY")
         else { throw ShareImportError.configuration }
+        self.init(
+            session: session,
+            apiURL: api,
+            supabaseURL: supabase,
+            publishableKey: key,
+            accessToken: { SharedImportAuth.accessToken() },
+            reelFetcher: ReelFetcher()
+        )
+    }
+
+    init(
+        session: URLSession,
+        apiURL: URL,
+        supabaseURL: URL,
+        publishableKey: String,
+        accessToken: @escaping () -> String?,
+        reelFetcher: ReelFetcher
+    ) {
         self.session = session
-        apiURL = api
-        supabaseURL = supabase
-        publishableKey = key
+        self.apiURL = apiURL
+        self.supabaseURL = supabaseURL
+        self.publishableKey = publishableKey
+        self.accessToken = accessToken
+        self.reelFetcher = reelFetcher
     }
 
     func importRecipe(
         from url: URL?, text: String?, imageURL: String?
-    ) async throws -> SharedRecipe {
+    ) async throws -> SharedImportRecipe {
         #if DEBUG
         if Bundle.main.object(forInfoDictionaryKey: "SHARE_IMPORT_DEMO") as? String == "YES" {
             return .demo(from: url)
@@ -176,14 +198,6 @@ struct ShareImportClient {
         #endif
         let sharedText = text?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url {
-            if Self.isReelLink(url) {
-                do {
-                    return try await importReel(link: url)
-                } catch ShareImportError.signInRequired {
-                    throw ShareImportError.signInRequired
-                } catch {
-                }
-            }
             let request = try apiRequest(
                 path: "v1/import",
                 body: SharedLinkRequest(
@@ -192,7 +206,18 @@ struct ShareImportClient {
                     sharedImageURL: imageURL
                 )
             )
-            return try await decodeRecipe(from: request)
+            guard Self.isReelLink(url) else { return try await decodeRecipe(from: request) }
+            do {
+                return try await decodeRecipe(from: request)
+            } catch let captionFailure where Self.allowsReelFallback(after: captionFailure) {
+                do {
+                    return try await importReel(link: url)
+                } catch ShareImportError.signInRequired {
+                    throw ShareImportError.signInRequired
+                } catch {
+                    throw captionFailure
+                }
+            }
         }
         guard let sharedText, !sharedText.isEmpty else {
             throw ShareImportError.server("No recipe link or text was shared.")
@@ -200,14 +225,25 @@ struct ShareImportClient {
         return try await importSharedText(sharedText, url: nil, imageURL: imageURL)
     }
 
+    private static func allowsReelFallback(after failure: Error) -> Bool {
+        switch failure {
+        case ShareImportError.server(_, code: let code?):
+            return ["no_recipe_found", "post_unavailable", "extraction_failed", "social_unavailable"].contains(code)
+        case let transport as URLError:
+            return transport.code != .cancelled
+        default:
+            return false
+        }
+    }
+
     static func isReelLink(_ url: URL) -> Bool {
         ReelLocalCover.isReelLink(url)
     }
 
-    private func importReel(link: URL) async throws -> SharedRecipe {
+    private func importReel(link: URL) async throws -> SharedImportRecipe {
         var thumbnail: Data?
         var firstFrame: Data?
-        let body = try await ReelFetcher().fetch(link: link) { result in
+        let body = try await reelFetcher.fetch(link: link) { result in
             thumbnail = result.thumbnail
             var audio: Data?
             var seconds: Double?
@@ -236,7 +272,7 @@ struct ShareImportClient {
         return recipe
     }
 
-    private func importSharedText(_ text: String, url: URL?, imageURL: String?) async throws -> SharedRecipe {
+    private func importSharedText(_ text: String, url: URL?, imageURL: String?) async throws -> SharedImportRecipe {
         let request = try apiRequest(
             path: "v1/import/text",
             body: SharedTextRequest(text: text, sourceURL: url?.absoluteString, imageURL: imageURL)
@@ -244,8 +280,8 @@ struct ShareImportClient {
         return try await decodeRecipe(from: request)
     }
 
-    private func decodeRecipe(from request: URLRequest) async throws -> SharedRecipe {
-        try JSONDecoder().decode(SharedRecipe.self, from: await send(request))
+    private func decodeRecipe(from request: URLRequest) async throws -> SharedImportRecipe {
+        try JSONDecoder().decode(SharedImportRecipe.self, from: await send(request))
     }
 
     func folders() async throws -> [SharedFolder] {
@@ -264,7 +300,7 @@ struct ShareImportClient {
         return folders.filter { $0.name.caseInsensitiveCompare("Draft") != .orderedSame }
     }
 
-    func cover(for recipe: SharedRecipe) async -> ShareCoverOutcome {
+    func cover(for recipe: SharedImportRecipe) async -> ShareCoverOutcome {
         #if DEBUG
         if recipe.warnings.contains("demo_import") { return .notRequested }
         #endif
@@ -322,7 +358,7 @@ struct ShareImportClient {
     }
 
     func save(
-        _ recipe: SharedRecipe,
+        _ recipe: SharedImportRecipe,
         folderID: UUID?,
         cover: Data?,
         coverWarning: String? = nil
@@ -392,7 +428,7 @@ struct ShareImportClient {
     }
 
     private func authorize(_ request: inout URLRequest, supabase: Bool) throws {
-        guard let token = SharedImportAuth.accessToken() else {
+        guard let token = accessToken() else {
             throw ShareImportError.signInRequired
         }
         request.timeoutInterval = 45
@@ -419,7 +455,8 @@ struct ShareImportClient {
             if response.statusCode == 401 { throw ShareImportError.signInRequired }
             let envelope = try? JSONDecoder().decode(ErrorEnvelope.self, from: data)
             throw ShareImportError.server(
-                envelope?.message ?? "The request failed. Try again in Uni."
+                envelope?.message ?? "The request failed. Try again in Uni.",
+                code: envelope?.code
             )
         }
         return (data, response)
@@ -451,6 +488,7 @@ struct ShareImportClient {
     }
 
     private struct ErrorEnvelope: Decodable {
+        let code: String?
         let message: String
     }
 
@@ -476,7 +514,7 @@ struct ShareImportClient {
         let ingredients: [Ingredient]
         let instructions: [Instruction]
 
-        init(recipe: SharedRecipe, status: String) {
+        init(recipe: SharedImportRecipe, status: String) {
             title = recipe.title ?? ""
             sourceURL = recipe.sourceURL.isEmpty ? nil : recipe.sourceURL
             sourceName = recipe.sourceName

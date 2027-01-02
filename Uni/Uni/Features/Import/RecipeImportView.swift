@@ -105,7 +105,6 @@ nonisolated struct ImportedRecipe: Decodable, Equatable {
             case "missing_instructions": "Instructions"
             case "missing_image": "Image"
             case "missing_yield": "Yield"
-            case "caption_text_omitted": "Some caption lines (compare with the original)"
             default: $0.replacingOccurrences(of: "_", with: " ").capitalized
             }
         }
@@ -135,16 +134,6 @@ final class RecipeImportViewModel {
     private(set) var failure: ImportFailure?
     private(set) var isImporting = false
     private(set) var isPhotoImport = false
-    private(set) var isSocialCaption = false
-
-    var socialPostLink: URL? {
-        guard isSocialCaption,
-              var components = URLComponents(string: url.trimmingCharacters(in: .whitespacesAndNewlines))
-        else { return nil }
-        components.query = nil
-        components.fragment = nil
-        return components.url
-    }
 
     private var activeRequestID: UUID?
 
@@ -222,7 +211,7 @@ final class RecipeImportViewModel {
                 }
             }
             guard activeRequestID == requestID, !Task.isCancelled else { return }
-            if preparedCover == nil, !usesText || isSocialCaption, readPhoto == nil,
+            if preparedCover == nil, readPhoto == nil,
                let link = URL(string: requestURL), ReelLocalCover.isReelLink(link) {
                 let local = await reelCover(link)
                 guard activeRequestID == requestID, !Task.isCancelled else { return }
@@ -251,14 +240,7 @@ final class RecipeImportViewModel {
         } catch {
             guard activeRequestID == requestID, !Task.isCancelled else { return }
             if case RecipeError.importFailed(let importFailure) = error {
-                if !usesText, readPhoto == nil, importFailure.code == "social_caption_required" {
-                    isSocialCaption = true
-                    url = requestURL
-                    text = ""
-                    switchToText()
-                } else {
-                    failure = importFailure
-                }
+                failure = importFailure
             } else if let importFailure = error as? ImportFailure {
                 failure = importFailure
             } else {
@@ -281,7 +263,6 @@ final class RecipeImportViewModel {
         text = ""
         importingText = false
         isPhotoImport = false
-        isSocialCaption = false
         result = nil
         coverData = nil
         coverWarning = nil
@@ -350,7 +331,7 @@ struct RecipeImportView: View {
                         UniCloseButton(action: closeImport)
                             .accessibilityIdentifier("import-close")
                     }
-                    if importTask == nil, !showsEditor, importer.failure != nil || importer.isSocialCaption {
+                    if importTask == nil, !showsEditor, importer.failure != nil {
                         UniToolbarItem(placement: .primaryAction) {
                             UniTextButton("Start over") { importer.reset() }
                         }
@@ -358,7 +339,7 @@ struct RecipeImportView: View {
                 }
         }
         .sensoryFeedback(.success, trigger: importer.result != nil) { _, imported in imported }
-        .sensoryFeedback(.error, trigger: importer.failure != nil) { _, failed in failed }
+        .sensoryFeedback(.error, trigger: importTask == nil && importer.failure != nil) { _, failed in failed }
         .onAppear {
             guard startsOnAppear, let initialURL, importer.url.isEmpty else { return }
             startedInitialURL = true
@@ -423,26 +404,17 @@ struct RecipeImportView: View {
 
     private var entryView: some View {
         Form {
-            if !importer.isSocialCaption {
-                Picker("Import from", selection: $importer.importingText) {
-                    Text("Link").tag(false)
-                    Text("Text").tag(true)
-                }
-                .pickerStyle(.segmented)
+            Picker("Import from", selection: $importer.importingText) {
+                Text("Link").tag(false)
+                Text("Text").tag(true)
             }
+            .pickerStyle(.segmented)
 
             if importer.importingText {
-                if let post = importer.socialPostLink {
-                    Section {
-                        Link("Open original post", destination: post)
-                    } footer: {
-                        Text("If the post has a written recipe, copy it here to make a draft.")
-                    }
-                }
                 Section {
                     TextEditor(text: $importer.text)
                         .frame(minHeight: 190)
-                        .accessibilityLabel(importer.isSocialCaption ? "Recipe caption" : "Recipe text")
+                        .accessibilityLabel("Recipe text")
                         .accessibilityIdentifier("import-text")
                     UniTextButton("Paste text") {
                         importer.text = UIPasteboard.general.string ?? ""
@@ -451,13 +423,9 @@ struct RecipeImportView: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(importer.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } header: {
-                    Text(importer.isSocialCaption ? "Recipe caption" : "Recipe text")
+                    Text("Recipe text")
                 } footer: {
-                    if importer.isSocialCaption {
-                        Text("Use Ingredients and Instructions headings, with one item or step per line. Compare the draft with the caption before saving.")
-                    } else {
-                        Text("Paste the recipe title, ingredients, and instructions. Nothing is saved until you tap Save or Publish.")
-                    }
+                    Text("Paste the recipe title, ingredients, and instructions. Nothing is saved until you tap Save or Publish.")
                 }
             } else {
                 Section {
@@ -486,15 +454,13 @@ struct RecipeImportView: View {
                 }
             }
 
-            if !importer.isSocialCaption {
-                Section {
-                    PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                        Label("Choose a recipe photo", systemImage: "photo")
-                    }
-                    .accessibilityIdentifier("import-photo")
-                } footer: {
-                    Text("Use a screenshot or photo with the recipe written on it.")
+            Section {
+                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                    Label("Choose a recipe photo", systemImage: "photo")
                 }
+                .accessibilityIdentifier("import-photo")
+            } footer: {
+                Text("Use a screenshot or photo with the recipe written on it.")
             }
         }
     }
@@ -531,7 +497,6 @@ struct RecipeImportView: View {
         case "post_unavailable": title = "Post unavailable"
         case "social_unavailable": title = "Social import unavailable"
         case "unsupported_social_link": title = "Use a direct post link"
-        case "social_caption_format": title = "Check the recipe caption"
         case "web_unavailable": title = "Website import unavailable"
         case "unsafe_source": title = "Source can't be imported"
         case "screening_unavailable": title = "Recipe import unavailable"
@@ -542,14 +507,12 @@ struct RecipeImportView: View {
         let recovery: UniEmptyState.Action
         if importer.isPhotoImport {
             recovery = .init(title: "Back to import", perform: importer.reset)
-        } else if failure.code == "site_blocked" {
+        } else if failure.pointsToTextImport {
             recovery = .init(title: "Import text", perform: importer.switchToText)
         } else if failure.code == "unsupported_social_link" {
             recovery = .init(title: "Back to links", perform: importer.reset)
         } else if failure.isRetryable {
             recovery = .init(title: "Retry", perform: startImport)
-        } else if importer.isSocialCaption {
-            recovery = .init(title: "Edit caption", perform: importer.switchToText)
         } else {
             recovery = manual
         }
@@ -559,8 +522,8 @@ struct RecipeImportView: View {
                 message: failure.message,
                 systemImage: "exclamationmark.triangle",
                 action: recovery,
-                secondaryAction: importer.isPhotoImport || importer.isSocialCaption || failure.isRetryable
-                    || failure.code == "site_blocked" || failure.code == "unsupported_social_link"
+                secondaryAction: importer.isPhotoImport || failure.isRetryable
+                    || failure.pointsToTextImport || failure.code == "unsupported_social_link"
                     ? manual : nil,
                 mascot: .init(entrance: .retry)
             ),
@@ -573,7 +536,11 @@ struct RecipeImportView: View {
     private func startImport(readPhoto: (@MainActor () async throws -> String)?) {
         importTask?.cancel()
         importTask = Task {
+            let earliestFailure = ContinuousClock.now + BounceTiming.minimumWait
             await importer.start(using: store, readPhoto: readPhoto)
+            if importer.failure != nil {
+                try? await Task.sleep(until: earliestFailure)
+            }
             guard !Task.isCancelled else { return }
             if let result = importer.result {
                 revealedResult = result

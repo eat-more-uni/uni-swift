@@ -4,7 +4,7 @@ Run `python3 scripts/verify_uni.py run <journey>` after `doctor`, with a dedicat
 
 | CLI journey | Observable behavior | Not proved by this journey |
 |---|---|---|
-| [`recipe-import`](recipe-import.md) | Enter, dismiss, and reopen the URL import route; cancel an in-flight import; open one editable unpublished draft. | Real URL extraction, importing from pasted text, photos, share sheet, import errors. |
+| [`recipe-import`](recipe-import.md) | Enter, dismiss, and reopen the URL import route; cancel an in-flight import; open one editable unpublished draft; go from a no-recipe failure to the text entry. | Real URL extraction, importing from pasted text, photos, share sheet, other import errors. |
 | `recipe-read-search` | A nonsensical query shows no matches; ingredient search finds a seeded recipe; read its ingredients and instructions. | Title, combined tag and text search, source links, reading from offline cache. |
 | `recipe-tags` | Select a Kitchen tag and see only the matching recipe; clear it and see both recipes. | Creating, removing, and persisting recipe tags; multiple filter chips. |
 | `recipe-edit-publish` | Open a seeded draft, edit title and ingredient, save, reopen, and publish it; read the updated recipe from Kitchen. | Manual creation, discarded edits, conflicts, undo/redo, annotations, cover upload, persistence across launches. |

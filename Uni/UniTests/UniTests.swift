@@ -851,7 +851,7 @@ struct RecipeStoreTests {
         #expect(importer.coverWarning == "Cover image")
     }
 
-    @Test func reel_import_adds_local_cover_after_the_caption_is_pasted() async throws {
+    @Test func reel_import_adds_local_cover_to_pasted_text_with_a_reel_link() async throws {
         let cover = try #require(
             UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image {
                 UIColor.red.setFill()
@@ -859,20 +859,15 @@ struct RecipeStoreTests {
             }.jpegData(compressionQuality: 1)
         )
         let store = RecipeStore(
-            apiClient: apiClient(protocolClass: SocialCaptionRequiredURLProtocol.self)
+            apiClient: apiClient(protocolClass: ImportAndSaveURLProtocol.self)
         )
         let importer = RecipeImportViewModel()
         importer.url = "https://www.instagram.com/reel/abc123/"
-        let localCover: @Sendable (URL) async -> ReelLocalCover = { _ in
-            ReelLocalCover(thumbnail: cover, frame: nil)
-        }
-        await importer.start(using: store, reelCover: localCover)
-
-        #expect(importer.isSocialCaption)
-        #expect(importer.result == nil)
-
+        importer.importingText = true
         importer.text = "Toast. Bread and butter."
-        await importer.start(using: store, reelCover: localCover)
+        await importer.start(using: store, reelCover: { _ in
+            ReelLocalCover(thumbnail: cover, frame: nil)
+        })
 
         #expect(importer.result != nil)
         #expect(importer.coverData != nil)
@@ -898,6 +893,18 @@ struct RecipeStoreTests {
         #expect(!ReelLocalCover.isReelLink(try #require(URL(string: "http://www.instagram.com/reel/abc/"))))
         #expect(!ReelLocalCover.isReelLink(try #require(URL(string: "https://example.com/reel/abc/"))))
         #expect(!ReelLocalCover.isReelLink(try #require(URL(string: "https://www.instagram.com/p/abc/"))))
+    }
+
+    @Test func points_to_text_import_only_for_unrecoverable_import_failures() {
+        for code in [
+            "site_blocked", "no_recipe_found", "social_unavailable", "post_unavailable",
+            "extraction_failed", "multiple_recipes",
+        ] {
+            #expect(ImportFailure(code: code, message: "failed").pointsToTextImport)
+        }
+        for code in ["fetch_failed", "timeout", "upstream_error", "screening_unavailable", "invalid_url"] {
+            #expect(!ImportFailure(code: code, message: "failed").pointsToTextImport)
+        }
     }
 
     @Test func imported_editor_save_posts_draft() async throws {
@@ -1046,27 +1053,6 @@ private final class ImportAndSaveURLProtocol: ImportSuccessURLProtocol, @uncheck
         } else {
             respond(with: importBody)
         }
-    }
-}
-
-private final class SocialCaptionRequiredURLProtocol: ImportSuccessURLProtocol, @unchecked Sendable {
-    override func startLoading() {
-        guard request.url?.path == "/v1/import" else {
-            respond(with: importBody)
-            return
-        }
-        let response = HTTPURLResponse(
-            url: request.url!,
-            statusCode: 422,
-            httpVersion: nil,
-            headerFields: ["Content-Type": "application/json"]
-        )!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(
-            self,
-            didLoad: Data(#"{"code":"social_caption_required","message":"Paste the caption."}"#.utf8)
-        )
-        client?.urlProtocolDidFinishLoading(self)
     }
 }
 

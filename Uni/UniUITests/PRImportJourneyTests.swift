@@ -120,6 +120,25 @@ final class PRImportJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testNoRecipeFailureOpensTextEntry() {
+        let app = launch("no-recipe")
+        openRoute(app)
+        startImport(app)
+        XCTAssertTrue(app.staticTexts["No recipe found"].waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["No recipe was found in this post. Use Import text to paste the recipe."].exists)
+        XCTAssertFalse(app.buttons["Retry"].exists)
+        let importText = app.buttons["Import text"]
+        waitForHittable(importText)
+        attachScreenshot(app, name: "no-recipe-failure")
+        importText.tap()
+        let entry = app.textViews["import-text"]
+        waitForHittable(entry)
+        XCTAssertFalse(app.staticTexts["No recipe found"].exists)
+        XCTAssertFalse(app.textFields["import-url"].exists)
+        attachScreenshot(app, name: "no-recipe-text-entry")
+    }
+
+    @MainActor
     private func attachScreenshot(_ app: XCUIApplication, name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
