@@ -1,6 +1,7 @@
 {
   "appTarget": "Uni",
   "device": "iphone",
+  "kitDir": "Uni/Uni/Simless",
   "project": "Uni/Uni.xcodeproj",
   "scheme": "Uni Tests",
   "sourceDirs": [
