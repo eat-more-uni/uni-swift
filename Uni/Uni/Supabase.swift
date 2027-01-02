@@ -24,7 +24,7 @@ enum Secrets {
 }
 
 let supabase: SupabaseClient = {
-  #if DEBUG && targetEnvironment(simulator)
+  #if DEBUG
   precondition(
     PRImportFixture.current == nil && SocialMembershipFixture.current == nil,
     "Supabase is unavailable in fixture journeys"

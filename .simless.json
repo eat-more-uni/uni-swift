@@ -1,0 +1,19 @@
+{
+  "appTarget": "Uni",
+  "device": "iphone",
+  "kitDir": "Uni/Uni/Simless",
+  "project": "Uni/Uni.xcodeproj",
+  "scheme": "Uni Tests",
+  "sourceDirs": [
+    "Uni/Uni"
+  ],
+  "testTarget": "UniTests",
+  "tests": {
+    "simulatorOnly": {
+      "UniUITests/LibraryJourneyTests/testFileAndUnfileRecipe": "dismisses the folders sheet by dragging it down",
+      "UniUITests/PRImportJourneyTests/testEnterDismissReopenHasOneImportRoute": "dismisses the New panel by dragging it down",
+      "UniUITests/SocialMembershipJourneyTests/testInvalidSessionClearsSocialProfileButKeepsKitchen": "sends the app home and back",
+      "UniUITests/SocialMembershipJourneyTests/testHandleCollisionReturnsToHandleThenSucceeds": "typing into the handle field replaces its text (tested: 5 of 6 solo runs fail at any --jobs; waiting for the keyboard or tapping elsewhere did not help)"
+    }
+  }
+}

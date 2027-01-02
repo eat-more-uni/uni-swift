@@ -17,7 +17,7 @@ struct UniApp: App {
 
     var body: some Scene {
         WindowGroup {
-            #if DEBUG && targetEnvironment(simulator)
+            #if DEBUG
             if let fixture = PRImportFixture.current {
                 MainTabView(store: fixture.store, services: fixture.services)
             } else if let fixture = SocialMembershipFixture.current {
@@ -36,7 +36,7 @@ struct UniApp: App {
         }
     }
 
-    #if DEBUG && targetEnvironment(simulator)
+    #if DEBUG
     /// XCTest launched this process to host `UniTests`. UI tests run the app
     /// in its own process, where this is false.
     private static let hostsUnitTests =
