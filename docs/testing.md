@@ -31,7 +31,7 @@ Most tests don't. Use the cheapest layer that can fail for the bug:
 
 - The test passes a launch argument; `UniApp` composes the normal app with
   fixture services (see `Uni/Uni/PRImportFixture.swift`). Views never check for
-  test mode. Fixture code compiles only for Debug simulator builds.
+  test mode. Fixture code compiles only for Debug builds.
 - Drive real controls by accessibility identifier and assert what is visible.
   Don't add test-only views, overlays or counters to product code.
 - Fixture responses go through the real `APIClient` and decoders, shaped like
@@ -83,6 +83,18 @@ node --test tests/*.test.js
 `.build/verify-ios`. It refuses to run unless the active Xcode matches
 `.xcode-version`, so a local pass means what a CI pass means.
 `UNI_ALLOW_XCODE_MISMATCH=1` runs it anyway, but that result isn't PR evidence.
+
+Simless is the fast local loop on an Apple Silicon Mac with no simulator. Install it from
+[abacusai/simless](https://github.com/abacusai/simless), then from a worktree:
+
+```bash
+simless up              # build the app and start the hidden Mac host
+simless test UniTests   # unit tests on the Mac
+simless test ui         # UI journeys on the Mac, four hosts at a time
+```
+
+Journeys listed under `tests.simulatorOnly` in `.simless.json` are skipped there and
+need `scripts/verify-ios`. A simless pass is not PR evidence on its own.
 
 For targeted UI evidence, see the [Uni verification skill](../.agents/skills/verify-uni/SKILL.md).
 Its CLI checks the simulator and pinned Xcode, runs a mapped journey, then records

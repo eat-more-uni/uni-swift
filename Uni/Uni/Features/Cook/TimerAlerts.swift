@@ -36,7 +36,7 @@ final class SystemTimerAlerts: TimerAlerts {
     private var notified: Set<UUID> = []
 
     init() {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), !ProcessInfo.processInfo.isiOSAppOnMac {
             alarms = AlarmTimerAlerts()
         } else {
             alarms = nil

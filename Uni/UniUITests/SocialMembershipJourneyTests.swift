@@ -1,4 +1,3 @@
-#if DEBUG && targetEnvironment(simulator)
 import XCTest
 
 final class SocialMembershipJourneyTests: XCTestCase {
@@ -396,4 +395,3 @@ final class SocialMembershipJourneyTests: XCTestCase {
         attachScreenshot(app, name: "social-no-badge")
     }
 }
-#endif

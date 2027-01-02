@@ -29,7 +29,7 @@ struct AuthView: View {
                 Spacer()
 
                 VStack(spacing: 16) {
-                    #if DEBUG && targetEnvironment(simulator)
+                    #if DEBUG
                     Button("Continue locally") {
                         localSignInButtonTapped()
                     }
@@ -103,7 +103,7 @@ struct AuthView: View {
         }
     }
 
-    #if DEBUG && targetEnvironment(simulator)
+    #if DEBUG
     private func localSignInButtonTapped() {
         Task {
             isLoading = true

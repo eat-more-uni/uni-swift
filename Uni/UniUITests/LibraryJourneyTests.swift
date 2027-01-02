@@ -1,4 +1,3 @@
-#if DEBUG && targetEnvironment(simulator)
 import CoreGraphics
 import XCTest
 
@@ -314,4 +313,3 @@ final class LibraryJourneyTests: XCTestCase {
         add(attachment)
     }
 }
-#endif

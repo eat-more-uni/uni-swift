@@ -1,4 +1,3 @@
-#if DEBUG && targetEnvironment(simulator)
 import CoreGraphics
 import Foundation
 import XCTest
@@ -146,4 +145,3 @@ final class PRImportJourneyTests: XCTestCase {
         add(attachment)
     }
 }
-#endif
