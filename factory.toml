@@ -4,6 +4,9 @@ check_rules = ".github/check-rules.json"
 block_labels = ["blocked", "needs-you"]
 review = true
 
+[rank]
+order = ["owner", "milestone", "oldest"]
+
 [agents]
 verify = "python3 scripts/verify_uni.py"
 verify_skill = ".agents/skills/verify-uni"
