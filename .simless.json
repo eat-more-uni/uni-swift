@@ -13,8 +13,7 @@
       "UniUITests/LibraryJourneyTests/testFileAndUnfileRecipe": "dismisses the folders sheet by dragging it down",
       "UniUITests/PRImportJourneyTests/testEnterDismissReopenHasOneImportRoute": "dismisses the New panel by dragging it down",
       "UniUITests/SocialMembershipJourneyTests/testInvalidSessionClearsSocialProfileButKeepsKitchen": "sends the app home and back",
-      "UniUITests/SocialMembershipJourneyTests/testHandleCollisionReturnsToHandleThenSucceeds": "passes alone but fails when simless runs hosts in parallel: typed text replaces the field's contents",
-      "UniUITests/LibraryJourneyTests/testSaveReopenAndPublishEditedDraft": "simless reports the ingredient text view as not hittable"
+      "UniUITests/SocialMembershipJourneyTests/testHandleCollisionReturnsToHandleThenSucceeds": "typing into the handle field replaces its text (tested: 5 of 6 solo runs fail at any --jobs; waiting for the keyboard or tapping elsewhere did not help)"
     }
   }
 }

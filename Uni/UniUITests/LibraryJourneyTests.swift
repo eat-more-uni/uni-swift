@@ -101,7 +101,7 @@ final class LibraryJourneyTests: XCTestCase {
         title.typeText("\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 30))
         tap(app.buttons["Ingredients"])
-        let ingredient = app.textFields["recipe-ingredient-00000000-0000-0000-0000-000000000051"]
+        let ingredient = app.descendants(matching: .any)["recipe-ingredient-00000000-0000-0000-0000-000000000051"].firstMatch
         tap(ingredient)
         ingredient.typeText(" chopped ")
         let editedIngredient = trimmedValue(of: ingredient)
